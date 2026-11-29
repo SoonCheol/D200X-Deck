@@ -1,0 +1,44 @@
+name: DeckForge II icon lab Windows
+on:
+  push:
+    branches: [deckforge-ii]
+    paths:
+      - 'app/deckforge-ii-icon-lab/**'
+      - '.github/workflows/deckforge-ii-icon-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    if: github.ref == 'refs/heads/deckforge-ii'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Prepare isolated editor copy
+        run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Install isolated dependencies
+        working-directory: app/deckforge-ii-lab-build
+        run: npm install --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Install Electron tools
+        working-directory: app
+        run: npm ci
+      - name: Verify real SDK and editor
+        shell: pwsh
+        run: |
+          & app/node_modules/.bin/electron.cmd app/deckforge-ii-lab-build --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package portable Windows app
+        working-directory: app
+        shell: pwsh
+        run: |
+          npx --no-install electron-packager ./deckforge-ii-lab-build "DeckForge II Icon Lab" --platform=win32 --arch=x64 --electron-version=45.2.1 --out=dist-ii-lab --overwrite --prune=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: DeckForge-II-Icon-Lab-0.0.1-Windows
+          path: app/dist-ii-lab/DeckForge II Icon Lab-win32-x64/
+          if-no-files-found: error

@@ -1,0 +1,59 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
+fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+const ed=path.join(out,'editor');fs.mkdirSync(ed);
+for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','hotkey-keys.js','deckforge-dialog.js','fusion-press.js','icon-pack.cjs','builtin-iconpacks.json','fonts','ai','assets','bundled']){
+ const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
+}
+function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.readFileSync(p,'utf8')));}
+function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
+function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
+change('index.html',s=>{
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 아이콘 시험 0.0.1</title>');
+ s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="./editor.js" defer></script>');
+ s=replace(s,'<script src="./device-sync.js" defer></script>','');s=replace(s,'<script src="./ai-launch.js" defer></script>','');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 아이콘 시험</strong><span>0.0.1 · Ulanzi SDK / 화면 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · USB 미연결 · GIF 원본 재생 · 글꼴/마퀴는 화면 모사 (장치 검증 전)</p>');
+});
+change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
+change('editor.js',s=>{
+ s=replace(s,'const KEY_COUNT = 14;','const KEY_COUNT = 4;');
+ s=replace(s,'const STORAGE_KEY="d200x-streamdeck-editor-prototype-v1";','const STORAGE_KEY="deckforge-ii-icon-lab-v1";');
+ s=replace(s,'const pageVisitTracker=DeckCore.createPageVisitTracker();',`if(!DeckCore.currentActions(state).slice(0,4).every(Boolean)){
+    for(let i=0;i<4;i++){
+      const item=DeckCore.createAction('hotkey');
+      item.title=['정적 이미지','GIF 애니메이션','긴 제목이 부드럽게 흐르는 마퀴 시험','GIF와 긴 제목을 함께 표시하는 시험'][i];
+      item.titleStyle={...item.titleStyle,marquee:i>=2,outlineWidth:'none'};
+      if(i===1||i===3)item.icon={kind:'file',value:window.deckBridge.fixtureGif};
+      DeckCore.currentActions(state)[i]=item;
+    }
+  }
+  state.selected=0;
+  const pageVisitTracker=DeckCore.createPageVisitTracker();`);
+ s=span(s,'function paintDeckKey(button,item,visual,index,scope,owner){','function renderGrid(onlySlots=null){',`function paintDeckKey(button,item,visual,index,scope,owner){
+    window.iconLabPaint(button,visual,index,true);
+    appendKeyPressNumber(button,item);
+  }
+  function createDeckGridButton(i){
+    const b=document.createElement('button');b.type='button';b.className='deck-key';b.dataset.index=i;
+    b.addEventListener('click',()=>choose(i));
+    return b;
+  }`);
+ s=span(s,'async function refreshSelectedVisual(){','window.refreshSelectedVisual=refreshSelectedVisual;',`async function refreshSelectedVisual(){
+   const raw=DeckCore.visibleActions(state)[state.selected];
+   const item=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;
+   const host=$('icon-preview-content');if(!item||!host)return;
+   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);
+   window.iconLabPaint(host,visible,state.selected,false);
+   const fallback=$('icon-preview')?.querySelector('.preview-title');if(fallback)fallback.hidden=true;
+ }`);
+ s=replace(s,"||!window.renderDeckKeyImage)return;","||!window.iconLabPaint)return;");
+ s=span(s,"      const png=await window.renderDeckKeyImage(item.type==='indicator'?", "    }catch(error){console.warn('상태별 제목 이미지 미리보기 실패',error);}",`      window.iconLabPaint(img,titleVisual,slot,false);`);
+ s=replace(s,'function rasterizeIcon(uri,size=196,contentSize=size){','function rasterizeIcon(uri,size=196,contentSize=size){\n  if(/^data:image\\/gif;base64,/i.test(uri))return Promise.resolve(uri);');
+ s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down'){\n  window.d200xActionStatus?.('실제 액션 실행은 이번 시험에서 제외');return;");
+ s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
+ s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","renderLibrary();render();window.iconLabReady();");
+ return s;
+});
+console.log('Prepared isolated editor copy at '+out);

@@ -1,0 +1,115 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,dialog,clipboard}=require('electron');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {WebSocketServer}=require('ws');
+const {pathToFileURL}=require('node:url');
+const {gif}=require('./fixture.cjs');
+const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages}=require('./editor/icon-pack.cjs');
+app.setName('DeckForge II Icon Lab');
+app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
+const selfTest=process.argv.includes('--self-test');
+if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
+let win,server,sdk,peer,logFile,packFile,metrics;
+const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
+const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
+const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
+const pending=new Map();
+function log(kind,fields={}){fs.appendFileSync(logFile,JSON.stringify({at:new Date().toISOString(),kind,...fields})+'\n');}
+function checked(event){if(!win||event.sender!==win.webContents)throw Error('시험 창 외 호출');}
+function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
+async function startSDK(){
+ const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
+ server=new WebSocketServer({host:'127.0.0.1',port:0});
+ await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
+ const ready=new Promise((ok,fail)=>{
+  const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
+  server.on('connection',socket=>{
+   if(peer){socket.close();return;}peer=socket;
+   socket.on('message',raw=>{
+    try{
+     const m=JSON.parse(raw.toString());
+     if(m.cmd==='connected'&&m.uuid===uuid){clearTimeout(timer);log('sdk-connected',{uuid});ok();return;}
+     if(m.cmd!=='state'||m.code!==undefined)return;
+     // Official simulator's state dispatch and full-message replay contract.
+     for(const s of m.param?.statelist||[]){
+      const p=pending.get(s.key);if(!p)continue;
+      pending.delete(s.key);clearTimeout(p.timer);
+      log('sdk-state',{slot:s.key,type:s.type,ms:performance.now()-p.start,text:s.textData,bytes:(s.gifdata||s.data||'').length});
+      p.ok(s);
+     }
+     socket.send(JSON.stringify({...m,cmdType:'NOTIFY',code:0}));
+    }catch(e){log('sdk-error',{message:String(e)});}
+   });
+  });
+ });
+ sdk=new Api();
+ const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.0.1');}finally{process.argv=argv;}
+ await ready;
+}
+async function output(p){
+ if(!p||!Number.isInteger(p.slot)||p.slot<0||p.slot>=4||typeof p.data!=='string'||!/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(p.data))throw Error('invalid visual');
+ const key=String(p.slot),ctx=sdk.encodeContext({uuid,key,actionid});
+ if(pending.has(key))throw Error('slot already pending');
+ const animated=p.data.startsWith('data:image/gif;');
+ log('edit-output',{slot:p.slot,function:animated?'setGifDataIcon':'setBaseDataIcon',font:p.font,background:p.background,marquee:p.marquee,text:p.text,bytes:p.data.length});
+ return new Promise((ok,fail)=>{
+  const timer=setTimeout(()=>{pending.delete(key);log('sdk-timeout',{slot:p.slot});fail(Error('SDK response timeout'));},5000);
+  pending.set(key,{ok,fail,timer,start:performance.now()});
+  if(animated)sdk.setGifDataIcon(ctx,p.data,String(p.text||''));else sdk.setBaseDataIcon(ctx,p.data,String(p.text||''));
+ });
+}
+let bundled=null;
+async function packs(){
+ if(!bundled){
+  bundled=[samplePack];
+  try{bundled.push(...JSON.parse(fs.readFileSync(path.join(__dirname,'editor/builtin-iconpacks.json'),'utf8')));}catch(e){log('pack-error',{message:String(e)});}
+  for(const [file,id] of [['DeckForge_IoT_COLOR_ON_OFF.streamDeckIconPack','ii-iot-color'],['DeckForge_IoT_LINE_ON_OFF.streamDeckIconPack','ii-iot-line'],['DeckForge_Logo_Icons_White_Color.streamDeckIconPack','ii-logo']]){
+   const p=path.join(__dirname,'editor/bundled',file);if(!fs.existsSync(p))continue;
+   try{const pack=await parseIconPack(fs.readFileSync(p),undefined);pack.source='bundled';pack.id=id;bundled.push(pack);}catch(e){log('pack-error',{file,message:String(e)});}
+  }
+ }
+ return [...bundled,...await readPacks(packFile)];
+}
+function mime(file){return ({'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp'})[path.extname(file).toLowerCase()];}
+async function pick(filters,properties=['openFile']){const r=await dialog.showOpenDialog(win,{filters,properties});return r.canceled?null:r.filePaths[0];}
+async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
+app.whenReady().then(async()=>{
+ fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
+ log('start',{version:'0.0.1',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ await startSDK();
+ ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
+ handler('output',output);
+ handler('file',async()=>{const file=await pick([{name:'이미지',extensions:['png','jpg','jpeg','gif','webp']}]);if(!file)return null;const type=mime(file);if(!type)throw Error('지원하지 않는 이미지');const bytes=fs.readFileSync(file);log('file',{name:path.basename(file),type,bytes:bytes.length});return {name:path.basename(file),dataUrl:'data:'+type+';base64,'+bytes.toString('base64')};});
+ handler('clipboard',()=>{const im=clipboard.readImage();return im.isEmpty()?null:im.toDataURL();});
+ handler('packs',packs);
+ handler('import-pack',async()=>{const f=await pick([{name:'아이콘팩',extensions:['zip','streamDeckIconPack','sdIconPack']}]);return f?register(f,false):null;});
+ handler('import-folder',async()=>{const f=await pick([],['openDirectory']);return f?register(f,true):null;});
+ handler('remove-pack',id=>removePack(packFile,id));
+ handler('export-pack',async(id,mode)=>{const pack=(await packs()).find(p=>p.id===id);if(!pack)throw Error('팩 없음');const r=await dialog.showSaveDialog(win,{defaultPath:pack.name+(mode==='zip'?'.zip':'')});return r.canceled?null:exportIconImages(pack,r.filePath,mode);});
+ handler('log',record=>{if(record&&typeof record==='object')log('renderer',record);});
+ handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
+ win=new BrowserWindow({width:1060,height:730,show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ win.webContents.on('will-navigate',event=>event.preventDefault());
+ win.webContents.on('console-message',(_e,d)=>{if(d?.level==='error')log('console-error',{message:d.message});});
+ await win.loadFile(path.join(__dirname,'editor/index.html'));
+ metrics=setInterval(()=>log('process-metrics',{processes:app.getAppMetrics().map(x=>({type:x.type,cpu:x.cpu,memory:x.memory}))}),5000);
+ if(selfTest){
+  const run=code=>win.webContents.executeJavaScript(code);
+  const until=async code=>{for(let i=0;i<100;i++){if(await run(code))return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout: '+code);};
+  await until("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type]').length===4");
+  assert.equal(await run("document.querySelectorAll('#key-grid .deck-key').length"),4);
+  assert.equal(await run("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type=\"3\"]').length"),2);
+  assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);
+  await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
+  await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
+  await run("document.querySelector('#inspector .sdk-state-buttons button').click()");
+  await until("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).some(x=>x.textContent.includes('GIF 시험'))");
+  await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch').click()");
+  await until("document.querySelector('#key-grid .deck-key .ii-visual')?.dataset.sdkType==='3'");
+  console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply');
+  log('self-test-pass');app.exit(0);
+ }
+}).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
+app.on('window-all-closed',()=>app.quit());
+app.on('before-quit',()=>{clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
