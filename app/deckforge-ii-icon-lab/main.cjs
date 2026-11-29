@@ -115,9 +115,10 @@ let bundled=null;
 async function packs(){
  if(!bundled){
   bundled=[samplePack];
-  try{bundled.push(...JSON.parse(fs.readFileSync(path.join(__dirname,'editor/builtin-iconpacks.json'),'utf8')));}catch(e){log('pack-error',{message:String(e)});}
+  const optionalManifest=path.join(__dirname,'editor/builtin-iconpacks.json');
+  if(fs.existsSync(optionalManifest)){try{const entries=JSON.parse(fs.readFileSync(optionalManifest,'utf8'));if(!Array.isArray(entries))throw Error('내장 아이콘팩 목록 형식 오류');bundled.push(...entries);}catch(e){log('pack-error',{file:'builtin-iconpacks.json',message:String(e)});}}
   for(const [file,id] of [['DeckForge_IoT_COLOR_ON_OFF.streamDeckIconPack','ii-iot-color'],['DeckForge_IoT_LINE_ON_OFF.streamDeckIconPack','ii-iot-line'],['DeckForge_Logo_Icons_White_Color.streamDeckIconPack','ii-logo']]){
-   const p=path.join(__dirname,'editor/bundled',file);if(!fs.existsSync(p))continue;
+   const p=path.join(__dirname,'editor/bundled',file);if(!fs.existsSync(p)){log('pack-error',{file,message:'필수 내장 아이콘팩 파일 누락'});continue;}
    try{const pack=await parseIconPack(fs.readFileSync(p),undefined);pack.source='bundled';pack.id=id;bundled.push(pack);}catch(e){log('pack-error',{file,message:String(e)});}
   }
  }
@@ -129,7 +130,7 @@ async function register(file,folder){const pack=folder?await parseIconFolder(fil
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
  readStartup();
- log('start',{version:'0.2.21',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.22',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -214,6 +215,11 @@ app.whenReady().then(async()=>{
   const run=code=>win.webContents.executeJavaScript(code);
   const until=async code=>{for(let i=0;i<100;i++){if(await run(code))return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout: '+code);};
   await until("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type]').length===4");
+  const builtins=await packs();
+  for(const id of ['ii-test-animation','ii-iot-color','ii-iot-line','ii-logo'])assert(builtins.some(x=>x.id===id&&x.icons?.length>0),'Missing bundled icon pack: '+id);
+  assert(!fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).some(x=>x.kind==='pack-error'),'Bundled icon pack load error');
+  console.log('BUNDLED_PACKS_OK: fixture and three bundled icon packs, no false missing-manifest error');
+
   assert.equal(await run("document.querySelectorAll('#key-grid .deck-key').length"),14);
   assert.equal(await run("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type=\"3\"]').length"),2);
   assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);

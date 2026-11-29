@@ -236,13 +236,15 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
  if((!physical&&busy)||activeRuns.has(runKey)){status('이미 실행 중입니다.');return true;}
  const folder=DeckCore.activeFolder(state);
  const outcome=DeckCore.planAction(item,folder?(folder.pageIndex||0):state.page,folder?DeckCore.folderPageCount(state):state.pages.length);
+  // Direct integrations bypass the legacy action planner; log the actual dispatch kind.
+  const dispatchKind=haKinds.has(item.type)||window.IIGitHub.isGitHub(item)||item.type==='fusion-command'?item.type:outcome.kind;
  const focusKinds=new Set(['windows-hotkey','windows-hotkey-switch','type-text','system-shortcut','windows-switch','edit-history','scroll','zoom-reset']);
  const delay=!fromPress&&(composites.has(item.type)||focusKinds.has(outcome.kind)||(outcome.kind==='adjust'&&outcome.target==='zoom'));
  if(!physical)busy=true;const start=performance.now(),controller=new AbortController(),record={controller,gate:null,physical};activeRuns.set(runKey,record);
  void(async()=>{
   try{
    status('SDK 실행 요청 중…');
-   log({event:'action-test-request',slot:index,gesture:slot,type:item.type,kind:outcome.kind});
+   log({event:'action-test-request',slot:index,gesture:slot,type:item.type,actionKind:dispatchKind});
    if(delay){for(let n=3;n>0;n--){status('실행까지 '+n+'초 · 대상 창으로 전환하세요');await new Promise(r=>setTimeout(r,1000));}}
    if(controller.signal.aborted)throw Error('실행 취소');
    if((!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 액션이 변경되어 취소했습니다.');
@@ -294,7 +296,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
     status('SDK 실행 요청 완료 · 대상 프로그램의 실제 반응 확인');
    }
    if(!navKinds.has(action.type)&&scope()===initialScope)scheduleFolderExitAfterAction();
-   log({event:'action-test-result',slot:index,gesture:slot,type:item.type,ms:performance.now()-start,ok:true});
+   log({event:'action-test-result',slot:index,gesture:slot,type:item.type,actionKind:dispatchKind,ms:performance.now()-start,ok:true});
   }catch(e){status('실행 실패: '+String(e.message||e));log({event:'action-test-result',slot:index,type:item.type,ok:false,error:String(e.message||e),ms:performance.now()-start});}
   finally{activeRuns.delete(runKey);if(!physical)busy=false;if(composites.has(item.type)&&state.selected===index&&!inspectorSession?.dirty)renderInspector();}
  })();
