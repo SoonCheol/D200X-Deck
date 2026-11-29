@@ -31,7 +31,7 @@ function paint(host,layer,p,data,text,type,started){
   img.src=data;
  }
  layer.style.backgroundColor=p.background?.enabled?p.background.color:'#08090c';
- const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();for(const row of p.haRows||[]){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}readings.hidden=!p.haRows?.length;readings.style.fontSize=Math.min(15,55/Math.max(1,p.haRows?.length||1))+'cqw';layer.dataset.haState=p.haState||'';layer.classList.toggle('ii-github-live',!!p.ghDisplay);if(p.ghDisplay){readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=p.ghDisplay.status;a.style.color=p.ghDisplay.color;b.textContent=p.ghDisplay.number;readings.replaceChildren(a,b);readings.style.fontSize='22cqw';}
+ const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();for(const row of p.haRows||[]){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}readings.hidden=!p.haRows?.length;readings.style.fontSize=Math.min(15,55/Math.max(1,p.haRows?.length||1))+'cqw';layer.dataset.haState=p.haState||'';layer.classList.toggle('ii-fusion-offline',!!p.fusionOffline);layer.classList.toggle('ii-github-live',!!p.ghDisplay);if(p.ghDisplay){readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=p.ghDisplay.status;a.style.color=p.ghDisplay.color;b.textContent=p.ghDisplay.number;readings.replaceChildren(a,b);readings.style.fontSize='22cqw';}
  const style=p.style;
  label.style.color=style.color||'#ffffff';label.style.fontFamily=style.family==='default'?'DeckForge Pretendard,sans-serif':style.family||'sans-serif';
  label.style.fontSize=(Number(style.size||12)*100/72)+'cqw';label.style.fontWeight=style.bold?'700':'400';
@@ -72,7 +72,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
  const layer=makeLayer(host),style=v.titleStyle||{},data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}

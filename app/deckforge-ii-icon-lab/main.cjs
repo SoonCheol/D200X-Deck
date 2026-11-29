@@ -13,7 +13,8 @@ if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
 const {createHA}=require('./ha-host.cjs');
 const {createGitHub}=require('./github-host.cjs');
-let ha,github;
+const {createFusion}=require('./fusion-host.cjs');
+let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
@@ -118,13 +119,18 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.10',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.11',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
  handler('ha-import-legacy',async()=>{if(selfTest)throw Error('CI: legacy import disabled');const legacy=path.join(app.getPath('appData'),'DeckForge','home-assistant-connection-v1.json');let value;try{value=JSON.parse(fs.readFileSync(legacy,'utf8'));}catch{throw Error('기존 DeckForge HA 연결 파일을 찾지 못했습니다.');}if(!value.tokenEncrypted)throw Error('기존 인증정보 형식이 다릅니다.');return ha.save({url:value.url,token:safeStorage.decryptString(Buffer.from(value.tokenEncrypted,'base64'))});});
  github=createGitHub({file:path.join(app.getPath('userData'),'github-connection.json'),secure:safeStorage,openUrl:url=>selfTest?Promise.resolve():require('electron').shell.openExternal(url),...(selfTest?{fetcher:async(url,opts)=>{if(opts.headers.Authorization!=='Bearer ci-github-token')return {ok:false,status:401};const route=new URL(url).pathname;const data=route==='/user'?{login:'ci'}:route==='/user/repos'?[{full_name:'ci/demo'}]:route.endsWith('/branches')?[{name:'main'}]:route.endsWith('/actions/workflows')?{workflows:[{id:42,name:'Windows'}]}:{workflow_runs:[{id:123,run_number:77,status:'completed',conclusion:'success'}]};return {ok:true,json:async()=>data};}}:{})});
+ const fusionDir=path.join(__dirname,'fusion-manager');
+ fusion=createFusion({discoveryFile:path.join(process.env.LOCALAPPDATA||path.join(app.getPath('home'),'AppData','Local'),'FusionStreamDeck','endpoint.json'),catalogFile:path.join(fusionDir,'fusion-command-catalog-final.json'),englishFile:path.join(fusionDir,'fusion-command-english-names-v1.json'),dataDir:app.getPath('userData'),bundled:path.join(__dirname,'fusion-bundled'),appData:app.getPath('appData'),...(selfTest?{discover:async()=>({pid:1,port:12345}),fetcher:async(url,opts)=>{const route=new URL(url).pathname;const payload=route==='/health'?{ok:true,fusionVersion:'CI'}:route==='/command'?{ok:true,executed:JSON.parse(opts.body).commandId}:{ok:true,commands:[{id:'CICommand',name:'CI 명령',tooltip:'CI 설명'}]};return {ok:true,json:async()=>payload};}}:{})});
+ await fusion.init();
+ handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>fusion.enable());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>fusion.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));
+ handler('fusion-manager',async()=>{const manager=require(path.join(fusionDir,'main.cjs'));await manager.openEmbeddedManager(async(op,arg)=>{if(op==='open-deckforge'){win.show();win.focus();return true;}if(op==='read-tooltip')return fusion.tooltip(arg);if(op==='collect-tooltips'){const rows=await fusion.list(true);return {source:'Fusion',scanned:rows.length,collected:rows.filter(x=>x.tooltip).length,missing:rows.filter(x=>!x.tooltip).length,errors:0,total:rows.filter(x=>x.tooltip).length};}if(op==='dock')return {available:false,attached:false};return true;});return true;});
  handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
@@ -326,6 +332,16 @@ app.whenReady().then(async()=>{
   assert.equal(gh.number,77);assert.equal(gh.kind,'success');assert.equal(await github.open({repository:'ci/demo',workflow:'42',branch:'main'}),true);
   assert(!fs.readFileSync(path.join(app.getPath('userData'),'github-connection.json'),'utf8').includes('ci-github-token'));
   console.log('GITHUB_SHARED_SETTINGS_OK: onboarding, catalogue, latest run, encrypted credential');
+  await run("document.querySelector('[data-action-id=fusion-command]').click()");
+  await until("!!document.querySelector('#ii-settings-dialog[open] #ii-fusion-enable')");
+  await run("document.querySelector('#ii-fusion-enable').click()");
+  await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+  await until("!!Array.from(document.querySelectorAll('dialog.ii-action-dialog button')).find(b=>b.textContent.includes('CI 명령'))");
+  await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+  await until("!document.querySelector('dialog.ii-action-dialog')");
+  assert.equal(await fusion.run('CICommand'),true);
+  assert.equal(await fusion.tooltip('CICommand'),'CI 설명');
+  console.log('FUSION_DIRECT_OK: shared setup, live catalogue, tooltip and command POST');
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");

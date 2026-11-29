@@ -22,6 +22,23 @@ jobs:
         run: node app/deckforge-ii-icon-lab/press-engine.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Checkout pinned Autodesk Fusion add-in
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: AutodeskFusion360/FusionStreamDeck
+          ref: bc153b8cddedba91614f932f4210f1ecb451c2a8
+          path: fusion-compat-fixture
+          persist-credentials: false
+      - name: Stage original Fusion add-in and MIT license
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dst = 'app/deckforge-ii-lab-build/fusion-bundled'
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item 'fusion-compat-fixture/fusion_addin/FusionStreamDeck' "$dst/FusionDeckForge" -Recurse
+          Rename-Item "$dst/FusionDeckForge/FusionStreamDeck.py" 'FusionDeckForge.py'
+          Rename-Item "$dst/FusionDeckForge/FusionStreamDeck.manifest" 'FusionDeckForge.manifest'
+          Copy-Item 'fusion-compat-fixture/LICENSE' "$dst/FusionDeckForge/LICENSE"
       - name: Build existing Windows action helpers
         run: |
           node app/deckforge-ii-lab-build/editor/build-folder-helper.cjs
@@ -79,6 +96,6 @@ jobs:
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: DeckForge-II-Basic-Action-Lab-0.2.10-Windows
+          name: DeckForge-II-Basic-Action-Lab-0.2.11-Windows
           path: app/dist-ii-lab/DeckForge II Icon Lab-win32-x64/
           if-no-files-found: error

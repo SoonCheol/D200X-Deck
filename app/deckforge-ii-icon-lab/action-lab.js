@@ -5,7 +5,7 @@ const composites=new Set(['multi','multi-switch','random','logic']);
 const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
 const haKinds=new Set(['ha-toggle','ha-sensor','ha-other']);
 const pendingKinds=new Set(['virtual','sd-plugin']);
-const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id));
+const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command');
 const executable=id=>supported(id)&&!deviceKinds.has(id);
 const simple=id=>MULTI_ALLOWED.includes(id)&&executable(id);
 let busy=false;
@@ -18,7 +18,8 @@ const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds])
 window.iconLabSupports=supported;
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
-function configureHA(id,index){const gh=window.IIGitHub.isGitHub(id);if(!haKinds.has(id)&&!gh)return;const initial=scope();void (gh?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(gh?'github':'ha',()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
+function configureHA(id,index){const page=id==='fusion-command'?'fusion':window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
+window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
  if(!supported(id)||!Number.isInteger(index)||index<0)return;
  if(index>=14&&index<=18){controlDrop(index,id,controlGesture,false);return;}
@@ -73,7 +74,7 @@ window.iconLabRenderLibrary=()=>{
    }
    body.append(entry);
   }
-  if(category==='GitHub'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiGithubStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('github'));gear.title='GitHub 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.updateGitHub(window.IISettings.githubStatus());}else if(category==='Home Assistant'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiHaStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('ha'));gear.title='Home Assistant 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.update(window.IISettings.haStatus());}else section.append(title,body);root.append(section);
+  if(category==='Fusion'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiFusionStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('fusion'));const manager=createInspectorCommand('명령 관리자',()=>void window.deckBridge.fusionManager().catch(e=>status(String(e.message||e))));header.append(title,badge,gear);section.append(header,manager,body);window.IISettings.updateFusion(window.IISettings.fusionStatus());}else if(category==='GitHub'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiGithubStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('github'));gear.title='GitHub 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.updateGitHub(window.IISettings.githubStatus());}else if(category==='Home Assistant'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiHaStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('ha'));gear.title='Home Assistant 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.update(window.IISettings.haStatus());}else section.append(title,body);root.append(section);
  }
 };
 let haStates=new Map(),haOnline=false;
@@ -106,6 +107,7 @@ function haFields(fields,draft){
 window.iconLabSpecialFields=(fields,draft)=>{
  if(haKinds.has(draft.type))haFields(fields,draft);
  if(window.IIGitHub.isGitHub(draft))window.IIGitHub.fields(fields,draft);
+ if(draft.type==='fusion-command')window.IIFusion.fields(fields,draft);
  if(draft.type==='gesture-test'){
   const hint=document.createElement('p');hint.className='hint';hint.textContent='누르기 판정만 기록하며 실제 명령은 실행하지 않습니다.';fields.append(hint);
   for(const [slot,label] of [['single','한 번 누르기'],['double','두 번 누르기'],['hold','길게 누르기']]){
@@ -160,6 +162,7 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!supported(item.type);
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
+  if(item.type==='fusion-command'){try{if(await window.IISettings.needsFusion()){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open('fusion',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;}
   if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item)){const gh=window.IIGitHub.isGitHub(item);try{if(await (gh?window.IISettings.needsGitHub():window.IISettings.needsHA())){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open(gh?'github':'ha',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;}
   if(document.querySelector('dialog.ii-action-dialog[open]'))return;
   for(const stale of document.querySelectorAll('dialog.ii-action-dialog:not([open])'))stale.remove();
@@ -168,7 +171,9 @@ window.iconLabBindAction=(root,item,executeButton)=>{
    orderedMultiDialog(item,draft=>{
     if(!inspectorTargetCurrent(session,item))return;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
+    const priorName=item.settings?.commandName;
     item.settings={...draft.settings,...appearance};
+    if(item.type==='fusion-command'&&item.settings.commandName&&(!item.title||item.title===priorName||item.title===ACTIONS.get(item.type)?.label))item.title=item.settings.commandName;
     const selectedPath=item.settings.app||item.settings.path;
     if(['open','open-app','file-open','folder-shortcut'].includes(item.type)&&selectedPath&&(!item.title||item.title===item.settings.autoAppTitle)){
       const label=String(selectedPath).split(/[/\\\\]/).filter(Boolean).pop()||String(selectedPath);
@@ -227,7 +232,8 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(controller.signal.aborted)throw Error('실행 취소');
    if(received.type!==item.type||(!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
-   if(window.IIGitHub.isGitHub(action)){if(await window.IISettings.needsGitHub()){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIGitHub.run(action,index);status('GitHub 빌드 열기');}
+   if(action.type==='fusion-command'){if(await window.IISettings.needsFusion()){status('Fusion 연결 설정이 필요합니다.');window.IISettings.open('fusion',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIFusion.run(action);status('Fusion 명령 실행 요청 완료');}
+    else if(window.IIGitHub.isGitHub(action)){if(await window.IISettings.needsGitHub()){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIGitHub.run(action,index);status('GitHub 빌드 열기');}
     else if(haKinds.has(action.type)){if(await window.IISettings.needsHA()){status('Home Assistant 연결 설정이 필요합니다.');window.IISettings.open('ha',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}const value=await window.deckBridge.haRun(action.type,action.settings);status(value?'HA 요청 완료 · '+value.state:'HA 요청 완료');}
     else if(deviceKinds.has(action.type)){if(outcome.kind==='device-sleep')await window.deckBridge.sleepDisplay();else if(outcome.kind==='device-brightness-set')await window.deckBridge.setBrightness(outcome.value);else if(outcome.kind==='device-brightness')await window.deckBridge.adjustBrightness(outcome.direction,outcome.count||1);else throw Error('실기 입력으로 검증하세요.');status('장치 동작 요청 완료');}
    else if(navKinds.has(action.type)){
