@@ -22,3 +22,5 @@
 - 0.1.4: #7 성공(30개 모달·HTTP GET). 사용자 프로그램 열기 실패 보고. EXE 자체 작업 폴더에서 실행하도록 II 격리 핸들러 보완, 경로 미등록 오류/실행 진행 표시, 실행 이벤트에서 외형 데이터 제외. GUI 파일 선택→확인→저장→실행→실제 EXE 기록 및 작업 폴더 검사 추가. 사용자 실패의 정확한 원인은 로컬 로그 미확보, 빌드/사용자 재시험 필요.
 
 - 0.1.5: 사용자 JSONL에서 SDK run 10회 전달, open-application 10회 모두 app-focus-helper.exe ENOENT 확인. #8 준비 단계 EXE launch integration anchor missing 실패. CRLF 정규화 및 생성 JS 구문 검사, 기존 I 배포 방식처럼 두 네이티브 helper를 ASAR 외부 물리 경로에 복사하고 SHA256 대조, 포터블 EXE 자체 전체 자동 시험/실제 EXE 실행 기록 확인 후만 업로드. 빌드/사용자 재검증 필요.
+
+- 0.1.6: #9 준비/보조 EXE 빌드/아이콘 및 30개 모달 통과. 실제 시험 EXE 실행 기록 생성 성공, 작업 폴더 검사에서 RUNNER~1/runneradmin 표기 차이로 실패. fs.realpathSync.native로 두 경로를 실제 경로로 해석해 동일 폴더 검증 유지. 패키지 검증 미실행 상태, 새 빌드 필요.

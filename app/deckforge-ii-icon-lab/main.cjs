@@ -93,7 +93,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.1.5',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.1.6',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
@@ -263,7 +263,8 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#inspector .action-preview-test').click()");
   for(let n=0;n<200&&!fs.existsSync(marker);n++)await new Promise(r=>setTimeout(r,100));
   assert(fs.existsSync(marker),'EXE did not launch through UI/SDK. Status: '+await run("document.getElementById('ii-action-status')?.textContent"));
-  assert.equal(fs.readFileSync(marker,'utf8').toLowerCase(),probeDir.toLowerCase(),'EXE working directory');
+  const canonicalDirectory=value=>fs.realpathSync.native(value).toLowerCase();
+  assert.equal(canonicalDirectory(fs.readFileSync(marker,'utf8')),canonicalDirectory(probeDir),'EXE working directory');
   await until("document.getElementById('ii-action-status')?.textContent.includes('SDK 실행 요청 완료')");
   selfTestProgramPath=null;
   console.log('PROGRAM_OPEN_E2E_OK: picker, confirm, save, SDK run, real EXE marker, working directory');

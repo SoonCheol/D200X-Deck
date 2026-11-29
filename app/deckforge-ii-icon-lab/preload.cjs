@@ -22,6 +22,6 @@ contextBridge.exposeInMainWorld('deckBridge',{
  switchWindows:(target,direction,count)=>invoke('action','switch-windows',{target,direction,count}),
  editHistory:(operation,count)=>invoke('action','edit-history',{operation,count}),
  systemShortcut:(target,operation)=>invoke('action','system-shortcut',{target,operation}),
- appVersion:async()=> '0.1.5',
+ appVersion:async()=> '0.1.6',
  labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });
