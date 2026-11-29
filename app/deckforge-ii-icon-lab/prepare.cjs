@@ -25,20 +25,20 @@ mmSource=replace(mmSource,"if(!safeId(id))return {status:'invalid',id};","if(!sa
 fs.writeFileSync(mm,mmSource);
 const mp=path.join(manager,'preload.cjs'),mr=path.join(manager,'renderer.js');
 fs.writeFileSync(mp,replace(fs.readFileSync(mp,'utf8')," icon:id=>"," onArtworkChanged:fn=>ipcRenderer.on('ii:fusion-artwork-changed',()=>fn()),\n icon:id=>"));
-let mrSource=fs.readFileSync(mr,'utf8');
+let mrSource=fs.readFileSync(mr,'utf8').replace(/\r\n/g,'\n');
 mrSource=replace(mrSource,'void collectVisibleFusionIconsAutomatically();','/* II: only explicit manual collection. */');
 mrSource=replace(mrSource,'const iconCache=new Map(),iconPending=new Set();','const iconCache=new Map(),iconPending=new Set();let artGeneration=0;window.fusionManager.onArtworkChanged(()=>{artGeneration++;iconCache.clear();iconPending.clear();render();});');
-mrSource=replace(mrSource,'iconPending.add(id);\n  window.fusionManager.icon(id).then(data=>{','const generation=artGeneration;iconPending.add(id);\n  window.fusionManager.icon(id).then(data=>{if(generation!==artGeneration)return;');
+mrSource=replace(mrSource,'iconPending.add(id);\n window.fusionManager.icon(id).then(data=>{','const generation=artGeneration;iconPending.add(id);\n window.fusionManager.icon(id).then(data=>{if(generation!==artGeneration)return;');
 mrSource=replace(mrSource,"}).catch(()=>{if(!iconCache.has(id))iconCache.set(id,null)}).finally(()=>iconPending.delete(id));","}).catch(()=>{if(generation===artGeneration&&!iconCache.has(id))iconCache.set(id,null)}).finally(()=>{if(generation===artGeneration)iconPending.delete(id);});");
 fs.writeFileSync(mr,mrSource);
 function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')));}
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.15</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.16</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.15 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-press-settings">누름 설정</button><button id="ii-settings">설정</button><button id="ii-log">로그 저장</button></div><p class="ii-note"><span id="ii-device-message">USB 미연결</span><button id="ii-device-connect" type="button">실기 연결</button><button id="ii-press-test" type="button" title="선택 버튼의 실제 누름 시간 판정 시험">누름 시험</button></p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.16 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-press-settings">누름 설정</button><button id="ii-settings">설정</button><button id="ii-log">로그 저장</button></div><p class="ii-note"><span id="ii-device-message">USB 미연결</span><button id="ii-device-connect" type="button">실기 연결</button><button id="ii-press-test" type="button" title="선택 버튼의 실제 누름 시간 판정 시험">누름 시험</button></p>');
 });
 change('action-panel-icons.js',s=>replace(s,'["플러그인 · Home Assistant",["ha-toggle","ha-other"]]','["Home Assistant",["ha-toggle","ha-sensor","ha-other"]],["GitHub",["github-build","github-multi"]],["Fusion",["fusion-command"]]'));
 change('deck-core.js',s=>{s=replace(s,"const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];","const PLUGIN_ACTION_IDS=['ha-toggle','ha-sensor','ha-other','github-build','github-multi','fusion-command','sd-plugin'];");s=replace(s,"'ha-toggle':{entityId:''},","'ha-toggle':{entityId:'',linked:[],only:'both'},'ha-sensor':{entityId:'',sensorIds:[]},'ha-other':{entityId:'',service:''},'github-build':{repository:'',workflow:'',branch:'',label:''},'github-multi':{targets:[]},'fusion-command':{commandId:'',commandName:'',tooltip:''},");s=replace(s,"'previous','next','goto','profile','sleep','ha-toggle'];","'previous','next','goto','profile','sleep','ha-toggle','ha-sensor','ha-other','github-build','github-multi','fusion-command'];");return s;});
