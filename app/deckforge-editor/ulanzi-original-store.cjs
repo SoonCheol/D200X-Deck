@@ -6,6 +6,8 @@ const path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
 const {validateOriginalNodeManifest,UlanziNodeHost}=require('./ulanzi-node-host.cjs');
 const {validateValue}=require('./deckforge-native-settings.cjs');
+const {pathImage}=require('./ulanzi-original-image.cjs');
+const {prepareGif}=require('./deckforge-native-animation.cjs');
 const ID=/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+){3}$/;
 const MAX_FILES=2500,MAX_BYTES=100*1024*1024;
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -65,6 +67,20 @@ function parseOriginalBackup(bytes){
   for(const action of manifest.Actions)if(action.PropertyInspectorPath&&!files.some(f=>f.name===action.PropertyInspectorPath))throw Error('missing original backup inspector');
   return {manifest,revision:data.revision,files,fileCount:files.length,totalBytes:total};
 }
+// Default catalogue art must remain visible even when the original process
+// is not connected. Animated defaults use a static first frame until runtime
+// starts the animation; never persist or modify the manufacturer's assets.
+function catalogueImage(directory,relative){
+  const image=pathImage(directory,relative);
+  if(!image?.startsWith('data:image/gif;base64,'))return image;
+  try{return 'data:image/png;base64,'+prepareGif(image,true).timeline.at(0).png.toString('base64');}
+  catch{return null;}
+}
+function catalogueDefaults(directory,action){
+  const first=catalogueImage(directory,action.States?.[0]?.Image)||catalogueImage(directory,action.Icon);
+  const second=action.States?.[1]?.Image===action.States?.[0]?.Image?first:catalogueImage(directory,action.States?.[1]?.Image)||first;
+  return first||second?{off:first||second,on:second||first}:null;
+}
 class UlanziOriginalStore{
   constructor(userData,{storage,getParent=()=>null,sendHotkey=async()=>false,hostFactory=(dir,emit)=>new UlanziNodeHost(dir,emit)}={}){
     this.root=path.join(userData,'Plugins','UlanziOriginal');
@@ -96,7 +112,7 @@ class UlanziOriginalStore{
       return record;
     }finally{await fs.rm(stage,{recursive:true,force:true});}
   });}
-  async list(){
+  async list({includeArtwork=false}={}){
     await this.prepareRoot(this.root);
     const entries=await fs.readdir(this.root,{withFileTypes:true}),result=[];
     for(const ent of entries){
@@ -109,8 +125,11 @@ class UlanziOriginalStore{
         const m=validateOriginalNodeManifest(JSON.parse(await fs.readFile(file,'utf8')));
         if(m.UUID!==id)continue;
         result.push({uuid:id,name:m.Name,version:m.Version,runtime:'ulanzi-original',privateAPI:!!m.PrivateAPI,
-          actions:m.Actions.map(a=>({uuid:a.UUID,name:a.Name,states:Array.isArray(a.States)?a.States.length:1,
-            controllers:a.Controllers||['Keypad'],propertyInspectorPath:a.PropertyInspectorPath||''}))});
+          actions:m.Actions.map(a=>{
+            const defaultImages=includeArtwork?catalogueDefaults(dir,a):null;
+            return {uuid:a.UUID,name:a.Name,states:Array.isArray(a.States)?a.States.length:1,
+              controllers:a.Controllers||['Keypad'],propertyInspectorPath:a.PropertyInspectorPath||'',...(defaultImages?{defaultImages}:{})};
+          })});
       }catch{/* Invalid package is not exposed to the action catalogue. */}
     }
     return result;

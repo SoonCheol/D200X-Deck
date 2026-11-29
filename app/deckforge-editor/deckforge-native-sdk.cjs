@@ -1310,7 +1310,7 @@ class PluginRouter{
     const legacy=await this.legacy.list({includeArtwork}),ids=new Set(legacy.map(x=>x.uuid.toLowerCase()));
     const native=(await this.native.manifests()).filter(m=>!ids.has(m.id));
     const occupied=new Set([...ids,...native.map(m=>m.id.toLowerCase())]);
-    const original=(await this.original?.list()||[]).filter(p=>!occupied.has(p.uuid.toLowerCase()));
+    const original=(await this.original?.list({includeArtwork})||[]).filter(p=>!occupied.has(p.uuid.toLowerCase()));
     return {legacy,native,original};
   }
   async list(){

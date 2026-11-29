@@ -2025,6 +2025,12 @@ function renderInstalledSdkPlugins(root,query,basic=false){
         else symbol.append(window.D200XPanelIcons.create(action.uuid.endsWith('.other')?'ha-other':'ha-toggle'));
         const caption=document.createElement('span');caption.className='action-caption native-ha-caption';caption.textContent=sdkCatalogueLabel(action);
         tile.append(symbol,caption);
+      }else if(plugin.runtime==='ulanzi-original'&&action.defaultImages?.off){
+        const symbol=document.createElement('span');symbol.className='action-icon';
+        const image=document.createElement('img');image.src=action.defaultImages.off;image.alt='';image.draggable=false;
+        image.style.cssText='width:26px;height:26px;object-fit:contain';symbol.append(image);
+        const caption=document.createElement('span');caption.className='action-caption';caption.textContent=sdkCatalogueLabel(action);
+        tile.append(symbol,caption);
       }else tile.textContent='▣  '+sdkCatalogueLabel(action);
       setDeckForgeTooltip(tile,()=>({title:sdkCatalogueLabel(action),lines:[isFusion?'등록한 Fusion 명령 실행':isHa?'지정한 Home Assistant 장치 제어':'설정한 플러그인 동작 실행']}));
       tile.addEventListener('dragstart',ev=>ev.dataTransfer.setData('application/x-d200x-action',id));

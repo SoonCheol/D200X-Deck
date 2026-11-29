@@ -7,7 +7,7 @@ class UlanziEditorHost{
   constructor(store,onUpdate=()=>{},getParent=()=>null){
     this.store=store;this.onUpdate=onUpdate;this.getParent=getParent;this.desired=new Map();this.confirmed=new Map();this.queue=Promise.resolve();this.suspended=false;this.closed=false;this.revision=0;this.draftEpoch=0;
   }
-  list(){return this.store.list();}
+  list(options){return this.store.list(options);}
   retireUnmatched(configs){
     this.desired=new Map(configs.map(c=>[c.context,structuredClone(c)]));
     for(const [id,entry] of this.confirmed)if(!same(entry,this.desired.get(id)))this.confirmed.delete(id);

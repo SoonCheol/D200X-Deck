@@ -1112,3 +1112,30 @@ test('portable Ulanzi original package backup validates files and restores witho
     assert.deepEqual(await a.readGlobal(id),{secret:'private-fixture'});
   }finally{await a.close();await b.close();await fs.rm(root,{recursive:true,force:true});}
 });
+
+
+test('Ulanzi original catalogue exposes default artwork before approval or runtime connection',async()=>{
+  const {UlanziOriginalStore}=require('../app/deckforge-editor/ulanzi-original-store.cjs');
+  const {UlanziEditorHost}=require('../app/deckforge-editor/ulanzi-editor-host.cjs');
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'deckforge-original-artwork-')),source=path.join(root,'source');
+  const id='com.ulanzi.ulanzistudio.artfixture',action=id+'.key';
+  const gif=Buffer.from('R0lGODlhAgACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAMgAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBMgABACwAAAAAAgACAIEAAP8AAAAAAAAAAAAIBgABCAQQEAA7','base64');
+  const {gifPngFrames}=require('../app/deckforge-editor/ulanzi-media-analysis.cjs');
+  const png=gifPngFrames(gif).frames[0].png;
+  const store=new UlanziOriginalStore(path.join(root,'data'));
+  const adapter=new UlanziEditorHost(store);
+  try{
+    await fs.mkdir(source);await fs.writeFile(path.join(source,'main.cjs'),'// original');
+    await fs.writeFile(path.join(source,'anim.gif'),gif);
+    await fs.writeFile(path.join(source,'icon.png'),png);
+    await fs.writeFile(path.join(source,'manifest.json'),JSON.stringify({UUID:id,Name:'Artwork',Version:'1.0.0',Type:'JavaScript',CodePath:'main.cjs',Actions:[{UUID:action,Name:'Key',Icon:'icon',States:[{Image:'missing.png'},{Image:'anim.gif'}]}]}));
+    const plan=await store.inspect(source);await store.install(source,plan.revision);
+    assert.equal((await adapter.list())[0].actions[0].defaultImages,undefined);
+    const art=(await adapter.list({includeArtwork:true}))[0].actions[0].defaultImages;
+    assert.equal(art.off,'data:image/png;base64,'+png.toString('base64'));
+    assert.match(art.on,/^data:image\/png;base64,/);
+    assert.equal(store.active.size,0);
+    assert.deepEqual(await fs.readFile(path.join(source,'anim.gif')),gif);
+    assert.deepEqual(await fs.readFile(path.join(store.directory(id),'anim.gif')),gif);
+  }finally{await adapter.close();await fs.rm(root,{recursive:true,force:true});}
+});
