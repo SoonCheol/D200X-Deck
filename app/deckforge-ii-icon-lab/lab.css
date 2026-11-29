@@ -250,3 +250,13 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #app>.library .ii-category-dragging{opacity:.55}
 #app>.library .ii-category-before>.ii-category-header{box-shadow:inset 0 2px #8ecbff}
 #app>.library .ii-category-after>.ii-category-header{box-shadow:inset 0 -2px #8ecbff}
+
+/* Uniform sensor rows, including the primary entry; footer tools stay left. */
+.ii-ha-row.ii-ha-sensor-row{grid-template-columns:minmax(0,1fr) 30px auto}
+.ii-ha-sensor-row .ii-ha-sensor-grip{height:31px;min-width:30px;padding:0;cursor:grab;font-size:19px;line-height:1;user-select:none}
+.ii-ha-sensor-row .ii-ha-sensor-grip:active{cursor:grabbing}
+.ii-ha-sensor-dragging{opacity:.55}
+.ii-ha-sensor-before{box-shadow:inset 0 2px #8ecbff}
+.ii-ha-sensor-after{box-shadow:inset 0 -2px #8ecbff}
+.ii-action-dialog>.inspector-save-bar.ii-ha-sensor-footer{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.ii-ha-sensor-footer>.ii-ha-sensor-footer-tools{margin-right:auto;display:flex;gap:6px;align-items:center}

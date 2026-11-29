@@ -523,6 +523,7 @@ app.whenReady().then(async()=>{
     await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).find(b=>b.textContent==="+JSON.stringify(caption)+").click()");
     // Stress layout with a realistic long entity label, without changing saved data.
     await run("document.querySelectorAll('dialog.ii-action-dialog[open] .ii-ha-fields select').forEach(s=>{s.add(new Option('긴 기기 표시 이름 '.repeat(15)+'sensor.a_very_long_entity_identifier','ci-layout-long'));})");
+    if(id==='ha-sensor'){const sensorRows=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]');const rows=()=>[...d.querySelectorAll('.ii-ha-sensor-row')];const first=rows()[0],last=rows().at(-1);const before=rows().length;const footer=d.querySelector('.ii-ha-sensor-footer');const layout=!!footer?.querySelector('.ii-ha-sensor-footer-tools')&&!!first.querySelector('.ii-ha-sensor-grip')&&!!first.querySelector('.ii-ha-sensor-remove');const dt=new DataTransfer();last.querySelector('.ii-ha-sensor-grip').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));first.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientY:first.getBoundingClientRect().top+1}));rows()[0].querySelector('.ii-ha-sensor-remove').click();return {before,after:rows().length,layout};})()`);assert(sensorRows.layout&&sensorRows.after===sensorRows.before-1);}
     inspectedControls+=await auditModal(id+' populated row');
    }
    if(id==='github-multi'){

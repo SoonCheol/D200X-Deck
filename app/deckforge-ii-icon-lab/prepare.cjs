@@ -145,7 +145,7 @@ change('editor.js',s=>{
     const head=document.createElement('header');head.className='ii-action-title';
     const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','닫기');close.onclick=()=>dialog.close();
     const icon=document.createElement('span');icon.textContent=ACTIONS.get(step.type)?.icon||'';
-    head.append(icon,title,close);dialog.append(head,fields,footer);
+    head.append(icon,title,close);const haTools=fields.querySelector('.ii-ha-sensor-footer-tools');if(haTools){footer.prepend(haTools);footer.classList.add('ii-ha-sensor-footer');}dialog.append(head,fields,footer);
     if(!fields.childElementCount){const msg=document.createElement('p');msg.className='hint';msg.textContent='별도 설정 항목이 없습니다.';fields.append(msg);}
   }else dialog.append(title,fields,footer);
   document.body.append(dialog);`);
