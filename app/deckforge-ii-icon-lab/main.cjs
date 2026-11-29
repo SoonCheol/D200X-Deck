@@ -119,7 +119,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.19',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.20',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -393,6 +393,13 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#ii-settings-dialog header button').click()");
   await until("!document.querySelector('#ii-settings-dialog')");
   console.log('SETTINGS_UNIFIED_OK: gear, shared timing persistence, device/profile/about pages');
+
+  // Inspect rendered controls rather than merely opening and closing a modal.
+  const auditModal=async id=>{
+   const result=await run(`(()=>{const d=Array.from(document.querySelectorAll('dialog[open]')).at(-1);if(!d)return {missing:true};const fields=d.querySelector('.fields');const bounds=d.getBoundingClientRect();const rgb=s=>{const a=s.match(/\\d+(?:\\.\\d+)?/g)||[];return a.map(Number);};const lum=a=>a.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);const background=e=>{for(let x=e;x;x=x.parentElement){const a=rgb(getComputedStyle(x).backgroundColor);if(a.length===3||a[3]===1)return a;}return [48,48,48];};const controls=Array.from(d.querySelectorAll('button,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])')).filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');const poor=[],outside=[];for(const e of controls){const s=getComputedStyle(e),rect=e.getBoundingClientRect(),name=(e.textContent||e.dataset.field||e.title||e.tagName).trim().slice(0,100);if(!e.disabled){const a=lum(rgb(s.color)),b=lum(background(e));if((Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5)poor.push(name);}if(rect.left<bounds.left-1||rect.right>bounds.right+1)outside.push(name);}return {poor,outside,overflow:d.scrollWidth-d.clientWidth,fieldsOverflow:fields?fields.scrollWidth-fields.clientWidth:0,count:controls.length};})()`);
+   assert(!result.missing&&result.overflow<=1&&result.fieldsOverflow<=1&&!result.poor.length&&!result.outside.length,'Property modal '+id+': '+JSON.stringify(result));return result.count;
+  };
+  let inspectedControls=0;
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
@@ -401,10 +408,26 @@ app.whenReady().then(async()=>{
    await until("!!document.querySelector('dialog.ii-action-dialog')");
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title strong').textContent"),await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"] .action-caption').textContent"));
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .sdk-state-preview')===null"),true);
+   if(id==='ha-toggle'||id==='ha-sensor'){
+    const caption=id==='ha-toggle'?'연동 기기 추가':'센서 추가';
+    await until("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).some(b=>b.textContent==="+JSON.stringify(caption)+")");
+    await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).find(b=>b.textContent==="+JSON.stringify(caption)+").click()");
+    // Stress layout with a realistic long entity label, without changing saved data.
+    await run("document.querySelectorAll('dialog.ii-action-dialog[open] .ii-ha-fields select').forEach(s=>{s.add(new Option('긴 기기 표시 이름 '.repeat(15)+'sensor.a_very_long_entity_identifier','ci-layout-long'));})");
+    inspectedControls+=await auditModal(id+' populated row');
+   }
+   if(id==='github-multi'){
+    await until("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).some(b=>b.textContent==='저장소 추가')");
+    await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).find(b=>b.textContent==='저장소 추가').click()");
+    await until("!!document.querySelector('dialog.ii-action-dialog[open] .ii-github-target')");
+   }
+   inspectedControls+=await auditModal(id);
+
    await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
    await until("!document.querySelector('dialog.ii-action-dialog')");
   }
   console.log('BASIC_CATALOG_MODAL_OK: '+ids.length+' enabled action modals');
+  console.log('PROPERTY_MODAL_AUDIT_OK: '+ids.length+' action modals, '+inspectedControls+' rendered controls (including HA added rows and GitHub multi)');
   // Compile a harmless, uniquely named Windows EXE: the marker proves actual execution.
   const probeDir=path.join(app.getPath('userData'),'program launch probe');
   fs.mkdirSync(probeDir,{recursive:true});

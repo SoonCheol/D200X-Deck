@@ -101,3 +101,59 @@
 #ii-settings-dialog .ii-settings-body :is(button,input,select,textarea):focus-visible{
  outline:2px solid #73abe4;outline-offset:1px;
 }
+
+/* Common II action property dialogs, including nested composite step editors.
+   Preserve specialized hotkey, palette and footer styles. */
+dialog.ii-action-dialog,dialog.ordered-multi-dialog{
+ color-scheme:dark;box-sizing:border-box;max-width:calc(100vw - 24px);
+ border:2px solid #d7dbe0;background:#303030;color:#eee;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog)>.fields{
+ box-sizing:border-box;width:100%;min-width:0;max-width:100%;
+ overflow-wrap:anywhere;
+}
+dialog.ii-action-dialog>.fields{margin:0;padding:14px}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(div,label,section,fieldset){
+ min-width:0;max-width:100%;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(button,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])){
+ box-sizing:border-box;max-width:100%;min-width:0;color:#eee;
+ background:#363636;border:1px solid #666;border-radius:4px;
+ padding:6px 9px;min-height:30px;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(button){
+ white-space:normal;overflow-wrap:anywhere;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(select option){
+ background:#363636;color:#eee;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(input,textarea)::placeholder{
+ color:#b5b5b5;opacity:1;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(input[type=checkbox],input[type=radio]){
+ accent-color:#529eea;
+}
+:where(dialog.ii-action-dialog,dialog.ordered-multi-dialog) .fields :where(button,input,select,textarea):focus-visible{
+ outline:2px solid #73abe4;outline-offset:1px;
+}
+.ii-action-dialog .fields>.field,.ordered-multi-dialog .fields>.field{
+ grid-template-columns:78px minmax(0,1fr);min-width:0;
+}
+.ii-action-dialog .fields>.field>label,.ordered-multi-dialog .fields>.field>label{
+ white-space:normal;overflow-wrap:anywhere;
+}
+.ii-action-dialog .fields>.field>:is(input,select,.compound,.title-line),
+.ordered-multi-dialog .fields>.field>:is(input,select,.compound,.title-line){min-width:0;max-width:100%}
+.ii-action-dialog .ii-ha-fields{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ii-ha-toolbar{display:flex;flex-wrap:wrap;gap:6px}
+.ii-ha-fields .ii-ha-list{display:grid;gap:7px;min-width:0}
+.ii-ha-fields>select,.ii-ha-fields .ii-ha-row>select{width:100%;min-width:0;max-width:100%}
+.ii-ha-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;align-items:center;min-width:0}
+.ii-ha-row.ii-ha-linked-row{grid-template-columns:minmax(0,1fr) auto auto}
+.ii-ha-reverse{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.ii-ha-fields .hint{margin:0}
+.ii-action-dialog .ii-github-target :is(select,input:not([type=checkbox])){width:100%;min-width:0;max-width:100%}
+.ii-action-dialog .ii-fusion-command-list{grid-template-columns:minmax(0,1fr)}
+.ii-action-dialog .ii-fusion-command-list button{white-space:normal;overflow-wrap:anywhere}
+.ii-action-dialog .ii-composite-fields{grid-template-columns:minmax(0,1fr)}
+.ii-action-dialog .ii-composite-row>select{flex:1 1 120px;min-width:0;max-width:100%}
