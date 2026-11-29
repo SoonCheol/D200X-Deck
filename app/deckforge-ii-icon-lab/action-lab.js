@@ -59,8 +59,8 @@ window.iconLabRenderLibrary=()=>{
   const visible=entries.filter(([id,label])=>actionSearchMatches(id,category+' '+label+' '+(PANEL_SHORTCUTS[id]||''),query));
   if(!visible.length)continue;
   const section=document.createElement('section');section.className='group';
-  const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';title.textContent=category;
-  const body=document.createElement('div');section.dataset.category=category;body.hidden=folds.has(category)&&!query;title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
+  const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.textContent=category;categoryName.style.cursor='pointer';title.style.cursor='default';title.append(categoryName);
+  const body=document.createElement('div');section.dataset.category=category;body.hidden=folds.has(category)&&!query;title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=event=>{if(event.detail!==0&&!categoryName.contains(event.target))return;body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   for(const [id,label] of visible){
    const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=id;
    const icon=document.createElement('span');icon.className='action-icon';icon.append(window.D200XPanelIcons.create(id));
