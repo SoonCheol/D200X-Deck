@@ -498,11 +498,12 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('[data-page=profiles]').click()");
   await until("!!document.querySelector('#ii-settings-profile-list option')");
   // Check actual computed colors across every settings page, including the reported HA page.
-  for(const page of ['general','device','profiles','auth','ha','fusion','github','update','about']){
+  for(const page of ['general','device','profiles','ha','fusion','github','update','about']){
    await run("document.querySelector('[data-page="+page+"]').click()");
    await until("document.querySelector('[data-page="+page+"]')?.getAttribute('aria-current')==='true'");
    const lowContrast=await run(`(()=>{const luminance=s=>{const a=s.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2];};return Array.from(document.querySelectorAll('#ii-settings-dialog .ii-settings-body button:not(:disabled),#ii-settings-dialog .ii-settings-panel input,#ii-settings-dialog .ii-settings-panel select')).filter(e=>{const s=getComputedStyle(e),a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5;}).map(e=>e.textContent||e.id||e.tagName)})()`);
    assert.deepEqual(lowContrast,[],'Settings control contrast: '+page);
+   const geometry=await run(`(()=>{const d=document.getElementById('ii-settings-dialog'),head=d.querySelector('header').getBoundingClientRect(),close=d.querySelector('header button').getBoundingClientRect(),foot=d.querySelector('.inspector-save-bar').getBoundingClientRect(),buttons=[...d.querySelectorAll('.ii-settings-panel button')];return {header:head.height,close:[close.width,close.height],footer:foot.height,heights:buttons.map(b=>b.getBoundingClientRect().height),selected:[...d.querySelectorAll('nav button[aria-current=true]')].length,title:d.querySelector('header strong').textContent};})()`);assert(Math.abs(geometry.header-44)<=1&&geometry.close.every(v=>Math.abs(v-28)<=1)&&Math.abs(geometry.footer-50)<=1&&geometry.heights.every(v=>Math.abs(v-32)<=1)&&geometry.selected===1&&geometry.title.startsWith('설정 · '),'Settings geometry: '+JSON.stringify(geometry));
    assert(Math.abs(await run("document.getElementById('ii-settings-dialog').getBoundingClientRect().top")-fixedSettingsTop)<=1,'Settings dialog top moved: '+page);
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');

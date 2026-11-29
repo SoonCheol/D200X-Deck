@@ -154,7 +154,7 @@ change('editor.js',s=>{
     const head=document.createElement('header');head.className='ii-action-title';
     const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','닫기');close.onclick=()=>dialog.close();
     const icon=document.createElement('span');icon.textContent=ACTIONS.get(step.type)?.icon||'';
-    head.append(icon,title,close);const haTools=fields.querySelector('.ii-ha-sensor-footer-tools'),githubRefresh=fields.querySelector('.ii-github-refresh');if(haTools){footer.prepend(haTools);footer.classList.add('ii-ha-sensor-footer','ii-aligned-footer');}if(githubRefresh){const tools=document.createElement('div');tools.className='ii-github-footer-tools';tools.append(githubRefresh);footer.prepend(tools);footer.classList.add('ii-github-footer','ii-aligned-footer');}dialog.append(head,fields,footer);
+    footer.lastElementChild?.classList.add('ii-button-primary');head.append(icon,title,close);const haTools=fields.querySelector('.ii-ha-sensor-footer-tools'),githubRefresh=fields.querySelector('.ii-github-refresh');if(haTools){footer.prepend(haTools);footer.classList.add('ii-ha-sensor-footer','ii-aligned-footer');}if(githubRefresh){const tools=document.createElement('div');tools.className='ii-github-footer-tools';tools.append(githubRefresh);footer.prepend(tools);footer.classList.add('ii-github-footer','ii-aligned-footer');}dialog.append(head,fields,footer);
     if(!fields.childElementCount){const msg=document.createElement('p');msg.className='hint';msg.textContent='별도 설정 항목이 없습니다.';fields.append(msg);}
   }else dialog.append(title,fields,footer);
   document.body.append(dialog);`);

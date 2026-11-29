@@ -273,3 +273,26 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #ii-settings-dialog .ii-settings-button-row>button{width:auto;min-height:32px;height:32px;white-space:nowrap;align-self:center}
 #ii-settings-dialog .ii-settings-group>.hint:empty{display:none}
 #ii-settings-dialog .ii-settings-group{gap:8px}
+
+/* Shared II modal chrome and button semantics; selection is blue, ordinary actions grey. */
+.ii-action-title{box-sizing:border-box;min-height:44px;padding:8px 14px;gap:8px;flex:0 0 auto}
+.ii-action-title>strong{font-size:14px;line-height:20px;min-width:0;margin:0}
+.ii-action-title>button{box-sizing:border-box;flex:0 0 28px;width:28px;height:28px;min-width:28px;min-height:28px;margin-left:auto;padding:0;display:grid;place-items:center;font-size:20px;line-height:1;border:1px solid #777;border-radius:4px;background:#414141;color:#eee}
+.ii-action-title>button:hover{background:#505050}
+#ii-settings-dialog[open]{display:grid;grid-template-rows:44px minmax(0,1fr) 50px;height:min(560px,calc(100vh - 40px));overflow:hidden;box-sizing:border-box}
+#ii-settings-dialog>.ii-settings-body{min-height:0;overflow:hidden}
+#ii-settings-dialog .ii-settings-body>nav,#ii-settings-dialog .ii-settings-panel{min-height:0;overflow:auto;overscroll-behavior:contain}
+#ii-settings-dialog .ii-settings-body>nav{padding:12px;gap:4px}
+#ii-settings-dialog .ii-settings-panel{padding:12px 14px;gap:10px}
+#ii-settings-dialog .ii-settings-group{flex:none;padding:10px 12px;gap:8px}
+#ii-settings-dialog .ii-settings-group h4{font-size:13px;line-height:18px;margin:0}
+#ii-settings-dialog .ii-settings-panel p{margin:0}
+#ii-settings-dialog .ii-settings-panel p:empty{display:none}
+#ii-settings-dialog .ii-settings-body nav button{box-sizing:border-box;height:32px;min-height:32px;padding:0 10px;flex:none}
+#ii-settings-dialog .ii-settings-body button:is(.ii-button-primary,[aria-pressed=true]),#ii-settings-dialog .ii-settings-body nav button[aria-current=true],.ii-action-dialog>.inspector-save-bar button.ii-button-primary{background:#2368bb;color:#fff;border-color:#4f8dd2}
+#ii-settings-dialog .ii-settings-body button:is(.ii-button-primary,[aria-pressed=true]):hover:not(:disabled),#ii-settings-dialog .ii-settings-body nav button[aria-current=true]:hover,.ii-action-dialog>.inspector-save-bar button.ii-button-primary:hover:not(:disabled){background:#286bb4}
+#ii-settings-dialog .ii-settings-body button:disabled{background:#383838;color:#a9a9a9;border-color:#555;cursor:default;opacity:1}
+#ii-settings-dialog>.inspector-save-bar,.ii-action-dialog>.inspector-save-bar{box-sizing:border-box;min-height:50px;margin:0;padding:8px 14px;bottom:0;gap:8px;align-items:center;justify-content:flex-end}
+#ii-settings-dialog>.inspector-save-bar button,.ii-action-dialog>.inspector-save-bar>button{box-sizing:border-box;height:32px;min-height:32px;min-width:64px;padding:0 12px;line-height:normal;white-space:nowrap}
+#ii-settings-dialog .ii-settings-panel :is(input:not([type=checkbox]),select){height:32px;min-height:32px;padding:4px 9px}
+#ii-settings-dialog .ii-settings-panel .ii-settings-button-row{flex:none;gap:6px}

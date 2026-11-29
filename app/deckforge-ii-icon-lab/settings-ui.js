@@ -1,9 +1,10 @@
 'use strict';
 (()=>{
-const names={general:'일반',device:'장치',profiles:'프로필',auth:'인증 관리',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',update:'업데이트',about:'프로그램 정보'};
+const names={general:'일반',device:'장치',profiles:'프로필',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',update:'업데이트',about:'프로그램 정보'};
 let active=null,haStatus={configured:false,online:false},githubStatus={configured:false,online:false},fusionStatus={configured:false,online:false};
 function element(tag,txt,cls){const el=document.createElement(tag);if(txt)el.textContent=txt;if(cls)el.className=cls;return el;}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=fn;return b;}
+function primary(button){button.classList.add('ii-button-primary');return button;}
 function rowButtons(...buttons){const row=element('div',null,'ii-settings-button-row');row.append(...buttons);return row;}
 function statusLabel(s){return s.online?'연결 정상':s.configured?'연결 오류 / 확인 중':'미설정';}
 function update(s){haStatus={configured:!!s.configured,online:!!s.online};for(const x of document.querySelectorAll('[data-ii-ha-status]')){x.dataset.state=haStatus.online?'online':haStatus.configured?'offline':'unset';x.textContent=statusLabel(haStatus);}}
@@ -16,27 +17,27 @@ window.IISettings={
  open(page='general',after=null){
   if(active){active.show(page);return;}
   const dialog=element('dialog',null,'deckforge-input-dialog ii-settings-dialog');dialog.id='ii-settings-dialog';
-  const header=element('header',null,'ii-action-title'),title=element('strong','설정'),close=button('×',()=>dialog.close());close.setAttribute('aria-label','닫기');header.append(title,close);
+  const header=element('header',null,'ii-action-title'),title=element('strong','설정'),close=button('×',()=>{if(!busy)dialog.close();});close.setAttribute('aria-label','닫기');header.append(title,close);
   const body=element('div',null,'ii-settings-body'),nav=element('nav'),panel=element('section',null,'ii-settings-panel');body.append(nav,panel);
-  const footer=element('div',null,'inspector-save-bar');footer.append(button('닫기',()=>dialog.close()));dialog.append(header,body,footer);
+  const footer=element('div',null,'inspector-save-bar');footer.append(button('닫기',()=>{if(!busy)dialog.close();}));dialog.append(header,body,footer);
   let saved=false,busy=false,revision=0;
   const finish=()=>{saved=true;dialog.close();};
   let fusionProgress=null;window.IISettings.fusionProgress=v=>{if(dialog.open&&fusionProgress?.isConnected){const a=v.artwork;fusionProgress.textContent=v.phase==='metadata'?'명령 '+v.descriptions.scanned+'개 · 설명 '+v.descriptions.collected+'개 수집':'원본 아이콘 '+a.done+' / '+a.total+' · 신규 '+a.saved+' · 기존 '+a.cached+' · 없음 '+a.missing+' · 실패 '+a.failed;}};
   async function show(id){
    if(busy)return;const rev=++revision;
-   panel.replaceChildren(element('h3',names[id]||names.general));
+   if(!Object.hasOwn(names,id))id='general';title.textContent='설정 · '+names[id];panel.replaceChildren();panel.scrollTop=0;
    for(const x of nav.children)x.setAttribute('aria-current',String(x.dataset.page===id));
    if(id==='general'){
     const group=element('div',null,'ii-settings-group'),msg=element('p','','hint');group.append(element('h4','버튼 누름 판정'));
     const values=window.IISettingsPress.get(),inputs={};for(const [key,label] of [['doubleMs','두 번 누르기 (ms)'],['holdMs','길게 누르기 (ms)']]){const row=element('label',label),input=element('input');input.type='number';input.min='50';input.max='5000';input.step='1';input.required=true;input.id='ii-'+key;input.value=values[key];inputs[key]=input;row.append(input);group.append(row);}
     const save=button('적용',()=>{try{if(!Object.values(inputs).every(x=>x.reportValidity()))return;window.IISettingsPress.save({doubleMs:inputs.doubleMs.value,holdMs:inputs.holdMs.value});msg.textContent='누름 판정 설정 적용 완료';}catch(e){msg.textContent=String(e.message||e);}});save.id='ii-press-save';
-    group.append(rowButtons(save,button('기본값',()=>{inputs.doubleMs.value=200;inputs.holdMs.value=600;msg.textContent='적용을 누르면 저장됩니다.';})),msg);panel.append(group);
-    const categoryGroup=element('div',null,'ii-settings-group'),categoryMsg=element('p','','hint');categoryGroup.append(element('h4','액션 카테고리'),button('기본 순서 복원',()=>{categoryMsg.textContent=window.IIActionCategories.reset()?'기본 순서로 복원했습니다.':'순서 저장 실패';}),categoryMsg);panel.append(categoryGroup);
+    group.append(rowButtons(button('기본값',()=>{inputs.doubleMs.value=200;inputs.holdMs.value=600;msg.textContent='적용을 누르면 저장됩니다.';}),primary(save)),msg);panel.append(group);
+    const categoryGroup=element('div',null,'ii-settings-group'),categoryMsg=element('p','','hint');categoryGroup.append(element('h4','액션 카테고리'),rowButtons(button('기본 순서 복원',()=>{categoryMsg.textContent=window.IIActionCategories.reset()?'기본 순서로 복원했습니다.':'순서 저장 실패';})),categoryMsg);panel.append(categoryGroup);
     const startup=element('div',null,'ii-settings-group'),startupMsg=element('p','','hint');startup.append(element('h4','시작 설정'));
     const login=element('input'),auto=element('input');login.type=auto.type='checkbox';login.id='ii-startup-login';auto.id='ii-startup-auto-connect';
     const checkRow=(input,label)=>{const row=element('label',null,'ii-startup-check');row.append(input,document.createTextNode(label));return row;};
     const applyStartup=button('적용',async()=>{if(busy)return;busy=true;applyStartup.disabled=true;try{const info=await window.deckBridge.startupSave({openAtLogin:login.checked,autoConnect:auto.checked});login.checked=info.openAtLogin;auto.checked=info.autoConnect;startupMsg.textContent='시작 설정 저장 완료 (다음 실행부터 적용)';}catch(e){startupMsg.textContent=String(e.message||e);}finally{busy=false;applyStartup.disabled=false;}});
-    login.disabled=auto.disabled=applyStartup.disabled=true;startup.append(checkRow(login,'Windows 시작 시 실행'),checkRow(auto,'프로그램 실행 시 기기 자동 연결'),applyStartup,startupMsg);panel.prepend(startup);
+    login.disabled=auto.disabled=applyStartup.disabled=true;startup.append(checkRow(login,'Windows 시작 시 실행'),checkRow(auto,'프로그램 실행 시 기기 자동 연결'),rowButtons(primary(applyStartup)),startupMsg);panel.prepend(startup);
     try{const info=await window.deckBridge.startupInfo();if(rev!==revision||!dialog.open)return;login.checked=info.openAtLogin;auto.checked=info.autoConnect;login.disabled=!info.supported;auto.disabled=applyStartup.disabled=false;}catch(e){startupMsg.textContent=String(e.message||e);}return;
    }
    if(id==='device'){
@@ -44,12 +45,12 @@ window.IISettings={
     const connect=button('연결',()=>void operation(async()=>{const info=await window.deckBridge.deviceStatus();if(info.enabled)await window.deckBridge.deviceDisconnect();else await window.deckBridge.deviceConnect();await refresh();}));const apply=button('밝기 적용',()=>void operation(async()=>{if(!brightness.value||!brightness.reportValidity())return;await window.deckBridge.setBrightness(Number(brightness.value));await refresh();msg.textContent+=' · 밝기 전송 요청 완료';}));const sleep=button('화면 절전',()=>void operation(async()=>{await window.deckBridge.sleepDisplay();msg.textContent='절전 요청 완료';}));
     async function operation(fn){if(busy)return;busy=true;try{await fn();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}}
     async function refresh(){const info=await window.deckBridge.deviceStatus();if(!group.isConnected)return;msg.textContent=info.connected?(info.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨'):info.enabled?'장치 연결 대기 중':'D200X 미연결';connect.textContent=info.enabled?'연결 해제':'연결';apply.disabled=sleep.disabled=!info.connected;brightness.value=Number.isInteger(info.brightness)?String(info.brightness):'';}
-    group.append(element('h4','USB 연결'),msg,rowButtons(connect,button('상태 새로고침',()=>void operation(refresh))),label,rowButtons(apply,sleep));panel.append(group);apply.disabled=sleep.disabled=true;await operation(refresh);return;
+    group.append(element('h4','USB 연결'),msg,rowButtons(button('상태 새로고침',()=>void operation(refresh)),connect),label,rowButtons(sleep,primary(apply)));panel.append(group);apply.disabled=sleep.disabled=true;await operation(refresh);return;
    }
    if(id==='profiles'){
     const group=element('div',null,'ii-settings-group'),select=element('select'),msg=element('p','','hint');select.id='ii-settings-profile-list';for(const p of state.profileNames)select.add(new Option(p.name,p.id));select.value=state.profileId;
     const apply=button('선택 프로필로 전환',()=>{if(inspectorSession?.dirty){msg.textContent='먼저 버튼 속성 변경을 저장하거나 취소하세요.';return;}if(DeckCore.switchProfile(state,select.value)){controlGesture='down';persist();render();msg.textContent='프로필 전환 완료';}});
-    group.append(element('h4','프로필 관리'),select,rowButtons(apply,button('프로필 관리 목록 열기',()=>{dialog.close();document.getElementById('profile-trigger').click();})),element('p','프로필 생성·복제·이름 변경은 기존 관리 목록을 사용합니다. 자동 전환은 실행 경로 검증 후 제공됩니다.','hint'),msg);panel.append(group);return;
+    group.append(element('h4','현재 프로필'),select,rowButtons(primary(apply)),msg);panel.append(group);return;
    }
    if(id==='update'){
     const group=element('div',null,'ii-settings-group'),current=element('p','현재 버전 확인 중'),latest=element('p','최신 버전 확인 중'),msg=element('p','','hint'),progress=element('progress');progress.max=100;progress.value=0;progress.hidden=true;current.id='ii-update-current';latest.id='ii-update-latest';
@@ -57,24 +58,22 @@ window.IISettings={
     install.id='ii-update-install';install.disabled=true;check.id='ii-update-check';
     const unsubscribe=window.deckBridge.onUpdateProgress(n=>{if(progress.isConnected){progress.value=n;msg.textContent='다운로드 '+n+'%';}});dialog.addEventListener('close',()=>unsubscribe?.(),{once:true});
     async function refresh(){if(running)return;running=true;check.disabled=install.disabled=true;try{const info=await window.deckBridge.updateStatus();current.textContent='현재 버전 '+info.currentVersion+' · Beta';latest.textContent='최신 버전 '+(info.latestVersion||'확인 불가');msg.textContent=info.state==='available'?'새 베타 버전이 있습니다.':info.state==='current'?'최신 버전입니다.':'업데이트 확인 실패 또는 게시된 설치본 없음';install.disabled=info.state!=='available';}catch(e){msg.textContent=String(e.message||e);}finally{running=false;check.disabled=false;}}
-    group.append(element('h4','DeckForge II 베타 업데이트'),current,latest,msg,progress,rowButtons(check,install,button('다운로드 폴더 열기',()=>void window.deckBridge.updateFolder().catch(e=>msg.textContent=String(e.message||e)))));panel.append(group);void refresh();return;
+    group.append(element('h4','버전 정보'),current,latest,msg,progress,rowButtons(button('다운로드 폴더 열기',()=>void window.deckBridge.updateFolder().catch(e=>msg.textContent=String(e.message||e))),check,primary(install)));panel.append(group);void refresh();return;
    }
    if(id==='about'){
     const group=element('div',null,'ii-settings-group'),version=element('p','버전 확인 중');version.id='ii-settings-version';const data=element('p','','hint'),msg=element('p','','hint');
     const run=async fn=>{try{await fn();}catch(e){msg.textContent=String(e.message||e);}};
-    group.append(element('h4','DeckForge II'),version,data,rowButtons(button('사용자 데이터 폴더 열기',()=>void run(()=>window.deckBridge.settingsOpenLocation('data'))),button('II 빌드 내역 보기',()=>void run(()=>window.deckBridge.settingsOpenLocation('builds'))),button('진단 로그 저장',()=>void run(async()=>{msg.textContent=await window.deckBridge.labExport()?'로그 저장 완료':'취소됨';}))),msg);panel.append(group);try{const info=await window.deckBridge.settingsAbout();if(rev===revision&&dialog.open){version.textContent='현재 버전 '+info.version+' · Beta';data.textContent=info.dataPath;}}catch(e){msg.textContent=String(e.message||e);}return;
+    group.append(element('h4','프로그램'),version,data,rowButtons(button('사용자 데이터 폴더 열기',()=>void run(()=>window.deckBridge.settingsOpenLocation('data'))),button('II 빌드 내역 보기',()=>void run(()=>window.deckBridge.settingsOpenLocation('builds'))),button('진단 로그 저장',()=>void run(async()=>{msg.textContent=await window.deckBridge.labExport()?'로그 저장 완료':'취소됨';}))),msg);panel.append(group);try{const info=await window.deckBridge.settingsAbout();if(rev===revision&&dialog.open){version.textContent='현재 버전 '+info.version+' · Beta';data.textContent=info.dataPath;}}catch(e){msg.textContent=String(e.message||e);}return;
    }
-   if(id==='auth'){panel.append(element('p','인증정보는 기능별로 암호화 저장되며 버튼과 프로필에 포함하지 않습니다.'));
-    const ha=button('Home Assistant 인증 설정',()=>show('ha')),badge=element('span');badge.dataset.iiHaStatus='';const gh=button('GitHub 인증 설정',()=>show('github')),ghBadge=element('span');ghBadge.dataset.iiGithubStatus='';const fu=button('Fusion 연결 설정',()=>show('fusion')),fuBadge=element('span');fuBadge.dataset.iiFusionStatus='';for(const [btn,status] of [[ha,badge],[fu,fuBadge],[gh,ghBadge]]){const row=element('div',null,'ii-settings-auth-row');row.append(btn,status);panel.append(row);}update(haStatus);updateGitHub(githubStatus);updateFusion(fusionStatus);return;}
    if(id==='fusion'){
-    const msg=element('p','Fusion 실행 및 애드인 연결을 확인하세요.','hint');msg.id='ii-fusion-message';
+    const msg=element('p','연결 확인 중','hint');msg.id='ii-fusion-message';
     const apply=s=>{updateFusion(s);msg.textContent=statusLabel(s)+(s.version?' · '+s.version:'');};
     const doWork=async fn=>{if(busy)return;busy=true;try{await fn();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}};
     const install=button('애드인 설치',()=>void doWork(async()=>{const result=await window.deckBridge.fusionInstall();msg.textContent=result.message||result.status;}));
     const enable=button('연결 확인 및 사용',()=>void doWork(async()=>{const info=await window.deckBridge.fusionEnable();apply(info);if(info.online&&after)finish();}));enable.id='ii-fusion-enable';
-    const progress=element('p','','hint');fusionProgress=progress;const collect=button('명령 설명 및 원본 아이콘 수집',()=>void doWork(async()=>{progress.textContent='수집 시작';const result=await window.deckBridge.fusionCollect(true);progress.textContent=(result.cancelled?'중단 · ':'완료 · ')+'명령 '+result.descriptions.scanned+'개 · 신규 아이콘 '+result.artwork.saved+' · 기존 '+result.artwork.cached+' · 없음 '+result.artwork.missing+' · 실패 '+result.artwork.failed+(result.pack?' · 원본팩 '+result.pack.count+'개 등록':'')+(result.packError?' · '+result.packError:'');await refreshImportedIconPacks();await showArt();}));const cancel=button('수집 중단',()=>void window.deckBridge.fusionCancel());
-    const connection=element('div',null,'ii-settings-group'),collection=element('div',null,'ii-settings-group');connection.append(element('h4','애드인 연결'),msg,rowButtons(install,button('연결 확인',()=>void doWork(async()=>apply(await window.deckBridge.fusionCheck()))),enable));collection.append(element('h4','명령 데이터 수집'),rowButtons(collect,cancel),progress);panel.append(connection,collection);
-    const art=element('div',null,'ii-settings-group'),artMsg=element('p','','hint');const showArt=async()=>{const info=await window.deckBridge.fusionArtworkInfo();artMsg.textContent=(info.effective==='original'?'원본 아이콘팩':'기본 아이콘')+' · 원본 '+info.count+'개';};art.append(element('h4','Fusion 아이콘'),artMsg,rowButtons(button('수집된 원본팩 생성',()=>void doWork(async()=>{const result=await window.deckBridge.fusionBuildPack();artMsg.textContent='원본팩 '+result.count+'개 등록';await refreshImportedIconPacks();await showArt();}))),rowButtons(button('기본 아이콘 전체 적용',()=>void doWork(async()=>{await window.deckBridge.fusionArtworkMode('basic');await showArt();})),button('원본 아이콘 전체 적용',()=>void doWork(async()=>{await window.deckBridge.fusionArtworkMode('original');await showArt();}))));panel.append(art);void showArt().catch(e=>artMsg.textContent=String(e.message||e));
+    const progress=element('p','','hint');fusionProgress=progress;const collect=button('명령 설명 및 원본 아이콘 수집',()=>void doWork(async()=>{progress.textContent='수집 시작';cancel.disabled=false;collect.disabled=true;let result;try{result=await window.deckBridge.fusionCollect(true);}finally{cancel.disabled=true;collect.disabled=false;}progress.textContent=(result.cancelled?'중단 · ':'완료 · ')+'명령 '+result.descriptions.scanned+'개 · 신규 아이콘 '+result.artwork.saved+' · 기존 '+result.artwork.cached+' · 없음 '+result.artwork.missing+' · 실패 '+result.artwork.failed+(result.pack?' · 원본팩 '+result.pack.count+'개 등록':'')+(result.packError?' · '+result.packError:'');await refreshImportedIconPacks();await showArt();}));const cancel=button('수집 중단',()=>void window.deckBridge.fusionCancel());cancel.disabled=true;
+    const connection=element('div',null,'ii-settings-group'),collection=element('div',null,'ii-settings-group');connection.append(element('h4','애드인 연결'),msg,rowButtons(install,button('연결 확인',()=>void doWork(async()=>apply(await window.deckBridge.fusionCheck()))),primary(enable)));collection.append(element('h4','명령 데이터 수집'),rowButtons(cancel,collect),progress);panel.append(connection,collection);
+    const art=element('div',null,'ii-settings-group'),artMsg=element('p','','hint');const basicMode=button('기본 아이콘',()=>void doWork(async()=>{await window.deckBridge.fusionArtworkMode('basic');await showArt();})),originalMode=button('원본 아이콘',()=>void doWork(async()=>{await window.deckBridge.fusionArtworkMode('original');await showArt();}));basicMode.setAttribute('aria-pressed','false');originalMode.setAttribute('aria-pressed','false');originalMode.disabled=true;const showArt=async()=>{const info=await window.deckBridge.fusionArtworkInfo();artMsg.textContent='수집 원본 '+info.count+'개';basicMode.setAttribute('aria-pressed',String(info.effective!=='original'));originalMode.setAttribute('aria-pressed',String(info.effective==='original'));originalMode.disabled=!info.count;};art.append(element('h4','Fusion 아이콘'),artMsg,rowButtons(button('수집된 원본팩 생성',()=>void doWork(async()=>{const result=await window.deckBridge.fusionBuildPack();await refreshImportedIconPacks();await showArt();})),basicMode,originalMode));panel.append(art);void showArt().catch(e=>artMsg.textContent=String(e.message||e));
     try{const info=await window.deckBridge.fusionInfo();if(rev===revision&&dialog.open)apply(info);}catch(e){msg.textContent=String(e.message||e);}return;
    }
    if(id==='github'){
@@ -83,20 +82,20 @@ window.IISettings={
     const showInfo=s=>{updateGitHub(s);msg.textContent=statusLabel(s)+(s.login?' · '+s.login:'');};
     const save=button('연결 확인 및 저장',async()=>{if(busy)return;busy=true;save.disabled=true;try{const info=await window.deckBridge.githubSave({token:token.value});token.value='';showInfo(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;save.disabled=false;}});save.id='ii-github-save';
     const check=button('연결 확인',async()=>{if(busy)return;try{showInfo(await window.deckBridge.githubCheck());}catch(e){msg.textContent=String(e.message||e);}});
-    panel.append(element('p','저장소와 Actions 읽기 권한이 있는 토큰을 사용합니다.'),label,msg,rowButtons(save,check));
+    token.title='저장소와 Actions 읽기 권한 필요';panel.append(label,msg,rowButtons(check,primary(save)));
     try{const info=await window.deckBridge.githubInfo();if(rev===revision&&dialog.open)showInfo(info);}catch(e){msg.textContent=String(e.message||e);}return;
    }
-   if(id!=='ha'){panel.append(element('p','내장 기능 구현 후 연결 설정을 제공합니다.'));return;}
+   if(id!=='ha')return;
    const msg=element('p','연결 상태 확인 중','hint');msg.setAttribute('role','status');
    const url=element('input');url.type='url';url.id='ii-ha-url';url.placeholder='http://homeassistant.local:8123';
    const token=element('input');token.type='password';token.id='ii-ha-token';token.autocomplete='off';token.placeholder='기존 토큰 유지 시 비워 두세요';
    const field=(label,input)=>{const row=element('label',label);row.append(input);return row;};
    const save=button('연결 확인 및 저장',async()=>{if(busy)return;busy=true;save.disabled=true;try{const info=await window.deckBridge.haSave({url:url.value,token:token.value});update(info);token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;save.disabled=false;}});save.id='ii-ha-save';
    const check=button('연결 확인',async()=>{if(busy)return;try{const info=await window.deckBridge.haRefresh();update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}});
-   const legacy=button('기존 DeckForge 연결 가져오기',async()=>{if(busy||!confirm('기존 연결 정보를 복사하시겠습니까? DeckForge I은 변경하지 않습니다.'))return;busy=true;try{const info=await window.deckBridge.haImportLegacy();update(info);url.value=info.url;token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}});panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,rowButtons(save,check),rowButtons(legacy));
+   const legacy=button('기존 연결 가져오기',async()=>{if(busy||!confirm('기존 연결 정보를 복사하시겠습니까? DeckForge I은 변경하지 않습니다.'))return;busy=true;try{const info=await window.deckBridge.haImportLegacy();update(info);url.value=info.url;token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}});panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,rowButtons(legacy,check,primary(save)));
    try{const info=await window.deckBridge.haInfo();if(rev!==revision||!dialog.open)return;url.value=info.url;update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}
   }
-  for(const [id,label] of Object.entries(names)){if(id==='auth'||id==='about')nav.append(element('hr'));const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}
+  for(const [id,label] of Object.entries(names)){if(id==='ha'||id==='update')nav.append(element('hr'));const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}
   active={show};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   dialog.addEventListener('close',()=>{dialog.remove();active=null;window.IISettings.fusionProgress=null;if(saved&&after)after();},{once:true});document.body.append(dialog);dialog.showModal();void show(page);
  }
