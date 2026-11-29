@@ -336,6 +336,11 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#ii-settings-dialog header button').click()");
   await until("!document.querySelector('#ii-settings-dialog')");
   assert.equal(await run("document.querySelector('.ii-action-controls strong')?.dataset.actionType"),'ha-toggle');
+  const tiles=await run("Array.from(document.querySelectorAll('#inspector .press-tabs-grid>.press-tab-tile,#inspector .press-tabs-grid>.ii-save-tile'),e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}))");
+  assert.equal(tiles.length,4);assert(tiles.every(x=>Math.abs(x.width-tiles[0].width)<=1&&Math.abs(x.height-tiles[0].height)<=1),JSON.stringify(tiles));
+  assert(await run("!!document.querySelector('#inspector .ii-current-action-icon svg')||!!document.querySelector('#inspector .ii-current-action-icon img')||!!document.querySelector('#inspector .ii-current-action-icon').textContent"));
+  console.log('BETA_INSPECTOR_TILES_OK: four equal tiles and action icon');
+
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
   const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
@@ -456,6 +461,10 @@ app.whenReady().then(async()=>{
    assert(Math.abs(await run("document.getElementById('ii-settings-dialog').getBoundingClientRect().top")-fixedSettingsTop)<=1,'Settings dialog top moved: '+page);
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
+  await run("document.querySelector('[data-page=update]').click()");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.1')");
+  assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
+  console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");
   await until("!!document.querySelector('#ii-settings-version')");
   await run("document.querySelector('#ii-settings-dialog header button').click()");

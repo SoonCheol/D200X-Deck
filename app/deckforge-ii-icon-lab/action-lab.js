@@ -123,7 +123,7 @@ function haFields(fields,draft){
  const drawSensors=()=>{for(const [key,p] of pickers)if(sensors.contains(p.host))pickers.delete(key);sensors.replaceChildren();const ids=draft.settings.sensorIds??=[];for(const [i,id] of ids.entries()){const row=document.createElement('div'),pick=entityPicker();row.className='ii-ha-row';fill(pick,entities.filter(e=>e.category==='sensor'&&e.entity_id!==draft.settings.entityId),id);pick.onchange=()=>ids[i]=pick.value;row.append(pickers.get(pick).host,createInspectorCommand('↑',()=>{if(i>0){[ids[i-1],ids[i]]=[ids[i],ids[i-1]];drawSensors();}else{const main=draft.settings.entityId;draft.settings.entityId=ids[0];ids[0]=main;select.value=draft.settings.entityId;syncPicker(select);drawSensors();}}),createInspectorCommand('↓',()=>{if(i<ids.length-1){[ids[i+1],ids[i]]=[ids[i],ids[i+1]];drawSensors();}}),createInspectorCommand('삭제',()=>{ids.splice(i,1);drawSensors();}));sensors.append(row);}sensors.append(createInspectorCommand('센서 추가',()=>{ids.push('');drawSensors();}));};
  const refresh=async()=>{const info=await window.deckBridge.haInfo();msg.textContent=info.online?'연결됨':info.configured?'연결 확인 중':'미설정';entities=await window.deckBridge.haEntities();fill(select,entities.filter(x=>x.category===kind),draft.settings.entityId);if(kind==='switch')drawLinks();if(kind==='sensor')drawSensors();if(kind==='other'&&info.online)await loadServices();};
  const fail=e=>msg.textContent=String(e.message||e);const toolbar=document.createElement('div');toolbar.className='ii-ha-toolbar';toolbar.append(createInspectorCommand('연결 설정',()=>window.IISettings.open('ha')),createInspectorCommand('기기 목록 새로고침',async()=>{try{await window.deckBridge.haRefresh();await refresh();}catch(e){fail(e);}}));section.append(toolbar,msg,document.createTextNode('기준 기기 '),pickers.get(select).host);
- select.onchange=()=>{draft.settings.entityId=select.value;if(kind==='other'){draft.settings.service='';void loadServices().catch(fail);}if(kind==='switch')drawLinks();if(kind==='sensor')drawSensors();};
+ select.onchange=()=>{draft.settings.entityId=select.value;draft.settings.selectedEntityName=entities.find(e=>e.entity_id===select.value)?.name||'';if(kind==='other'){draft.settings.service='';void loadServices().catch(fail);}if(kind==='switch')drawLinks();if(kind==='sensor')drawSensors();};
  if(kind==='switch'){const only=document.createElement('select');for(const [v,l] of [['both','ON/OFF 모두'],['on','ON만'],['off','OFF만']])only.add(new Option(l,v));only.value=draft.settings.only||'both';only.onchange=()=>draft.settings.only=only.value;section.append(only,linked);}
  if(kind==='sensor')section.append(sensors);
  if(kind==='other'){service.onchange=()=>draft.settings.service=service.value;section.append(service);}
@@ -183,7 +183,7 @@ window.iconLabCompositeFields=(fields,draft)=>{
 };
 window.iconLabBindAction=(root,item,executeButton)=>{
  const row=document.createElement('div');row.className='ii-action-controls';
- const name=document.createElement('strong');name.dataset.actionType=item.type;name.textContent=ACTIONS.get(item.type)?.label||item.type;
+ const glyph=document.createElement('span');glyph.className='ii-current-action-icon';glyph.append(window.D200XPanelIcons.create(item.type));const name=document.createElement('strong');name.dataset.actionType=item.type;name.textContent=ACTIONS.get(item.type)?.label||item.type;
  const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!supported(item.type);
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
@@ -196,8 +196,9 @@ window.iconLabBindAction=(root,item,executeButton)=>{
    orderedMultiDialog(item,draft=>{
     if(!inspectorTargetCurrent(session,item))return;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
-    const priorName=item.settings?.commandName;
+    const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
     item.settings={...draft.settings,...appearance};
+    if(haKinds.has(item.type)&&item.settings.entityId){const selectedName=item.settings.selectedEntityName||haStates.get(item.settings.entityId)?.name;if(selectedName&&(!item.title||item.title===priorHAName||item.title===ACTIONS.get(item.type)?.label)){const oldTitle=item.title;item.title=selectedName;item.settings.autoEntityTitle=selectedName;for(const entry of Object.values(item.settings.stateTitles||{})){if(entry&&(!entry.title||entry.title===oldTitle||entry.title===priorHAName))entry.title=selectedName;}}}
     if(item.type==='fusion-command'&&item.settings.commandName&&(!item.title||item.title===priorName||item.title===ACTIONS.get(item.type)?.label))item.title=item.settings.commandName;
     const selectedPath=item.settings.app||item.settings.path;
     if(['open','open-app','file-open','folder-shortcut'].includes(item.type)&&selectedPath&&(!item.title||item.title===item.settings.autoAppTitle)){
@@ -213,8 +214,8 @@ window.iconLabBindAction=(root,item,executeButton)=>{
    },true);
   }catch(e){status('속성편집 실패: '+String(e.message||e));log({event:'action-settings-error',type:item.type,error:String(e.stack||e)});}
  });
- const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.textContent=supported(item.type)?'설정 후 저장 · 실행 테스트':'연결 예정';
- row.append(name,button,notice);
+ const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.textContent='';notice.hidden=true;
+ row.append(glyph,name,button,notice);
  if(composites.has(item.type)){
   const key=DeckCore.runtimeActionKey(state,state.selected,'down'),record=activeRuns.get(key);
   const pause=createInspectorCommand(record?.gate?.paused?'재개':'일시정지',()=>{if(!record?.gate)return;if(record.gate.paused)record.gate.resume();else record.gate.pause();pause.textContent=record.gate.paused?'재개':'일시정지';});pause.disabled=!record?.gate;
@@ -226,6 +227,8 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  if(deviceKinds.has(item.type)&&(!deviceOnline||item.type==='gesture-test')){executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='D200X 실기 연결 후 실행 검증';notice.textContent='실기 연결 후 검증';}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };
+window.iiUpdateSafe=()=>!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open]');
+window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual');if(visual)visual.classList.add('ii-icon-outline');};
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false)=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
@@ -247,7 +250,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    log({event:'action-test-request',slot:index,gesture:slot,type:item.type,actionKind:dispatchKind});
    if(delay){for(let n=3;n>0;n--){status('실행까지 '+n+'초 · 대상 창으로 전환하세요');await new Promise(r=>setTimeout(r,1000));}}
    if(controller.signal.aborted)throw Error('실행 취소');
-   if((!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 액션이 변경되어 취소했습니다.');
+   if((!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('동작이 변경되어 취소했습니다.');
    const settings=clone(item.settings||{});
    if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item))for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])delete settings[key];
    if(item.type==='open-app'){
@@ -257,7 +260,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    }
    const received=await window.deckBridge.labRun(index,item.type,settings);
    if(controller.signal.aborted)throw Error('실행 취소');
-   if(received.type!==item.type||(!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 대상이 바뀌었습니다.');
+   if(received.type!==item.type||(!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('동작 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
    if(action.type==='fusion-command'){if(await window.IISettings.needsFusion()){status('Fusion 연결 설정이 필요합니다.');window.IISettings.open('fusion',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIFusion.run(action);status('Fusion 명령 실행 요청 완료');}
     else if(window.IIGitHub.isGitHub(action)){if(await window.IISettings.needsGitHub()){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIGitHub.run(action,index);status('GitHub 빌드 열기');}

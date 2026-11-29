@@ -220,3 +220,19 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #ii-settings-dialog>.ii-action-title{position:sticky;top:0;z-index:2}
 #ii-settings-dialog .ii-settings-panel .ii-startup-check{display:flex;align-items:center;gap:8px}
 #ii-settings-dialog .ii-startup-check input[type=checkbox]{width:auto;min-height:0;flex:none;accent-color:#529eea}
+
+/* Beta inspector: heading, equal four tiles, full icon area outline. */
+#inspector.action-layout-inspector{padding-inline:12px;box-sizing:border-box;scrollbar-gutter:auto}
+#inspector .ii-action-controls{display:flex;flex-wrap:nowrap;gap:8px;margin:0 0 8px;padding:4px 0 8px;border-bottom:1px solid #626873}
+#inspector .ii-action-controls strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#inspector .ii-current-action-icon{display:grid;place-items:center;width:20px;height:20px;flex:0 0 20px}
+#inspector .ii-current-action-icon svg{width:20px;height:20px}
+#inspector .ii-action-controls #ii-action-status{display:none}
+#inspector .ii-action-controls #ii-action-settings{margin-left:auto;order:5}
+#inspector>.ii-four-tile-toolbar{display:block;width:100%;max-width:none;margin:0 0 8px}
+#inspector>.ii-four-tile-toolbar .press-tabs-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#inspector .ii-save-tile{box-sizing:border-box;min-width:0;height:46px;display:flex;align-items:center;justify-content:center;border:1px solid #616b76;border-radius:7px;background:#333942;padding:3px}
+#inspector .ii-save-tile>.inspector-save-bar{position:static;display:flex;align-items:center;justify-content:center;gap:4px;margin:0;padding:0;border:0;background:transparent;width:100%}
+#inspector .ii-save-tile button{white-space:nowrap;min-width:0;padding-inline:5px;flex:1 1 0}
+#inspector>.ii-icon-outline{box-sizing:border-box;width:100%;max-width:none;border:1px solid #626873;border-radius:7px;padding:8px}
+#ii-settings-dialog progress{width:100%;accent-color:#529eea}

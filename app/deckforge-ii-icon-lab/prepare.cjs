@@ -124,6 +124,10 @@ change('editor.js',s=>{
  s=replace(s,"||!window.renderDeckKeyImage)return;","||!window.iconLabPaint)return;");
  s=span(s,"      const png=await window.renderDeckKeyImage(item.type==='indicator'?", "    }catch(error){console.warn('상태별 제목 이미지 미리보기 실패',error);}",`      window.iconLabPaint(img,titleVisual,slot,false);`);
  s=replace(s,'function rasterizeIcon(uri,size=196,contentSize=size){','function rasterizeIcon(uri,size=196,contentSize=size){\n  if(/^data:image\\/gif;base64,/i.test(uri))return Promise.resolve(uri);');
+ s=replace(s,"function editorPreviewMode(item){","function editorPreviewMode(item){\n  if(item?.type==='ha-toggle')return 'toggle';");
+ s=replace(s,"const live=item.type==='hotkey-switch'?","const live=item.type==='ha-toggle'?window.iconLabHAVisual(item).haState==='on':item.type==='hotkey-switch'?");
+ s=replace(s,"if(item?.type==='indicator'&&Number.isInteger(index)&&index>=0&&index<13)return {...indicatorPressVisual(item,pressed),previewPressed:editorPreview&&pressed};","if(raw?.type==='ha-toggle'&&editorPreview&&preview)return window.iconLabHAVisual(raw,preview.second);\n  if(item?.type==='indicator'&&Number.isInteger(index)&&index>=0&&index<13)return {...indicatorPressVisual(item,pressed),previewPressed:editorPreview&&pressed};");
+ s=replace(s,"previewButton.textContent='▶ 실행 테스트'","previewButton.textContent='▶ 실행'");
  s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down',fromSdk=false){\n  if(!fromSdk&&Number.isInteger(state.selected)&&state.selected>=0&&state.selected<13&&window.iconLabRunAction())return;");
  s=replace(s,"function orderedMultiDialog(step,apply){","function orderedMultiDialog(step,apply,basic=false){");
  s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic){window.iconLabCompositeFields(fields,draft);window.iconLabSpecialFields(fields,draft);}\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
@@ -140,7 +144,7 @@ change('editor.js',s=>{
  s=replace(s,"  if(item.type==='logic')renderLogicEditor(item,root);","  // Key Logic settings are edited only inside the II action modal.");
  s=replace(s,"  if(item.type==='gesture-test')renderGestureTestEditor(item,root);","  // Gesture validation settings are edited in the action modal.");
  s=replace(s,"  if(item.type==='timer')renderTimerSettings(item,root);","  // Timer settings are edited in the action modal.");
- s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);");
+ s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);\n  window.iconLabArrangeInspector(root);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"  if(event.target.closest('.action-customize, .action-override-controls'))return;","  if(event.target.closest('.action-customize, .action-override-controls, .ii-library-action'))return;");
  s=replace(s,"if(isAssignableAction(id))setPressSlot(state.selected,slot,newAction(id),true);","if(window.iconLabSupports(id))setPressSlot(state.selected,slot,newAction(id),true);");
