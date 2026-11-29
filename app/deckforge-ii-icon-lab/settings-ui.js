@@ -20,6 +20,7 @@ window.IISettings={
   const footer=element('div',null,'inspector-save-bar');footer.append(button('닫기',()=>dialog.close()));dialog.append(header,body,footer);
   let saved=false,busy=false,revision=0;
   const finish=()=>{saved=true;dialog.close();};
+  let fusionProgress=null;window.IISettings.fusionProgress=v=>{if(dialog.open&&fusionProgress?.isConnected){const a=v.artwork;fusionProgress.textContent=v.phase==='metadata'?'명령 '+v.descriptions.scanned+'개 · 설명 '+v.descriptions.collected+'개 수집':'원본 아이콘 '+a.done+' / '+a.total+' · 신규 '+a.saved+' · 기존 '+a.cached+' · 없음 '+a.missing+' · 실패 '+a.failed;}};
   async function show(id){
    if(busy)return;const rev=++revision;
    panel.replaceChildren(element('h3',names[id]||names.general));
@@ -32,8 +33,9 @@ window.IISettings={
     const apply=s=>{updateFusion(s);msg.textContent=statusLabel(s)+(s.version?' · '+s.version:'');};
     const doWork=async fn=>{if(busy)return;busy=true;try{await fn();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}};
     const install=button('애드인 설치',()=>void doWork(async()=>{const result=await window.deckBridge.fusionInstall();msg.textContent=result.message||result.status;}));
-    const enable=button('연결 확인 및 사용',()=>void doWork(async()=>{const info=await window.deckBridge.fusionEnable();apply(info);if(info.online&&after)finish();}));enable.id='ii-fusion-enable';
-    panel.append(element('p','Fusion의 기존 로컬 애드인을 사용합니다. 별도 토큰 입력은 없습니다.'),msg,install,button('연결 확인',()=>void doWork(async()=>apply(await window.deckBridge.fusionCheck()))),enable,button('Fusion 명령 관리자',()=>void window.deckBridge.fusionManager().catch(e=>msg.textContent=String(e.message||e))));
+    const enable=button('연결 확인 및 사용',()=>void doWork(async()=>{const info=await window.deckBridge.fusionEnable();apply(info);try{const result=await window.deckBridge.fusionCollect(false);msg.textContent='연결 정상 · 명령 '+result.descriptions.scanned+'개';}catch(e){msg.textContent='연결 정상 · 데이터 수집 확인 필요: '+String(e.message||e);}if(info.online&&after)finish();}));enable.id='ii-fusion-enable';
+    const progress=element('p','','hint');fusionProgress=progress;const collect=button('명령 설명 및 원본 아이콘 수집',()=>void doWork(async()=>{progress.textContent='수집 시작';const result=await window.deckBridge.fusionCollect(true);progress.textContent=(result.cancelled?'중단 · ':'완료 · ')+'명령 '+result.descriptions.scanned+'개 · 신규 아이콘 '+result.artwork.saved+' · 기존 '+result.artwork.cached+' · 없음 '+result.artwork.missing+' · 실패 '+result.artwork.failed;}));const cancel=button('수집 중단',()=>void window.deckBridge.fusionCancel());
+    panel.append(element('p','Fusion의 기존 로컬 애드인을 사용합니다. 별도 토큰 입력은 없습니다.'),msg,install,button('연결 확인',()=>void doWork(async()=>apply(await window.deckBridge.fusionCheck()))),enable,collect,cancel,progress,button('Fusion 명령 관리자',()=>void window.deckBridge.fusionManager().catch(e=>msg.textContent=String(e.message||e))));
     try{const info=await window.deckBridge.fusionInfo();if(rev===revision&&dialog.open)apply(info);}catch(e){msg.textContent=String(e.message||e);}return;
    }
    if(id==='github'){
@@ -57,8 +59,9 @@ window.IISettings={
   }
   for(const [id,label] of Object.entries(names)){const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}
   active={show};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
-  dialog.addEventListener('close',()=>{dialog.remove();active=null;if(saved&&after)after();},{once:true});document.body.append(dialog);dialog.showModal();void show(page);
+  dialog.addEventListener('close',()=>{dialog.remove();active=null;window.IISettings.fusionProgress=null;if(saved&&after)after();},{once:true});document.body.append(dialog);dialog.showModal();void show(page);
  }
 };
+window.deckBridge.onFusionCollect(value=>window.IISettings.fusionProgress?.(value));
 window.addEventListener('DOMContentLoaded',()=>{document.getElementById('ii-settings').onclick=()=>window.IISettings.open();void window.deckBridge.haInfo().then(update).catch(()=>{});void window.deckBridge.githubInfo().then(updateGitHub).catch(()=>{});});
 })();
