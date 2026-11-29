@@ -119,7 +119,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.20',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.21',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -324,11 +324,11 @@ app.whenReady().then(async()=>{
    assert.equal(await run("Array.from(document.querySelector('dialog.ii-action-dialog .ii-ha-fields select').options).some(o=>o.value==='sensor.ci')"),false);
    await run("document.querySelector('dialog.ii-action-dialog .ii-ha-picker-trigger').click()");
    await until("!!document.querySelector('.ii-ha-picker-menu:popover-open')");
-   await run("document.querySelector('.ii-ha-picker-menu:popover-open [data-entity-id=\\\"switch.ci_z\\\"] .ii-ha-star').click()");
+   await run("Array.from(document.querySelectorAll('.ii-ha-picker-menu:popover-open .ii-ha-choice')).find(x=>x.dataset.entityId==='switch.ci_z').querySelector('.ii-ha-star').click()");
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-ha-entity-model').options[1].value"),'switch.ci_z');
    assert.equal(await run("JSON.parse(localStorage.getItem('deckforge-ii-ha-favorites-v1')).includes('switch.ci_z')"),true);
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-ha-entity-model').value"),'');
-   await run("document.querySelector('.ii-ha-picker-menu:popover-open [data-entity-id=\\\"switch.ci_z\\\"] .ii-ha-star').click()");
+   await run("Array.from(document.querySelectorAll('.ii-ha-picker-menu:popover-open .ii-ha-choice')).find(x=>x.dataset.entityId==='switch.ci_z').querySelector('.ii-ha-star').click()");
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-ha-entity-model').options[1].value"),'switch.ci_ko_g2');
    await run("document.querySelector('.ii-ha-picker-menu:popover-open').hidePopover()");
    console.log('HA_FAVORITES_OK: Korean first, independent favorite toggle, persisted list and restored sort');
