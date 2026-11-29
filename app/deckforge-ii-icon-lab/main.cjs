@@ -93,7 +93,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.1',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -258,7 +258,7 @@ app.whenReady().then(async()=>{
   await until("document.querySelector('dialog.ii-action-dialog[open] [data-field=app]')?.value==="+JSON.stringify(probeExe));
   await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] .inspector-save-bar button')).find(b=>b.textContent==='확인').click()");
   await until("!document.querySelector('dialog.ii-action-dialog')");
-  await until("document.querySelector('#inspector .inspector-save')?.disabled===false");
+  await until("!window.iconLabArtworkPending&&document.querySelector('#inspector .inspector-save')?.disabled===false");
   await run("document.querySelector('#inspector .inspector-save').click()");
   await until("document.querySelector('#inspector .action-preview-test')?.disabled===false");
   assert(await run("document.querySelector('#inspector .action-preview-test').getBoundingClientRect().height>0"));

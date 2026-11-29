@@ -121,7 +121,10 @@ window.iconLabBindAction=(root,item,executeButton)=>{
     }
     for(const key of ['children','sequences','slots'])if(composites.has(item.type)&&draft[key]!==undefined)item[key]=clone(draft[key]);
     persistInspectorChange();render();log({event:'action-settings-confirm',slot:state.selected,type:item.type});
-    if(['open','open-app','file-open'].includes(item.type)&&selectedPath)void updateApplicationArtwork(item,selectedPath,inspectorSession).catch(e=>status('프로그램 아이콘 확인 실패: '+String(e.message||e)));
+    if(['open','open-app','file-open'].includes(item.type)&&selectedPath){
+     window.iconLabArtworkPending=true;
+     void updateApplicationArtwork(item,selectedPath,inspectorSession).catch(e=>status('프로그램 아이콘 확인 실패: '+String(e.message||e))).finally(()=>{window.iconLabArtworkPending=false;});
+    }
    },true);
   }catch(e){status('속성편집 실패: '+String(e.message||e));log({event:'action-settings-error',type:item.type,error:String(e.stack||e)});}
  });
