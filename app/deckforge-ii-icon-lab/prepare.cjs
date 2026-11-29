@@ -35,16 +35,17 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · Beta 0.3.1</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II '+require('./package.json').version+' Beta</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
  s=replace(s,'<p class="prototype-note">D200X 장치 확인 중 · 액션 실행은 아직 연결되지 않았습니다.</p>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 버튼 배치"><div class="ii-head"><strong>DeckForge II · Beta</strong><span>0.3.1 · Beta</span></div>');
+ return s;
 });
 change('action-panel-icons.js',s=>replace(s,'["플러그인 · Home Assistant",["ha-toggle","ha-other"]]','["Home Assistant",["ha-toggle","ha-sensor","ha-other"]],["GitHub",["github-build","github-multi"]],["Fusion",["fusion-command"]]'));
 change('deck-core.js',s=>{s=replace(s,"const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];","const PLUGIN_ACTION_IDS=['ha-toggle','ha-sensor','ha-other','github-build','github-multi','fusion-command','sd-plugin'];");s=replace(s,"'ha-toggle':{entityId:''},","'ha-toggle':{entityId:'',linked:[],only:'both'},'ha-sensor':{entityId:'',sensorIds:[]},'ha-other':{entityId:'',service:''},'github-build':{repository:'',workflow:'',branch:'',label:''},'github-multi':{targets:[]},'fusion-command':{commandId:'',commandName:'',tooltip:''},");s=replace(s,"'previous','next','goto','profile','sleep','ha-toggle'];","'previous','next','goto','profile','sleep','ha-toggle','ha-sensor','ha-other','github-build','github-multi','fusion-command'];");return s;});
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
+ s=replace(s,"document.title='DeckForge '+version+' — D200X 편집기';","document.title='DeckForge II '+version+' Beta';");
  // Reuse the original embedded Fusion panel geometry and integrate the II inspector transaction.
  s=replace(s,"  if($('inspector')?.contains(target))return true;","  if($('inspector')?.contains(target)||target?.closest?.('#fusion-inline-panel'))return true;");
  s=replace(s,"  document.querySelectorAll('.inspector-save,.inspector-cancel').forEach(button=>{button.disabled=!dirty;});","  document.querySelectorAll('.inspector-save,.inspector-cancel').forEach(button=>{button.disabled=!dirty&&!window.IIFusion.panelOpen();});");

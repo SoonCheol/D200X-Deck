@@ -219,11 +219,13 @@ app.whenReady().then(async()=>{
  const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
  const width=Math.min(980,usableWidth),height=Math.min(900,usableHeight);
  const bounds={x:workArea.x+Math.max(0,Math.floor((workArea.width-width)/2)),y:workArea.y+Math.max(0,Math.floor((workArea.height-height)/2)),width,height};
- win=new BrowserWindow({...bounds,minWidth:Math.min(960,width),minHeight:Math.min(760,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ const windowTitle='DeckForge II '+app.getVersion()+' Beta';
+ win=new BrowserWindow({...bounds,title:windowTitle,minWidth:Math.min(960,width),minHeight:Math.min(760,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight:900});
  // CI also exercises the intended compact width and full-height layout on a hidden window.
  if(selfTest)win.setSize(980,900);
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
+ win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());
  win.webContents.on('console-message',(_e,d)=>{if(d?.level==='error')log('console-error',{message:d.message});});
@@ -234,6 +236,11 @@ app.whenReady().then(async()=>{
   const run=code=>win.webContents.executeJavaScript(code);
   const until=async code=>{for(let i=0;i<100;i++){if(await run(code))return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout: '+code);};
   await until("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type]').length===4");
+  await until("document.title.startsWith('DeckForge II ')");
+  assert.equal(win.getTitle(),windowTitle);
+  assert.equal(await run('document.title'),windowTitle);
+  assert.equal(await run('window.deckBridge.appVersion()'),app.getVersion());
+  assert.equal(await run("!!document.querySelector('.ii-head')"),false);
   const builtins=await packs();
   for(const id of ['ii-test-animation','ii-iot-color','ii-iot-line','ii-logo'])assert(builtins.some(x=>x.id===id&&x.icons?.length>0),'Missing bundled icon pack: '+id);
   assert(!fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).some(x=>x.kind==='pack-error'),'Bundled icon pack load error');
