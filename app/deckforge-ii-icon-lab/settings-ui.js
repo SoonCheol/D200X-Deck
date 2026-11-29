@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const names={general:'일반',auth:'인증 관리',ha:'Home Assistant',fusion:'Fusion',github:'GitHub'};
+const names={general:'일반',device:'장치',profiles:'프로필',auth:'인증 관리',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',about:'프로그램 정보'};
 let active=null,haStatus={configured:false,online:false},githubStatus={configured:false,online:false},fusionStatus={configured:false,online:false};
 function element(tag,txt,cls){const el=document.createElement(tag);if(txt)el.textContent=txt;if(cls)el.className=cls;return el;}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=fn;return b;}
@@ -25,9 +25,31 @@ window.IISettings={
    if(busy)return;const rev=++revision;
    panel.replaceChildren(element('h3',names[id]||names.general));
    for(const x of nav.children)x.setAttribute('aria-current',String(x.dataset.page===id));
-   if(id==='general'){panel.append(element('p','프로그램 공통 설정'),button('누름 판정 시간',()=>{dialog.close();document.getElementById('ii-press-settings').click();}));return;}
+   if(id==='general'){
+    const group=element('div',null,'ii-settings-group'),msg=element('p','','hint');group.append(element('h4','버튼 누름 판정'));
+    const values=window.IISettingsPress.get(),inputs={};for(const [key,label] of [['doubleMs','두 번 누르기 (ms)'],['holdMs','길게 누르기 (ms)']]){const row=element('label',label),input=element('input');input.type='number';input.min='50';input.max='5000';input.step='1';input.required=true;input.id='ii-'+key;input.value=values[key];inputs[key]=input;row.append(input);group.append(row);}
+    const save=button('적용',()=>{try{if(!Object.values(inputs).every(x=>x.reportValidity()))return;window.IISettingsPress.save({doubleMs:inputs.doubleMs.value,holdMs:inputs.holdMs.value});msg.textContent='누름 판정 설정 적용 완료';}catch(e){msg.textContent=String(e.message||e);}});save.id='ii-press-save';
+    group.append(save,button('기본값',()=>{inputs.doubleMs.value=200;inputs.holdMs.value=600;msg.textContent='적용을 누르면 저장됩니다.';}),msg);panel.append(group);return;
+   }
+   if(id==='device'){
+    const group=element('div',null,'ii-settings-group'),msg=element('p','연결 확인 중','hint');msg.id='ii-settings-device-status';const brightness=element('input');brightness.type='number';brightness.min='20';brightness.max='100';brightness.step='1';brightness.placeholder='현재 값 미확인';const label=element('label','밝기 (%)');label.append(brightness);
+    const connect=button('연결',()=>void operation(async()=>{const info=await window.deckBridge.deviceStatus();if(info.enabled)await window.deckBridge.deviceDisconnect();else await window.deckBridge.deviceConnect();await refresh();}));const apply=button('밝기 적용',()=>void operation(async()=>{if(!brightness.value||!brightness.reportValidity())return;await window.deckBridge.setBrightness(Number(brightness.value));await refresh();msg.textContent+=' · 밝기 전송 요청 완료';}));const sleep=button('화면 절전',()=>void operation(async()=>{await window.deckBridge.sleepDisplay();msg.textContent='절전 요청 완료';}));
+    async function operation(fn){if(busy)return;busy=true;try{await fn();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}}
+    async function refresh(){const info=await window.deckBridge.deviceStatus();if(!group.isConnected)return;msg.textContent=info.connected?'D200X 연결됨':info.enabled?'장치 연결 대기 중':'D200X 미연결';connect.textContent=info.enabled?'연결 해제':'연결';apply.disabled=sleep.disabled=!info.connected;brightness.value=Number.isInteger(info.brightness)?String(info.brightness):'';}
+    group.append(element('h4','USB 연결'),msg,connect,button('상태 새로고침',()=>void operation(refresh)),label,apply,sleep);panel.append(group);apply.disabled=sleep.disabled=true;await operation(refresh);return;
+   }
+   if(id==='profiles'){
+    const group=element('div',null,'ii-settings-group'),select=element('select'),msg=element('p','','hint');select.id='ii-settings-profile-list';for(const p of state.profileNames)select.add(new Option(p.name,p.id));select.value=state.profileId;
+    const apply=button('선택 프로필로 전환',()=>{if(inspectorSession?.dirty){msg.textContent='먼저 버튼 속성 변경을 저장하거나 취소하세요.';return;}if(DeckCore.switchProfile(state,select.value)){controlGesture='down';persist();render();msg.textContent='프로필 전환 완료';}});
+    group.append(element('h4','프로필 관리'),select,apply,button('프로필 관리 목록 열기',()=>{dialog.close();document.getElementById('profile-trigger').click();}),element('p','프로필 생성·복제·이름 변경은 기존 관리 목록을 사용합니다. 자동 전환은 실행 경로 검증 후 제공됩니다.','hint'),msg);panel.append(group);return;
+   }
+   if(id==='about'){
+    const group=element('div',null,'ii-settings-group'),version=element('p','버전 확인 중');version.id='ii-settings-version';const data=element('p','','hint'),msg=element('p','','hint');
+    const run=async fn=>{try{await fn();}catch(e){msg.textContent=String(e.message||e);}};
+    group.append(element('h4','DeckForge II'),version,data,button('사용자 데이터 폴더 열기',()=>void run(()=>window.deckBridge.settingsOpenLocation('data'))),button('II 빌드 내역 보기',()=>void run(()=>window.deckBridge.settingsOpenLocation('builds'))),button('진단 로그 저장',()=>void run(async()=>{msg.textContent=await window.deckBridge.labExport()?'로그 저장 완료':'취소됨';})),msg);panel.append(group);try{const info=await window.deckBridge.settingsAbout();if(rev===revision&&dialog.open){version.textContent='현재 버전 '+info.version+(info.packaged?' · 배포용':' · 개발용');data.textContent=info.dataPath;}}catch(e){msg.textContent=String(e.message||e);}return;
+   }
    if(id==='auth'){panel.append(element('p','인증정보는 기능별로 암호화 저장되며 버튼과 프로필에 포함하지 않습니다.'));
-    const ha=button('Home Assistant 인증 설정',()=>show('ha')),badge=element('span');badge.dataset.iiHaStatus='';const gh=button('GitHub 인증 설정',()=>show('github')),ghBadge=element('span');ghBadge.dataset.iiGithubStatus='';panel.append(ha,badge,gh,ghBadge,button('Fusion 연결 설정',()=>show('fusion')));update(haStatus);updateGitHub(githubStatus);return;}
+    const ha=button('Home Assistant 인증 설정',()=>show('ha')),badge=element('span');badge.dataset.iiHaStatus='';const gh=button('GitHub 인증 설정',()=>show('github')),ghBadge=element('span');ghBadge.dataset.iiGithubStatus='';const fu=button('Fusion 연결 설정',()=>show('fusion')),fuBadge=element('span');fuBadge.dataset.iiFusionStatus='';for(const [btn,status] of [[ha,badge],[fu,fuBadge],[gh,ghBadge]]){const row=element('div',null,'ii-settings-auth-row');row.append(btn,status);panel.append(row);}update(haStatus);updateGitHub(githubStatus);updateFusion(fusionStatus);return;}
    if(id==='fusion'){
     const msg=element('p','Fusion 실행 및 애드인 연결을 확인하세요.','hint');msg.id='ii-fusion-message';
     const apply=s=>{updateFusion(s);msg.textContent=statusLabel(s)+(s.version?' · '+s.version:'');};
@@ -57,11 +79,11 @@ window.IISettings={
    const legacy=button('기존 DeckForge 연결 가져오기',async()=>{if(busy||!confirm('기존 연결 정보를 복사하시겠습니까? DeckForge I은 변경하지 않습니다.'))return;busy=true;try{const info=await window.deckBridge.haImportLegacy();update(info);url.value=info.url;token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}});panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,save,check,legacy);
    try{const info=await window.deckBridge.haInfo();if(rev!==revision||!dialog.open)return;url.value=info.url;update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}
   }
-  for(const [id,label] of Object.entries(names)){const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}
+  for(const [id,label] of Object.entries(names)){if(id==='auth'||id==='about')nav.append(element('hr'));const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}
   active={show};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
   dialog.addEventListener('close',()=>{dialog.remove();active=null;window.IISettings.fusionProgress=null;if(saved&&after)after();},{once:true});document.body.append(dialog);dialog.showModal();void show(page);
  }
 };
 window.deckBridge.onFusionCollect(value=>window.IISettings.fusionProgress?.(value));
-window.addEventListener('DOMContentLoaded',()=>{document.getElementById('ii-settings').onclick=()=>window.IISettings.open();void window.deckBridge.haInfo().then(update).catch(()=>{});void window.deckBridge.githubInfo().then(updateGitHub).catch(()=>{});});
+window.addEventListener('DOMContentLoaded',()=>{document.getElementById('ii-settings').onclick=()=>window.IISettings.open();const gear=document.getElementById('settings-trigger');gear.onclick=()=>window.IISettings.open();gear.title='설정';gear.setAttribute('aria-label','설정');gear.removeAttribute('aria-expanded');gear.removeAttribute('aria-controls');document.getElementById('ii-press-settings').hidden=true;document.getElementById('ii-settings').hidden=true;void window.deckBridge.haInfo().then(update).catch(()=>{});void window.deckBridge.githubInfo().then(updateGitHub).catch(()=>{});});
 })();

@@ -41,7 +41,7 @@ function createDeviceHost({send,log,check=conflictingApps}){
   transport.schedule(values,mode,false,token);return true;
  }
  function requireDevice(){if(!transport?.deck.connected)throw Error('D200X 미연결');return transport;}
- return {attach,detach,sync,status:()=>transport?{...transport.deck.status(),enabled:true}:{connected:false,message:'연결 버튼을 누르세요.',enabled:false},brightness:value=>requireDevice().setSafeBrightness(value),adjust:(direction,count)=>requireDevice().adjustBrightness(direction,count),sleep:()=>requireDevice().sleepDisplay()};
+ return {attach,detach,sync,status:()=>transport?{...transport.deck.status(),enabled:true,brightness:transport.brightness}:{connected:false,message:'연결 버튼을 누르세요.',enabled:false},brightness:value=>requireDevice().setSafeBrightness(value),adjust:(direction,count)=>requireDevice().adjustBrightness(direction,count),sleep:()=>requireDevice().sleepDisplay()};
 }
 class TestDeck extends EventEmitter{
  constructor(){super();this.connected=false;this.pages=[];}

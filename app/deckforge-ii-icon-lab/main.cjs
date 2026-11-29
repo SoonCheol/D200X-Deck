@@ -119,7 +119,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.12',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.13',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -134,6 +134,8 @@ app.whenReady().then(async()=>{
  handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
+ handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
+ handler('settings-open-location',async kind=>{if(selfTest)return true;const shell=require('electron').shell;if(kind==='data'){const error=await shell.openPath(app.getPath('userData'));if(error)throw Error(error);return true;}if(kind==='builds'){await shell.openExternal('https://github.com/SoonCheol/D200X-Deck/actions/workflows/deckforge-ii-icon-lab.yml?query=branch%3Adeckforge-ii');return true;}throw Error('지원하지 않는 위치');});
  handler('output',output);
  handler('run',runSDK);
  handler('press',pressSDK);
@@ -346,6 +348,21 @@ app.whenReady().then(async()=>{
   assert((await fusion.query('CICommand')).items.some(x=>x.id==='CICommand'&&x.registered===true));
   console.log('FUSION_COLLECTION_OK: persisted description and merged catalogue');
   console.log('FUSION_DIRECT_OK: shared setup, live catalogue, tooltip and command POST');
+  await run("document.getElementById('settings-trigger').click()");
+  await until("!!document.querySelector('#ii-settings-dialog[open] #ii-doubleMs')");
+  await run("document.getElementById('ii-doubleMs').value='230';document.getElementById('ii-holdMs').value='650';document.getElementById('ii-press-save').click()");
+  assert.equal(await run("window.IISettingsPress.get().doubleMs"),230);
+  assert.equal(await run("JSON.parse(localStorage.getItem('deckforge-ii-press-times')).holdMs"),650);
+  await run("document.getElementById('ii-doubleMs').value='200';document.getElementById('ii-holdMs').value='600';document.getElementById('ii-press-save').click()");
+  await run("document.querySelector('[data-page=device]').click()");
+  await until("!!document.querySelector('#ii-settings-device-status')");
+  await run("document.querySelector('[data-page=profiles]').click()");
+  await until("!!document.querySelector('#ii-settings-profile-list option')");
+  await run("document.querySelector('[data-page=about]').click()");
+  await until("!!document.querySelector('#ii-settings-version')");
+  await run("document.querySelector('#ii-settings-dialog header button').click()");
+  await until("!document.querySelector('#ii-settings-dialog')");
+  console.log('SETTINGS_UNIFIED_OK: gear, shared timing persistence, device/profile/about pages');
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");

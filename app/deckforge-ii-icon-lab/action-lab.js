@@ -322,6 +322,7 @@ window.iconLabPressInput=(index,pressed)=>{
  }).catch(e=>{recognizer.cancelAll();status('누름 시험 실패: '+String(e.message||e));});
  return pressQueue;
 };
+window.IISettingsPress={get:()=>({...times}),save:value=>{const next={doubleMs:Number(value.doubleMs),holdMs:Number(value.holdMs)};if(!Object.values(next).every(v=>Number.isInteger(v)&&v>=50&&v<=5000))throw Error('누름 판정 시간은 50~5000ms 사이의 정수로 입력하세요.');if(activeRuns.size)throw Error('실행 중인 액션을 먼저 종료하세요.');localStorage.setItem(timingKey,JSON.stringify(next));times=next;recognizer.cancelAll();window.iconLabCancelPhysical();return {...times};}};
 window.iconLabPressReady=()=>{
  const test=document.getElementById('ii-press-test'),settings=document.getElementById('ii-press-settings');
  let held=null;
