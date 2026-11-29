@@ -113,7 +113,7 @@ async function pressSDK(slot,pressed){
   peer.send(JSON.stringify({cmd:pressed?'keydown':'keyup',cmdType:'REQUEST',uuid,key,actionid:id,param:{}}),error=>{if(error){pendingPresses.delete(requestId);clearTimeout(timer);fail(error);}});
  });
 }
-let bundled=null;
+let bundled=null,installedPacks=[],fusionArtwork=null;
 async function packs(){
  if(!bundled){
   bundled=selfTest?[samplePack]:[];
@@ -121,18 +121,21 @@ async function packs(){
   if(fs.existsSync(optionalManifest)){try{const entries=JSON.parse(fs.readFileSync(optionalManifest,'utf8'));if(!Array.isArray(entries))throw Error('내장 아이콘팩 목록 형식 오류');bundled.push(...entries);}catch(e){log('pack-error',{file:'builtin-iconpacks.json',message:String(e)});}}
   for(const [file,id] of [['DeckForge_IoT_COLOR_ON_OFF.streamDeckIconPack','ii-iot-color'],['DeckForge_IoT_LINE_ON_OFF.streamDeckIconPack','ii-iot-line'],['DeckForge_Logo_Icons_White_Color.streamDeckIconPack','ii-logo']]){
    const p=path.join(__dirname,'editor/bundled',file);if(!fs.existsSync(p)){log('pack-error',{file,message:'필수 내장 아이콘팩 파일 누락'});continue;}
-   try{const pack=await parseIconPack(fs.readFileSync(p),undefined);pack.source='bundled';pack.id=id;bundled.push(pack);}catch(e){log('pack-error',{file,message:String(e)});}
+   try{const pack=await parseIconPack(fs.readFileSync(p),undefined);pack.source='bundled';pack.id=id;if(id.startsWith('ii-iot-'))pack.purpose='home-assistant';bundled.push(pack);}catch(e){log('pack-error',{file,message:String(e)});}
   }
  }
- return [...bundled,...await readPacks(packFile)];
+ return [...bundled,...installedPacks];
 }
 function mime(file){return ({'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp'})[path.extname(file).toLowerCase()];}
 async function pick(filters,properties=['openFile']){const r=await dialog.showOpenDialog(win,{filters,properties});return r.canceled?null:r.filePaths[0];}
-async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
+async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await saveLibraryPack(pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
+async function saveLibraryPack(pack){if(pack.purpose==='fusion-original'&&!pack.icons.some(i=>/\.png$/i.test(i.filename)&&i.image.startsWith('data:image/png;base64,')))throw Error('Fusion 원본 PNG가 없습니다.');installedPacks=await registerPack(packFile,pack);if(pack.purpose==='fusion-original'&&fusionArtwork)await fusionArtwork.useLibraryPack(pack);return pack;}
+async function encodeStandardPack(pack){const zip=new (require('jszip'))(),root='com.deckforge.'+pack.id.replace(/[^a-z0-9.-]/gi,'-')+'.sdIconPack/',list=[];for(const icon of pack.icons){const match=/^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,([A-Za-z0-9+/=]+)$/.exec(icon.originalImage||icon.image);if(!match)continue;const filename=icon.filename;if(!filename||filename.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')))continue;const data=Buffer.from(match[2],'base64');zip.file(root+'icons/'+filename,data);list.push({path:filename,name:icon.name,tags:icon.tags||[]});}if(!list.length)throw Error('내보낼 이미지가 없습니다.');const first=zip.file(root+'icons/'+list[0].path);const cover=nativeImage.createFromBuffer(await first.async('nodebuffer'));const fallback=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));const img=cover.isEmpty()?fallback:cover;if(img.isEmpty())throw Error('아이콘팩 대표 이미지 생성 실패');zip.file(root+'icon.png',img.resize({width:56,height:56}).toPNG());zip.file(root+'icons.json',JSON.stringify(list));zip.file(root+'manifest.json',JSON.stringify({Name:pack.name,Version:pack.version||'1.0.0',Author:pack.author||'DeckForge',Icon:'icon.png',DeckForgePurpose:pack.purpose||'general',Description:pack.purpose==='fusion-original'?'Fusion에서 수집한 개인용 원본 아이콘':'개인용 아이콘팩'}));return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});}
+async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icons=[],ids=new Set();for(const item of entries.sort((a,b)=>Number(b.ext==='png')-Number(a.ext==='png'))){if(ids.has(item.id))continue;let image=nativeImage.createFromBuffer(item.data);if(image.isEmpty()&&item.ext==='svg'){try{const uri='data:image/svg+xml;base64,'+item.data.toString('base64');const png=await win.webContents.executeJavaScript('rasterizeIcon('+JSON.stringify(uri)+',144,144)');image=nativeImage.createFromDataURL(png);}catch{}}if(image.isEmpty())continue;ids.add(item.id);icons.push({filename:item.id+'.png',name:item.name,tags:[...new Set(item.tags)],image:'data:image/png;base64,'+image.resize({width:144,height:144}).toPNG().toString('base64')});}if(!icons.length)throw Error('수집된 원본 아이콘이 없습니다. 먼저 원본 아이콘을 수집하세요.');const source={id:'fusion-original-local',name:'Fusion 원본 아이콘',version:'1.0.0',author:'Autodesk Fusion (개인 수집)',purpose:'fusion-original',icons};const parsed=await parseIconPack(await encodeStandardPack(source));parsed.id=source.id;await saveLibraryPack(parsed);return {count:parsed.icons.length,skipped:entries.length-ids.size};}
 app.whenReady().then(async()=>{
- fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
+ fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
- log('start',{version:'0.3.1',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.3.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -140,11 +143,12 @@ app.whenReady().then(async()=>{
  handler('ha-import-legacy',async()=>{if(selfTest)throw Error('CI: legacy import disabled');const legacy=path.join(app.getPath('appData'),'DeckForge','home-assistant-connection-v1.json');let value;try{value=JSON.parse(fs.readFileSync(legacy,'utf8'));}catch{throw Error('기존 DeckForge HA 연결 파일을 찾지 못했습니다.');}if(!value.tokenEncrypted)throw Error('기존 인증정보 형식이 다릅니다.');return ha.save({url:value.url,token:safeStorage.decryptString(Buffer.from(value.tokenEncrypted,'base64'))});});
  github=createGitHub({file:path.join(app.getPath('userData'),'github-connection.json'),secure:safeStorage,openUrl:url=>selfTest?Promise.resolve():require('electron').shell.openExternal(url),...(selfTest?{fetcher:async(url,opts)=>{if(opts.headers.Authorization!=='Bearer ci-github-token')return {ok:false,status:401};const route=new URL(url).pathname;const data=route==='/user'?{login:'ci'}:route==='/user/repos'?[{full_name:'ci/demo'}]:route.endsWith('/branches')?[{name:'main'}]:route.endsWith('/actions/workflows')?{workflows:[{id:42,name:'Windows'}]}:{workflow_runs:[{id:123,run_number:77,status:'completed',conclusion:'success'}]};return {ok:true,json:async()=>data};}}:{})});
  const fusionDir=path.join(__dirname,'fusion-manager');
- const artwork=require('./fusion-artwork.cjs').createArtwork(app.getPath('userData'),{decode:data=>{const image=require('electron').nativeImage.createFromBuffer(data);return !image.isEmpty();},notify:()=>{for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.webContents.send('ii:fusion-artwork-changed');}});
+ const artwork=require('./fusion-artwork.cjs').createArtwork(app.getPath('userData'),{library:id=>installedPacks.find(p=>p.id===id&&p.purpose==='fusion-original'),decode:data=>{const image=require('electron').nativeImage.createFromBuffer(data);return !image.isEmpty();},notify:()=>{for(const target of BrowserWindow.getAllWindows())if(!target.isDestroyed())target.webContents.send('ii:fusion-artwork-changed');}});
+ fusionArtwork=artwork;handler('fusion-build-pack',buildFusionPack);
  handler('fusion-artwork-info',()=>artwork.info());handler('fusion-artwork-mode',mode=>artwork.setMode(mode));handler('fusion-artwork-import',async()=>{if(selfTest)throw Error('CI: dialog disabled');const file=await pick([{name:'Fusion 원본 아이콘팩',extensions:['zip']}]);return file?artwork.importPack(file):null;});
  fusion=createFusion({discoveryFile:path.join(process.env.LOCALAPPDATA||path.join(app.getPath('home'),'AppData','Local'),'FusionStreamDeck','endpoint.json'),catalogFile:path.join(fusionDir,'fusion-command-catalog-final.json'),englishFile:path.join(fusionDir,'fusion-command-english-names-v1.json'),dataDir:app.getPath('userData'),bundled:path.join(__dirname,'fusion-bundled'),appData:app.getPath('appData'),notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:fusion-collect-progress',value);},...(selfTest?{discover:async()=>({pid:1,port:12345}),fetcher:async(url,opts)=>{const route=new URL(url).pathname;const payload=route==='/health'?{ok:true,fusionVersion:'CI'}:route==='/command'?{ok:true,executed:JSON.parse(opts.body).commandId}:{ok:true,commands:[{id:'CICommand',name:'CI 명령',tooltip:'CI 설명'}]};return {ok:true,json:async()=>payload};}}:{})});
  await fusion.init();
- handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>fusion.enable());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>artwork.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));handler('fusion-collect',icons=>fusion.collect(icons===true));handler('fusion-cancel',()=>fusion.cancel());
+ handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>fusion.enable());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>artwork.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));handler('fusion-collect',async icons=>{const result=await fusion.collect(icons===true);if(icons===true&&!result.cancelled)try{result.pack=await buildFusionPack();}catch(e){result.packError=String(e.message||e);}return result;});handler('fusion-cancel',()=>fusion.cancel());
  let panelSession=null,panelOpening=null,panelView=null;
  const managerModule=()=>require(path.join(fusionDir,'main.cjs'));
  const canResize=()=>!win.isMaximized()&&!win.isFullScreen()&&!win.isSnapped?.();
@@ -160,7 +164,7 @@ app.whenReady().then(async()=>{
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
- handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.2'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.3'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
  handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
  handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
   const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
@@ -209,8 +213,8 @@ app.whenReady().then(async()=>{
  handler('packs',packs);
  handler('import-pack',async()=>{const f=await pick([{name:'아이콘팩',extensions:['zip','streamDeckIconPack','sdIconPack']}]);return f?register(f,false):null;});
  handler('import-folder',async()=>{const f=await pick([],['openDirectory']);return f?register(f,true):null;});
- handler('remove-pack',id=>removePack(packFile,id));
- handler('export-pack',async(id,mode)=>{const pack=(await packs()).find(p=>p.id===id);if(!pack)throw Error('팩 없음');const r=await dialog.showSaveDialog(win,{defaultPath:pack.name+(mode==='zip'?'.zip':'')});return r.canceled?null:exportIconImages(pack,r.filePath,mode);});
+ handler('remove-pack',async id=>{const removed=await removePack(packFile,id);installedPacks=await readPacks(packFile);if(removed&&(await artwork.info()).libraryPack===id)await artwork.setMode('basic');return removed;});
+ handler('export-pack',async(id,mode)=>{const pack=(await packs()).find(p=>p.id===id);if(!pack)throw Error('팩 없음');const r=await dialog.showSaveDialog(win,{defaultPath:pack.name+(mode==='pack'?'.streamDeckIconPack':mode==='zip'?'.zip':'')});if(r.canceled)return null;if(mode==='pack'){await fs.promises.writeFile(r.filePath,await encodeStandardPack(pack));return {count:pack.icons.length,path:r.filePath};}return exportIconImages(pack,r.filePath,mode);});
  handler('log',record=>{if(record&&typeof record==='object')log('renderer',record);});
  handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
  // DeckForge I uses a compact 980px window, centered on the cursor's monitor.
@@ -469,7 +473,9 @@ app.whenReady().then(async()=>{
   assert.equal(await artwork.icon('Extrude'),baseline);
   fs.rmSync(path.join(artRoot,selected.pack),{recursive:true,force:true});assert.equal(await artwork.icon('Extrude'),baseline);assert.equal((await artwork.info()).effective,'basic');
   await artwork.setMode('basic');
-  console.log('FUSION_ARTWORK_OK: basic, original, per-image corruption, missing pack fallback');
+  const standardSource={id:'ci-fusion-standard',name:'CI 원본',version:'1.0.0',purpose:'fusion-original',icons:[{filename:'Extrude.png',name:'돌출',tags:['Extrude','돌출'],image:'data:image/png;base64,'+fixturePng.toString('base64')}]};const standard=await parseIconPack(await encodeStandardPack(standardSource));assert.equal(standard.purpose,'fusion-original');assert.deepEqual(standard.icons[0].tags,['Extrude','돌출']);await saveLibraryPack(standard);assert.equal((await artwork.info()).libraryPack,standard.id);assert((await artwork.icon('Extrude')).startsWith('data:image/png;'));await artwork.setMode('basic');await removePack(packFile,standard.id);installedPacks=await readPacks(packFile);
+  const numeric=await run("(()=>{const on={filename:'Lamp_1.png'},off={filename:'Lamp_2.png'},pack={purpose:'home-assistant',icons:[on,off]};return [iconPairType(on,pack).state,iconPairType(off,pack).state,findIconCompanion(pack,on)===off,iconPairType(on,{purpose:'general'})]})()");assert.deepEqual(numeric,['on','off',true,null]);
+  console.log('FUSION_ARTWORK_OK: basic, original, per-image corruption, missing pack fallback, standard library purpose');
   console.log('FUSION_COLLECTION_OK: persisted description and merged catalogue');
   console.log('FUSION_DIRECT_OK: shared setup, live catalogue, tooltip and command POST');
   await run("document.getElementById('settings-trigger').click()");
@@ -501,7 +507,7 @@ app.whenReady().then(async()=>{
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=update]').click()");
-  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.2')");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.3')");
   assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
   console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");
