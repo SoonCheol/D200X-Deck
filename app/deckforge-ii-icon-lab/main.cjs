@@ -117,12 +117,12 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.7',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.8',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
- handler('ha-info',()=>ha.info());handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
+ handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
  handler('output',output);
  handler('run',runSDK);
@@ -281,6 +281,27 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#inspector .inspector-save')?.click()");
   assert(await run("document.querySelector('.library').getBoundingClientRect().left>document.querySelector('.work').getBoundingClientRect().left"));
   assert(await run("document.querySelectorAll('.ii-library-action:not(:disabled)').length>=40"));
+  // Unconfigured HA is visible; assignment opens shared settings and cancellation keeps the key.
+  await run("document.querySelector('[data-action-id=ha-toggle]').click()");
+  await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
+  await run("document.querySelector('#ii-settings-dialog header button').click()");
+  await until("!document.querySelector('#ii-settings-dialog')");
+  assert.equal(await run("document.querySelector('.ii-action-controls strong')?.dataset.actionType"),'ha-toggle');
+  await run("document.querySelector('#ii-action-settings').click()");
+  await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
+  const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
+  await new Promise(ok=>mockHA.listen(0,'127.0.0.1',ok));
+  try{
+   await run("document.querySelector('#ii-ha-url').value="+JSON.stringify('http://127.0.0.1:'+mockHA.address().port)+";document.querySelector('#ii-ha-token').value='ci-ha-token';document.querySelector('#ii-ha-save').click()");
+   await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+   assert.equal(await run("!!document.querySelector('dialog.ii-action-dialog input[type=password]')"),false);
+   assert.equal(await run("!!document.querySelector('dialog.ii-action-dialog input[type=url]')"),false);
+   await until("!!Array.from(document.querySelectorAll('dialog.ii-action-dialog option')).find(o=>o.value==='switch.ci')");
+   await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+   await until("!document.querySelector('dialog.ii-action-dialog')");
+   assert(!fs.readFileSync(path.join(app.getPath('userData'),'ha-connection.json'),'utf8').includes('ci-ha-token'));
+   console.log('HA_SHARED_SETTINGS_OK: auto open, cancel preserves action, resume, encrypted token and no credentials in action modal');
+  }finally{ha.stop();await new Promise(ok=>mockHA.close(ok));}
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
