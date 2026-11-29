@@ -214,3 +214,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-github-options>select{width:auto;min-width:86px}
 .ii-github-gesture-hint{text-align:right;line-height:1.5}
 .ii-github-gesture-hint>span{display:block;font-size:11px;color:#aaa}
+
+/* Keep the settings header at one stable position as page content changes. */
+#ii-settings-dialog{position:fixed;inset:20px 0 auto;margin:0 auto;max-height:calc(100vh - 40px)}
+#ii-settings-dialog>.ii-action-title{position:sticky;top:0;z-index:2}
+#ii-settings-dialog .ii-settings-panel .ii-startup-check{display:flex;align-items:center;gap:8px}
+#ii-settings-dialog .ii-startup-check input[type=checkbox]{width:auto;min-height:0;flex:none;accent-color:#529eea}

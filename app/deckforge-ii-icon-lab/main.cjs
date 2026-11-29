@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,safeStorage}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -15,7 +15,16 @@ const {createHA}=require('./ha-host.cjs');
 const {createGitHub}=require('./github-host.cjs');
 const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
-let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost;
+let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
+let startupOptions={autoConnect:true};let testLogin=false;
+const loginOptions=()=>({path:process.execPath,args:['--startup'],name:'DeckForge II'});
+function readStartup(){try{const v=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'startup.json'),'utf8'));startupOptions={autoConnect:v.autoConnect!==false};}catch{}}
+function startupInfo(){const supported=process.platform==='win32'&&(app.isPackaged||selfTest);return {...startupOptions,supported,openAtLogin:selfTest?testLogin:supported&&app.getLoginItemSettings(loginOptions()).openAtLogin};}
+function saveStartup(v){if(typeof v?.autoConnect!=='boolean'||typeof v?.openAtLogin!=='boolean')throw Error('시작 설정 형식 오류');const prior=startupInfo();if(v.openAtLogin&&!prior.supported)throw Error('Windows 패키지 실행본에서만 자동 시작을 등록할 수 있습니다.');if(selfTest)testLogin=v.openAtLogin;else if(prior.supported&&prior.openAtLogin!==v.openAtLogin)app.setLoginItemSettings({...loginOptions(),openAtLogin:v.openAtLogin});const next={autoConnect:v.autoConnect},file=path.join(app.getPath('userData'),'startup.json'),tmp=file+'.tmp';try{fs.writeFileSync(tmp,JSON.stringify(next));fs.renameSync(tmp,file);startupOptions=next;}catch(e){try{fs.rmSync(tmp,{force:true});if(selfTest)testLogin=prior.openAtLogin;else if(prior.supported)app.setLoginItemSettings({...loginOptions(),openAtLogin:prior.openAtLogin});}catch{}throw e;}return startupInfo();}
+function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
+function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));});}
+function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)deviceHost.setPaused(!deviceHost.status().paused);}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)deviceHost.detach();else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
+function createTray(){const icon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));if(icon.isEmpty())throw Error('트레이 아이콘 파일 오류');tray=new Tray(icon);tray.on('click',showEditor);updateTray();}
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
@@ -119,6 +128,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
+ readStartup();
  log('start',{version:'0.2.21',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
@@ -141,11 +151,12 @@ app.whenReady().then(async()=>{
  handler('output',output);
  handler('run',runSDK);
  handler('press',pressSDK);
- const sendUSB=(event,value)=>{if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);};
+ const sendUSB=(event,value)=>{if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);if(event==='status')updateTray();};
  deviceHost=createDeviceHost({send:sendUSB,log});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
  handler('device-disconnect',()=>deviceHost.detach());
  handler('device-status',()=>deviceHost.status());
+ handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
  handler('device-sync',(...args)=>deviceHost.sync(...args));
  handler('device-sleep',()=>deviceHost.sleep());
@@ -197,6 +208,7 @@ app.whenReady().then(async()=>{
  win.webContents.on('will-navigate',event=>event.preventDefault());
  win.webContents.on('console-message',(_e,d)=>{if(d?.level==='error')log('console-error',{message:d.message});});
  await win.loadFile(path.join(__dirname,'editor/index.html'));
+ if(!selfTest){try{createTray();}catch(e){log('tray-error',{message:String(e.message||e)});}win.on('close',e=>{if(!quitting&&tray&&!tray.isDestroyed()){e.preventDefault();win.hide();}});if(startupOptions.autoConnect)void connectDevice();}
  metrics=setInterval(()=>log('process-metrics',{processes:app.getAppMetrics().map(x=>({type:x.type,cpu:x.cpu,memory:x.memory}))}),5000);
  if(selfTest){
   const run=code=>win.webContents.executeJavaScript(code);
@@ -401,6 +413,13 @@ app.whenReady().then(async()=>{
   console.log('FUSION_DIRECT_OK: shared setup, live catalogue, tooltip and command POST');
   await run("document.getElementById('settings-trigger').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-doubleMs')");
+  await until("document.querySelector('#ii-startup-auto-connect')?.checked===true");
+  assert.equal(await run("document.querySelector('#ii-startup-login').checked"),false);
+  assert.deepEqual(saveStartup({autoConnect:false,openAtLogin:true}),{autoConnect:false,supported:true,openAtLogin:true});
+  readStartup();assert.equal(startupInfo().autoConnect,false);
+  saveStartup({autoConnect:true,openAtLogin:false});
+  console.log('STARTUP_SETTINGS_OK: defaults, stored auto-connect, simulated Windows login option');
+  const fixedSettingsTop=await run("document.getElementById('ii-settings-dialog').getBoundingClientRect().top");
   assert.equal(await run("getComputedStyle(document.getElementById('ii-settings-dialog')).borderTopWidth"),'2px');
   assert.equal(await run("getComputedStyle(document.getElementById('ii-settings-dialog')).borderTopColor"),'rgb(215, 219, 224)');
   await run("document.getElementById('ii-doubleMs').value='230';document.getElementById('ii-holdMs').value='650';document.getElementById('ii-press-save').click()");
@@ -417,6 +436,7 @@ app.whenReady().then(async()=>{
    await until("document.querySelector('[data-page="+page+"]')?.getAttribute('aria-current')==='true'");
    const lowContrast=await run(`(()=>{const luminance=s=>{const a=s.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2];};return Array.from(document.querySelectorAll('#ii-settings-dialog .ii-settings-body button:not(:disabled),#ii-settings-dialog .ii-settings-panel input,#ii-settings-dialog .ii-settings-panel select')).filter(e=>{const s=getComputedStyle(e),a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5;}).map(e=>e.textContent||e.id||e.tagName)})()`);
    assert.deepEqual(lowContrast,[],'Settings control contrast: '+page);
+   assert(Math.abs(await run("document.getElementById('ii-settings-dialog').getBoundingClientRect().top")-fixedSettingsTop)<=1,'Settings dialog top moved: '+page);
   }
   console.log('SETTINGS_CONTRAST_OK: all eight pages');
   await run("document.querySelector('[data-page=about]').click()");
@@ -566,6 +586,13 @@ app.whenReady().then(async()=>{
    assert.deepEqual(received,['/double','/hold']);
    key(7,true);key(7,false);await until("state.folderPath?.length===1");await until("!window.D200XPageEntryPending()");
    key(13,true);key(13,false);await until("!state.folderPath?.length");await until("!window.D200XPageEntryPending()");
+   const priorRequests=received.length;
+   deviceHost.setPaused(true);assert(deviceHost.status().paused&&deviceHost.status().connected);
+   key(6,true);key(6,false);await wait(800);assert.equal(received.length,priorRequests);
+   deviceHost.setPaused(false);assert(!deviceHost.status().paused&&deviceHost.status().connected);
+   key(6,true);key(6,false);for(let i=0;i<50&&received.length===priorRequests;i++)await wait(100);
+   assert.equal(received.at(-1),'/single');assert.equal(received.length,priorRequests+1);
+   console.log('DEVICE_PAUSE_OK: connected while paused, input blocked and resumed');
    console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
    await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
    assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');
@@ -576,5 +603,6 @@ app.whenReady().then(async()=>{
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
+app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+app.on('before-quit',()=>{quitting=true;if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});

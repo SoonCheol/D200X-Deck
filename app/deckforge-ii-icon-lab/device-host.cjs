@@ -11,23 +11,24 @@ function conflictingApps(){
  }));
 }
 function createDeviceHost({send,log,check=conflictingApps}){
- let transport=null,monitor=null,generation=0,checking=false;
+ let transport=null,monitor=null,generation=0,checking=false,paused=false,attaching=false;
+ const status=()=>transport?{...transport.deck.status(),enabled:true,paused,brightness:transport.brightness}:{connected:false,message:attaching?'연결 준비 중':'연결 버튼을 누르세요.',enabled:attaching,paused:false};
  function detach(message='연결 해제'){
-  ++generation;clearInterval(monitor);monitor=null;
+  ++generation;attaching=false;paused=false;clearInterval(monitor);monitor=null;
   const old=transport;transport=null;old?.stop();send('status',{connected:false,message,enabled:false});
  }
  async function attach(fakeDeck=null){
-  if(transport)return {...transport.deck.status(),enabled:true};
-  const mine=++generation;
-  if(!fakeDeck){const conflicts=await check();if(mine!==generation)return {connected:false,message:'연결 취소'};if(conflicts.length)throw Error('먼저 기존 DeckForge 및 Ulanzi Studio를 종료하세요: '+conflicts.join(', '));}
+  if(transport||attaching)return status();
+  const mine=++generation;attaching=true;paused=false;send('status',status());
+  try{if(!fakeDeck){const conflicts=await check();if(mine!==generation)return status();if(conflicts.length)throw Error('먼저 기존 DeckForge 및 Ulanzi Studio를 종료하세요: '+conflicts.join(', '));}}catch(e){if(mine===generation)detach(String(e.message||e));throw e;}
+  if(mine!==generation)return status();attaching=false;
   const deck=fakeDeck||new Deck();
   if(!fakeDeck){deck._wideMode='blank';deck._clockMs=0;const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
   const t=new D200XTransport({deck,incrementalKeys:false});transport=t;
-  for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t)return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true}:value);});
+  for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused}:value);});
   t.on('diagnostic',value=>log('usb-diagnostic',value));
   if(!fakeDeck)monitor=setInterval(async()=>{if(checking||transport!==t)return;checking=true;try{const conflicts=await check();if(transport===t&&conflicts.length)detach('다른 편집기 실행 감지 · USB 연결 해제');}catch(e){if(transport===t)detach('다른 편집기 실행 여부 확인 실패 · USB 연결 해제');}finally{checking=false;}},3000);
-  await t.start();if(transport!==t)return {connected:false,message:'연결 취소'};
-  return {...deck.status(),enabled:true};
+  try{await t.start();}catch(e){if(transport===t)detach(String(e.message||e));throw e;}return status();
  }
  function sync(images,mode,live,token){
   if(!transport)return false;
@@ -41,7 +42,8 @@ function createDeviceHost({send,log,check=conflictingApps}){
   transport.schedule(values,mode,false,token);return true;
  }
  function requireDevice(){if(!transport?.deck.connected)throw Error('D200X 미연결');return transport;}
- return {attach,detach,sync,status:()=>transport?{...transport.deck.status(),enabled:true,brightness:transport.brightness}:{connected:false,message:'연결 버튼을 누르세요.',enabled:false},brightness:value=>requireDevice().setSafeBrightness(value),adjust:(direction,count)=>requireDevice().adjustBrightness(direction,count),sleep:()=>requireDevice().sleepDisplay()};
+ function setPaused(value){if(!transport)throw Error('D200X 미연결');paused=!!value;const current=status();send('status',current);log('usb-input-pause',{paused});return current;}
+ return {attach,detach,sync,status,setPaused,brightness:value=>requireDevice().setSafeBrightness(value),adjust:(direction,count)=>requireDevice().adjustBrightness(direction,count),sleep:()=>requireDevice().sleepDisplay()};
 }
 class TestDeck extends EventEmitter{
  constructor(){super();this.connected=false;this.pages=[];}

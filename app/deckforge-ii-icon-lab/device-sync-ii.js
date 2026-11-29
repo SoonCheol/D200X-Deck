@@ -19,7 +19,7 @@
   const dirtyNativeSlots=new Map();
   let lastSentImages = null;
   let lastSentWideMode='blank',lastSentPageStamp=null;
-  let online = false;
+  let online = false,inputPaused=false;
   const pageSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   let pageEntry=null,pageGeneration=0,displayedPageToken=null;
   const physicalDownTokens=new Map();
@@ -32,9 +32,10 @@
   const text = message => { if (notice) notice.textContent = message; };
 
   bridge.onStatus(status => {
-    const wasOnline=online;online = Boolean(status?.connected);
+    const wasOnline=online,wasPaused=inputPaused;online = Boolean(status?.connected);inputPaused=Boolean(status?.paused);
     connect.textContent=status?.enabled?'연결 해제':'실기 연결';
-    if(!online)window.iconLabCancelPhysical?.();
+    if(!online||inputPaused)window.iconLabCancelPhysical?.();
+    if(inputPaused&&!wasPaused){physicalDownTokens.clear();pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();window.clearD200XOpenAppHolds?.('input-paused');window.clearD200XFusionPresses?.();window.clearD200XSidePresses?.();window.clearD200XWarningPresses?.();schedule(0);}
     if(!online){
       window.clearD200XNativeWide?.();
       window.clearD200XOpenAppHolds?.('hid-disconnect');
@@ -53,17 +54,18 @@
         : 'D200X 미연결 — ' + (status?.message || 'USB 장치를 찾을 수 없습니다.');
     }
     text(online
-      ? 'D200X 연결됨 · 화면 동기화 · 페이지 이동/웹사이트 열기 실행 지원'
+      ? (inputPaused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨 · 화면 동기화')
       : 'D200X 미연결 · ' + (status?.message || '장치 확인 중'));
     if (online&&!wasOnline) schedule();
   });
   bridge.onError(message => text('D200X 전송 오류: ' + message));
   bridge.onSynced(details => {
     if(online&&details?.pageToken===pageEntry?.token)displayedPageToken=details.pageToken;
-    if (online) text('D200X 화면 동기화 전송 완료 (' + details.slots + '개 키) · 실제 화면 확인 필요');
+    if (online&&!inputPaused) text('D200X 화면 동기화 전송 완료 (' + details.slots + '개 키) · 실제 화면 확인 필요');
   });
   window.d200xActionStatus = message => text('D200X 동작 · ' + message);
   bridge.onKey(event => {
+    if(inputPaused)return;
     // A brief visual press acknowledgement, independent of action/HA state.
     const keyIndex=Number(event?.index);
     if(Number(event?.kind)===1&&Number.isInteger(keyIndex)&&keyIndex>=0&&keyIndex<13){
