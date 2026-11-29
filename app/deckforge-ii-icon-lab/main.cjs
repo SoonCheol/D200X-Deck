@@ -19,7 +19,7 @@ function checked(event){if(!win||event.sender!==win.webContents)throw Error('시
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
 async function startSDK(){
  const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
- server=new WebSocketServer({host:'127.0.0.2',port:0});
+ server=new WebSocketServer({host:'127.0.0.3',port:0});
  await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
  const ready=new Promise((ok,fail)=>{
   const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
@@ -43,7 +43,7 @@ async function startSDK(){
   });
  });
  sdk=new Api();
- const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.0.2');}finally{process.argv=argv;}
+ const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.0.3');}finally{process.argv=argv;}
  await ready;
 }
 async function output(p){
@@ -75,7 +75,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.0.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.0.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
@@ -125,8 +125,26 @@ app.whenReady().then(async()=>{
   const computed=(selector,prop,expected)=>until("getComputedStyle(document.querySelector("+JSON.stringify(selector)+"))["+JSON.stringify(prop)+"]==="+JSON.stringify(expected));
   const text=first+" .ii-text", label=first+" .ii-label", image=first+" .ii-image";
   const originalGif=await run("document.querySelector("+JSON.stringify(image)+").src");
+  const assertPalette=async(trigger,popup)=>{
+   const geometry=await run("(()=>{const a=document.querySelector("+JSON.stringify(trigger)+").getBoundingClientRect(),p=document.querySelector("+JSON.stringify(popup)+").getBoundingClientRect();return {gap:a.top-p.bottom,top:p.top,left:p.left,right:p.right,width:p.width,height:p.height,viewport:innerWidth};})()");
+   assert(geometry.height>0&&geometry.width>0,JSON.stringify(geometry));
+   assert(Math.abs(geometry.gap-6)<=1,JSON.stringify(geometry));
+   assert(geometry.top>=7&&geometry.left>=7&&geometry.right<=geometry.viewport-7,JSON.stringify(geometry));
+  };
+  for(const selector of ['#inspector .sdk-state-icon:first-child .key-background-trigger','#inspector .sdk-state-icon:nth-child(2) .key-background-trigger']){
+   await run("document.querySelector("+JSON.stringify(selector)+").click()");
+   await until("!!document.querySelector('.key-background-popover')");
+   await assertPalette(selector,'.key-background-popover');
+   await run("document.querySelector('#key-palette-close').click()");
+  }
   await run("document.querySelector('#inspector .state-title-style').click()");
   await until("!document.querySelector('#title-style-popover').hidden");
+  for(const id of ['title-color-palette','outline-color-palette','title-background-color-palette']){
+   await run("document.getElementById("+JSON.stringify(id)+").click()");
+   await assertPalette('#'+id,'#title-palette');
+   await run("document.getElementById('title-palette-close').click()");
+  }
+  console.log('PALETTE_ANCHOR_OK: both key states and three title palettes, six pixel bottom gap');
   assert.equal(await run("document.querySelectorAll('#title-style-popover [data-style]:disabled,#title-style-popover #outline-width:disabled,#title-style-popover #title-background-enabled:disabled').length"),0);
   await run("document.querySelector('#title-style-popover [data-style=italic]').click();document.querySelector('#title-style-popover [data-style=underline]').click()");
   await computed(text,'fontStyle','italic');
