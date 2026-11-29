@@ -7,7 +7,7 @@ on:
       - '.github/workflows/deckforge-ii-icon-lab.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   lab:
     if: github.ref == 'refs/heads/deckforge-ii'
@@ -20,6 +20,8 @@ jobs:
           node-version: '22'
       - name: Verify deterministic press engine
         run: node app/deckforge-ii-icon-lab/press-engine.test.cjs
+      - name: Verify II update channel and downloads
+        run: node --test app/deckforge-ii-icon-lab/update-check.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
       - name: Checkout pinned Autodesk Fusion add-in
@@ -58,13 +60,13 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
-          npx --no-install electron-packager ./deckforge-ii-lab-build "DeckForge II Icon Lab" --platform=win32 --arch=x64 --electron-version=45.2.1 --out=dist-ii-lab --overwrite --prune=false
+          npx --no-install electron-packager ./deckforge-ii-lab-build "DeckForge II" --platform=win32 --arch=x64 --electron-version=45.2.1 --out=dist-ii-lab --overwrite --prune=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Place and verify packaged native helpers
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $resources = 'app/dist-ii-lab/DeckForge II Icon Lab-win32-x64/resources'
+          $resources = 'app/dist-ii-lab/DeckForge II-win32-x64/resources'
           $source = 'app/deckforge-ii-lab-build/editor'
           if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) {
             $physical = Join-Path $resources 'app.asar.unpacked/editor'
@@ -85,7 +87,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path 'app/dist-ii-lab/DeckForge II Icon Lab-win32-x64/DeckForge II Icon Lab.exe').Path
+          $exe = (Resolve-Path 'app/dist-ii-lab/DeckForge II-win32-x64/DeckForge II.exe').Path
           $stdout = Join-Path $env:RUNNER_TEMP 'deckforge-ii-packaged-stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'deckforge-ii-packaged-stderr.log'
           $process = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
@@ -96,6 +98,52 @@ jobs:
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: DeckForge-II-Basic-Action-Lab-0.2.22-Windows
-          path: app/dist-ii-lab/DeckForge II Icon Lab-win32-x64/
+          name: DeckForge-II-0.3.0-Beta-Windows
+          path: app/dist-ii-lab/DeckForge II-win32-x64/
           if-no-files-found: error
+
+      - name: Build isolated II beta installer
+        working-directory: app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item deckforge-ii-icon-lab/installer.json deckforge-ii-lab-build/electron-builder.json -Force
+          npm install --no-save --package-lock=false --ignore-scripts electron-builder@26.0.12
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --no-install electron-builder --projectDir deckforge-ii-lab-build --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $file = 'dist-ii-installer/DeckForge-II-0.3.0-Setup-win-x64.exe'
+          if (!(Test-Path $file) -or (Get-Item $file).Length -lt 30MB) { throw 'II installer missing or unexpectedly small' }
+          $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'ii-installer-error.log'
+          $proc = Start-Process -FilePath (Resolve-Path $app).Path -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Get-Content $stderr -ErrorAction SilentlyContinue
+          if ($proc.ExitCode -ne 0 -or (Get-Content $stdout -Raw) -notmatch 'PROGRAM_OPEN_E2E_OK:') { Get-Content $stdout; throw 'II installer payload self-test failed' }
+          Get-FileHash $file -Algorithm SHA256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: DeckForge-II-0.3.0-Setup-win-x64
+          path: app/dist-ii-installer/DeckForge-II-0.3.0-Setup-win-x64.exe
+          archive: false
+          if-no-files-found: error
+      - name: Publish II beta installer
+        if: github.ref == 'refs/heads/deckforge-ii'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'deckforge-ii-v0.3.0'
+          $asset = 'DeckForge-II-0.3.0-Setup-win-x64.exe'
+          $existing = gh release list --limit 100 --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Release list failed' }
+          if ($existing.tagName -contains $tag) {
+            $release = gh release view $tag --json targetCommitish,assets,isDraft,isPrerelease | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $release.targetCommitish -ne $env:GITHUB_SHA -or $release.isDraft -or -not $release.isPrerelease -or $release.assets.name -notcontains $asset) { throw 'Existing II release does not match build' }
+          } else {
+            gh release create $tag "app/dist-ii-installer/$asset" --target $env:GITHUB_SHA --title 'DeckForge II 0.3.0 Beta' --notes "II beta build $env:GITHUB_SHA" --prerelease --latest=false
+            if ($LASTEXITCODE -ne 0) { throw 'II beta publication failed' }
+          }
+          gh release view $tag --json url,assets
+          if ($LASTEXITCODE -ne 0) { throw 'II release verification failed' }

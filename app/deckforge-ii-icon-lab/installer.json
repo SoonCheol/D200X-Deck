@@ -1,0 +1,30 @@
+{
+  "appId": "net.homedisk.deckforge.ii",
+  "productName": "DeckForge II",
+  "directories": {
+    "output": "../dist-ii-installer"
+  },
+  "asar": false,
+  "npmRebuild": false,
+  "electronVersion": "45.2.1",
+  "files": [
+    "**/*",
+    "!electron-builder.json"
+  ],
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "artifactName": "DeckForge-II-${version}-Setup-win-x64.exe",
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": false,
+    "createStartMenuShortcut": true,
+    "createDesktopShortcut": true,
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false
+  }
+}

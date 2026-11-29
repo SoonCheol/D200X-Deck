@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const names={general:'일반',device:'장치',profiles:'프로필',auth:'인증 관리',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',about:'프로그램 정보'};
+const names={general:'일반',device:'장치',profiles:'프로필',auth:'인증 관리',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',update:'업데이트',about:'프로그램 정보'};
 let active=null,haStatus={configured:false,online:false},githubStatus={configured:false,online:false},fusionStatus={configured:false,online:false};
 function element(tag,txt,cls){const el=document.createElement(tag);if(txt)el.textContent=txt;if(cls)el.className=cls;return el;}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=fn;return b;}
@@ -49,10 +49,18 @@ window.IISettings={
     const apply=button('선택 프로필로 전환',()=>{if(inspectorSession?.dirty){msg.textContent='먼저 버튼 속성 변경을 저장하거나 취소하세요.';return;}if(DeckCore.switchProfile(state,select.value)){controlGesture='down';persist();render();msg.textContent='프로필 전환 완료';}});
     group.append(element('h4','프로필 관리'),select,apply,button('프로필 관리 목록 열기',()=>{dialog.close();document.getElementById('profile-trigger').click();}),element('p','프로필 생성·복제·이름 변경은 기존 관리 목록을 사용합니다. 자동 전환은 실행 경로 검증 후 제공됩니다.','hint'),msg);panel.append(group);return;
    }
+   if(id==='update'){
+    const group=element('div',null,'ii-settings-group'),current=element('p','현재 버전 확인 중'),latest=element('p','최신 버전 확인 중'),msg=element('p','','hint'),progress=element('progress');progress.max=100;progress.value=0;progress.hidden=true;current.id='ii-update-current';latest.id='ii-update-latest';
+    let running=false;const check=button('업데이트 확인',()=>void refresh()),install=button('다운로드 및 설치',async()=>{if(running)return;running=true;install.disabled=check.disabled=true;progress.hidden=false;progress.value=0;try{const result=await window.deckBridge.updateInstall();msg.textContent=result==='deferred'?'다운로드 완료 · 설치 보류':result==='blocked'?'저장하지 않은 변경 또는 실행 중인 동작이 있습니다. 저장 후 다시 설치하세요.':result==='current'?'최신 버전입니다.':result==='unavailable'?'업데이트 확인 실패':'설치 실행 요청';}catch(e){msg.textContent=String(e.message||e);}finally{running=false;check.disabled=false;install.disabled=false;}});
+    install.id='ii-update-install';install.disabled=true;check.id='ii-update-check';
+    const unsubscribe=window.deckBridge.onUpdateProgress(n=>{if(progress.isConnected){progress.value=n;msg.textContent='다운로드 '+n+'%';}});dialog.addEventListener('close',()=>unsubscribe?.(),{once:true});
+    async function refresh(){if(running)return;running=true;check.disabled=install.disabled=true;try{const info=await window.deckBridge.updateStatus();current.textContent='현재 버전 '+info.currentVersion+' · Beta';latest.textContent='최신 버전 '+(info.latestVersion||'확인 불가');msg.textContent=info.state==='available'?'새 베타 버전이 있습니다.':info.state==='current'?'최신 버전입니다.':'업데이트 확인 실패 또는 게시된 설치본 없음';install.disabled=info.state!=='available';}catch(e){msg.textContent=String(e.message||e);}finally{running=false;check.disabled=false;}}
+    group.append(element('h4','DeckForge II 베타 업데이트'),current,latest,msg,progress,check,install,button('다운로드 폴더 열기',()=>void window.deckBridge.updateFolder().catch(e=>msg.textContent=String(e.message||e))));panel.append(group);void refresh();return;
+   }
    if(id==='about'){
     const group=element('div',null,'ii-settings-group'),version=element('p','버전 확인 중');version.id='ii-settings-version';const data=element('p','','hint'),msg=element('p','','hint');
     const run=async fn=>{try{await fn();}catch(e){msg.textContent=String(e.message||e);}};
-    group.append(element('h4','DeckForge II'),version,data,button('사용자 데이터 폴더 열기',()=>void run(()=>window.deckBridge.settingsOpenLocation('data'))),button('II 빌드 내역 보기',()=>void run(()=>window.deckBridge.settingsOpenLocation('builds'))),button('진단 로그 저장',()=>void run(async()=>{msg.textContent=await window.deckBridge.labExport()?'로그 저장 완료':'취소됨';})),msg);panel.append(group);try{const info=await window.deckBridge.settingsAbout();if(rev===revision&&dialog.open){version.textContent='현재 버전 '+info.version+(info.packaged?' · 배포용':' · 개발용');data.textContent=info.dataPath;}}catch(e){msg.textContent=String(e.message||e);}return;
+    group.append(element('h4','DeckForge II'),version,data,button('사용자 데이터 폴더 열기',()=>void run(()=>window.deckBridge.settingsOpenLocation('data'))),button('II 빌드 내역 보기',()=>void run(()=>window.deckBridge.settingsOpenLocation('builds'))),button('진단 로그 저장',()=>void run(async()=>{msg.textContent=await window.deckBridge.labExport()?'로그 저장 완료':'취소됨';})),msg);panel.append(group);try{const info=await window.deckBridge.settingsAbout();if(rev===revision&&dialog.open){version.textContent='현재 버전 '+info.version+' · Beta';data.textContent=info.dataPath;}}catch(e){msg.textContent=String(e.message||e);}return;
    }
    if(id==='auth'){panel.append(element('p','인증정보는 기능별로 암호화 저장되며 버튼과 프로필에 포함하지 않습니다.'));
     const ha=button('Home Assistant 인증 설정',()=>show('ha')),badge=element('span');badge.dataset.iiHaStatus='';const gh=button('GitHub 인증 설정',()=>show('github')),ghBadge=element('span');ghBadge.dataset.iiGithubStatus='';const fu=button('Fusion 연결 설정',()=>show('fusion')),fuBadge=element('span');fuBadge.dataset.iiFusionStatus='';for(const [btn,status] of [[ha,badge],[fu,fuBadge],[gh,ghBadge]]){const row=element('div',null,'ii-settings-auth-row');row.append(btn,status);panel.append(row);}update(haStatus);updateGitHub(githubStatus);updateFusion(fusionStatus);return;}

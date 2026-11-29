@@ -6,7 +6,9 @@ const {pathToFileURL}=require('node:url');
 const {gif}=require('./fixture.cjs');
 const {createDeviceHost,TestDeck}=require('./device-host.cjs');
 const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages}=require('./editor/icon-pack.cjs');
-app.setName('DeckForge II Icon Lab');
+app.setName('DeckForge II');
+app.setAppUserModelId('net.homedisk.deckforge.ii');
+const UpdateCheck=require('./update-check.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
 const selfTest=process.argv.includes('--self-test');
 if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
@@ -114,7 +116,7 @@ async function pressSDK(slot,pressed){
 let bundled=null;
 async function packs(){
  if(!bundled){
-  bundled=[samplePack];
+  bundled=selfTest?[samplePack]:[];
   const optionalManifest=path.join(__dirname,'editor/builtin-iconpacks.json');
   if(fs.existsSync(optionalManifest)){try{const entries=JSON.parse(fs.readFileSync(optionalManifest,'utf8'));if(!Array.isArray(entries))throw Error('내장 아이콘팩 목록 형식 오류');bundled.push(...entries);}catch(e){log('pack-error',{file:'builtin-iconpacks.json',message:String(e)});}}
   for(const [file,id] of [['DeckForge_IoT_COLOR_ON_OFF.streamDeckIconPack','ii-iot-color'],['DeckForge_IoT_LINE_ON_OFF.streamDeckIconPack','ii-iot-line'],['DeckForge_Logo_Icons_White_Color.streamDeckIconPack','ii-logo']]){
@@ -130,7 +132,7 @@ async function register(file,folder){const pack=folder?await parseIconFolder(fil
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
  readStartup();
- log('start',{version:'0.2.22',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.3.0',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -148,6 +150,15 @@ app.whenReady().then(async()=>{
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
+ let updatePending=null;
+ const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.1'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
+ handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
+  const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
+  const file=await UpdateCheck.downloadPublishedInstaller(info.latestVersion,updateDir(),{onProgress:percent=>{if(win&&!win.isDestroyed())win.webContents.send('ii:update-progress',percent);},onCleanupError:e=>log('update-cleanup-error',{message:String(e.message||e)})});
+  return UpdateCheck.startVerifiedInstaller(file,{confirm:async()=>{const result=await dialog.showMessageBox(win,{type:'question',title:'DeckForge II 업데이트',message:info.latestVersion+' 다운로드 완료',detail:'지금 설치하시겠습니까? 설치가 완료되면 DeckForge II가 다시 실행됩니다.',buttons:['나중에','설치'],defaultId:1,cancelId:0,noLink:true});return result.response===1;},prepare:async()=>{if(!win||win.isDestroyed())return false;return !!await win.webContents.executeJavaScript('window.iiUpdateSafe?.()===true');},openInstaller:async p=>require('electron').shell.openPath(p),quit:()=>app.quit()});
+ })().finally(()=>{updatePending=null;});return updatePending;});
  handler('settings-open-location',async kind=>{if(selfTest)return true;const shell=require('electron').shell;if(kind==='data'){const error=await shell.openPath(app.getPath('userData'));if(error)throw Error(error);return true;}if(kind==='builds'){await shell.openExternal('https://github.com/SoonCheol/D200X-Deck/actions/workflows/deckforge-ii-icon-lab.yml?query=branch%3Adeckforge-ii');return true;}throw Error('지원하지 않는 위치');});
  handler('output',output);
  handler('run',runSDK);
@@ -437,14 +448,14 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('[data-page=profiles]').click()");
   await until("!!document.querySelector('#ii-settings-profile-list option')");
   // Check actual computed colors across every settings page, including the reported HA page.
-  for(const page of ['general','device','profiles','auth','ha','fusion','github','about']){
+  for(const page of ['general','device','profiles','auth','ha','fusion','github','update','about']){
    await run("document.querySelector('[data-page="+page+"]').click()");
    await until("document.querySelector('[data-page="+page+"]')?.getAttribute('aria-current')==='true'");
    const lowContrast=await run(`(()=>{const luminance=s=>{const a=s.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2];};return Array.from(document.querySelectorAll('#ii-settings-dialog .ii-settings-body button:not(:disabled),#ii-settings-dialog .ii-settings-panel input,#ii-settings-dialog .ii-settings-panel select')).filter(e=>{const s=getComputedStyle(e),a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5;}).map(e=>e.textContent||e.id||e.tagName)})()`);
    assert.deepEqual(lowContrast,[],'Settings control contrast: '+page);
    assert(Math.abs(await run("document.getElementById('ii-settings-dialog').getBoundingClientRect().top")-fixedSettingsTop)<=1,'Settings dialog top moved: '+page);
   }
-  console.log('SETTINGS_CONTRAST_OK: all eight pages');
+  console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=about]').click()");
   await until("!!document.querySelector('#ii-settings-version')");
   await run("document.querySelector('#ii-settings-dialog header button').click()");
