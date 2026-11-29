@@ -16,8 +16,11 @@ window.iconLabAssignAction=(id,index=state.selected)=>{
   if(old.icon)next.icon=clone(old.icon);
   for(const name of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])if(old.settings?.[name]!==undefined)next.settings[name]=clone(old.settings[name]);
  }
- activePressTab='single';
- if(setItem(index,next)!==true)return;
+ // Explicit catalogue assignment after the unsaved-edit guard.
+ const page=currentPage(),previous=page[index],previousSelected=state.selected,previousSession=inspectorSession,previousTab=activePressTab;
+ inspectorSession=null;activePressTab='single';page[index]=next;state.selected=index;
+ if(!persist(false)){page[index]=previous;state.selected=previousSelected;inspectorSession=previousSession;activePressTab=previousTab;render();return;}
+ render();
  log({event:'action-select',slot:index,type:id});
 };
 window.iconLabRenderLibrary=()=>{
@@ -48,7 +51,7 @@ window.iconLabRenderLibrary=()=>{
 };
 window.iconLabBindAction=(root,item,executeButton)=>{
  const row=document.createElement('div');row.className='ii-action-controls';
- const name=document.createElement('strong');name.textContent=ACTIONS.get(item.type)?.label||item.type;
+ const name=document.createElement('strong');name.dataset.actionType=item.type;name.textContent=ACTIONS.get(item.type)?.label||item.type;
  const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!supported(item.type);
  button.addEventListener('click',event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
