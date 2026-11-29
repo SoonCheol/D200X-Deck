@@ -295,6 +295,12 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#inspector .inspector-save')?.click()");
   assert(await run("document.querySelector('.library').getBoundingClientRect().left>document.querySelector('.work').getBoundingClientRect().left"));
   assert(await run("document.querySelectorAll('.ii-library-action:not(:disabled)').length>=40"));
+  // The library integration buttons are outside all property/settings dialogs.
+  const libraryAudit=await run(`(()=>{const buttons=Array.from(document.querySelectorAll('#app>.library .ii-integration-gear,#app>.library .ii-fusion-manager-button'));const lum=s=>s.match(/\\d+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);return buttons.map(b=>{const s=getComputedStyle(b),a=lum(s.color),c=lum(s.backgroundColor);return {name:b.getAttribute('aria-label')||b.textContent,contrast:(Math.max(a,c)+.05)/(Math.min(a,c)+.05),dark:c<.2};});})()`);
+  assert.equal(libraryAudit.length,4);
+  assert(libraryAudit.every(x=>x.dark&&x.contrast>=4.5),'Library integration controls: '+JSON.stringify(libraryAudit));
+  console.log('LIBRARY_INTEGRATION_CONTRAST_OK: '+JSON.stringify(libraryAudit));
+
   // Unconfigured HA is visible; assignment opens shared settings and cancellation keeps the key.
   await run("document.querySelector('[data-action-id=ha-toggle]').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");

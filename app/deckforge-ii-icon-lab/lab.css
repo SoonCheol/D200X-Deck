@@ -182,3 +182,13 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-github-live .ii-ha-readings>strong{position:absolute;left:0;width:100%;max-width:100%;font-family:'Malgun Gothic',sans-serif;font-weight:700;line-height:1.08;transform:translateY(-50%);white-space:nowrap;text-overflow:clip;overflow:visible}
 .ii-github-live .ii-ha-readings>strong:first-child{top:51.0204%}
 .ii-github-live .ii-ha-readings>strong:last-child{top:81.6327%}
+
+/* Library integration controls are outside the inspector and settings dialog. */
+#app>.library .ii-integration-gear,#app>.library .ii-fusion-manager-button{
+ color-scheme:dark;box-sizing:border-box;background:#41444b;color:#f1f3f5;border:1px solid #777d87;border-radius:4px;
+ font:inherit;cursor:pointer;
+}
+#app>.library .ii-integration-gear{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;padding:0;font-size:16px;line-height:1}
+#app>.library .ii-fusion-manager-button{display:block;width:calc(100% - 16px);margin:5px 8px;padding:6px 10px;text-align:center}
+#app>.library :is(.ii-integration-gear,.ii-fusion-manager-button):hover{background:#515967}
+#app>.library :is(.ii-integration-gear,.ii-fusion-manager-button):focus-visible{outline:2px solid #73abe4;outline-offset:-2px}
