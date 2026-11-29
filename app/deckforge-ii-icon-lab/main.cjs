@@ -305,7 +305,7 @@ app.whenReady().then(async()=>{
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
   const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
   const haWS=new WebSocketServer({server:mockHA,path:'/api/websocket'});let haPeer;
-  haWS.on('connection',ws=>{haPeer=ws;ws.send(JSON.stringify({type:'auth_required'}));ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='auth'){ws.send(JSON.stringify({type:m.access_token==='ci-ha-token'?'auth_ok':'auth_invalid'}));}else if(m.type==='subscribe_events'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:null}));}else if(m.type==='get_states'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}},{entity_id:'sensor.ci',state:'23',attributes:{friendly_name:'CI temperature',unit_of_measurement:'°C'}}]}));}});});
+  haWS.on('connection',ws=>{haPeer=ws;ws.send(JSON.stringify({type:'auth_required'}));ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='auth'){ws.send(JSON.stringify({type:m.access_token==='ci-ha-token'?'auth_ok':'auth_invalid'}));}else if(m.type==='subscribe_events'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:null}));}else if(m.type==='get_states'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}},{entity_id:'sensor.ci',state:'23',attributes:{friendly_name:'CI temperature',unit_of_measurement:'°C'}},{entity_id:'switch.ci_z',state:'off',attributes:{friendly_name:'Z switch 10'}},{entity_id:'switch.ci_a',state:'off',attributes:{friendly_name:'A switch 2'}}]}));}});});
   await new Promise(ok=>mockHA.listen(0,'127.0.0.1',ok));
   try{
    await run("document.querySelector('#ii-ha-url').value="+JSON.stringify('http://127.0.0.1:'+mockHA.address().port)+";document.querySelector('#ii-ha-token').value='ci-ha-token';document.querySelector('#ii-ha-save').click()");
@@ -313,6 +313,14 @@ app.whenReady().then(async()=>{
    assert.equal(await run("!!document.querySelector('dialog.ii-action-dialog input[type=password]')"),false);
    assert.equal(await run("!!document.querySelector('dialog.ii-action-dialog input[type=url]')"),false);
    await until("!!Array.from(document.querySelectorAll('dialog.ii-action-dialog option')).find(o=>o.value==='switch.ci')");
+   await until("!!Array.from(document.querySelectorAll('dialog.ii-action-dialog .ii-ha-fields select:first-of-type option')).find(o=>o.value==='switch.ci_a')");
+   assert.deepEqual(await run("Array.from(document.querySelector('dialog.ii-action-dialog .ii-ha-fields select').options,o=>o.value)"),['','switch.ci_a','switch.ci','switch.ci_z']);
+   assert.equal(await run("Array.from(document.querySelector('dialog.ii-action-dialog .ii-ha-fields select').options).some(o=>o.value==='sensor.ci')"),false);
+   // The representative title checkbox must not force both HA state artworks to the same icon.
+   const artworkStates=await run("(()=>{const item={type:'ha-toggle',title:'CI',icon:{kind:'file',value:'legacy'},settings:{stateTitles:{first:{enabled:true,title:'CI',style:{}},second:{enabled:false,title:'CI',style:{}}},sdkStateIcons:{off:{kind:'file',value:'off'},on:{kind:'file',value:'on'}}}};return [window.iconLabHAVisual(item,false).icon.value,window.iconLabHAVisual(item,true).icon.value]})()");
+   assert.deepEqual(artworkStates,['off','on']);
+   console.log('HA_SORT_AND_STATE_ART_OK: category preserved, name order, independent artwork with shared title');
+
    await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
    await until("!document.querySelector('dialog.ii-action-dialog')");
    assert(!fs.readFileSync(path.join(app.getPath('userData'),'ha-connection.json'),'utf8').includes('ci-ha-token'));
