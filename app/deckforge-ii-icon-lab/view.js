@@ -60,6 +60,7 @@ function paint(host,layer,p,data,text,type,started){
  }
  if(type!==undefined){layer.dataset.sdkType=String(type);requestAnimationFrame(()=>{if(layer.isConnected)log({event:'screen-commit',slot:p.slot,type,ms:performance.now()-started});});}
 }
+window.iconLabClear=host=>{const c=cache.get(host);if(c){c.next=null;c.last=null;}host.querySelector(':scope > .ii-visual')?.remove();};
 window.iconLabPaint=(host,v,slot,send)=>{
  if(!host||!v)return;
  const layer=makeLayer(host),style=v.titleStyle||{},data=dataFor(v),text=style.visible===false?'':String(v.title||'');
@@ -69,7 +70,7 @@ window.iconLabPaint=(host,v,slot,send)=>{
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}
  let c=cache.get(host);if(!c){c={active:false,last:null,next:null};cache.set(host,c);}
  if(c.last===sig||c.next?.sig===sig)return;
- c.next={p,sig,started:performance.now()};
+ c.next={p,sig,layer,started:performance.now()};
  const drain=async()=>{
   if(c.active)return;c.active=true;
   while(c.next){
@@ -77,8 +78,7 @@ window.iconLabPaint=(host,v,slot,send)=>{
    if(q.sig===c.last)continue;
    try{
     const msg=await window.deckBridge.labOutput(q.p);
-    if(!c.next&&host.isConnected){paint(host,layer,q.p,msg.type===3?msg.gifdata:msg.data,msg.showtext?msg.textData:'',msg.type,q.started);}
-    c.last=q.sig;
+    if(!c.next&&host.isConnected&&q.layer.isConnected){paint(host,q.layer,q.p,msg.type===3?msg.gifdata:msg.data,msg.showtext?msg.textData:'',msg.type,q.started);c.last=q.sig;}else c.last=null;
    }catch(e){window.d200xActionStatus(String(e));c.last=null;}
   }
   c.active=false;
@@ -86,7 +86,8 @@ window.iconLabPaint=(host,v,slot,send)=>{
 };
 window.iconLabReady=()=>{
  document.getElementById('ii-log').addEventListener('click',()=>window.deckBridge.labExport());
- window.d200xActionStatus('기본 액션 시험 준비 · USB 미연결 · 로그 저장 가능');
+ const status=document.getElementById('deck-status');status.title='USB 미연결 · 화면 시험';status.setAttribute('aria-label','USB 미연결');
+ window.d200xActionStatus('전체 화면 시험 준비 · USB 미연결 · 로그 저장 가능');
  document.addEventListener('input',e=>{if(e.target.closest('#inspector'))log({event:'edit',slot:state.selected,control:e.target.id||e.target.className});},true);
 };
 })();

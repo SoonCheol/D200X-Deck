@@ -11,10 +11,10 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.1.6</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.0</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./device-sync.js" defer></script>','');s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.1.6 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.0 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">D200X 전체 배치 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
 });
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
@@ -34,9 +34,9 @@ change('editor.js',s=>{
   const y=placeAbove?Math.max(margin,anchor.top-gap-bounds.height):anchor.bottom+gap;
   popup.style.left=x+'px';popup.style.top=y+'px';
 }`);
- s=replace(s,'const KEY_COUNT = 14;','const KEY_COUNT = 4;');
+
  s=replace(s,'const STORAGE_KEY="d200x-streamdeck-editor-prototype-v1";','const STORAGE_KEY="deckforge-ii-icon-lab-v1";');
- s=replace(s,'const pageVisitTracker=DeckCore.createPageVisitTracker();',`if(!DeckCore.currentActions(state).slice(0,4).every(Boolean)){
+ s=replace(s,'const pageVisitTracker=DeckCore.createPageVisitTracker();',`if(window.deckBridge.labSelfTest){
     for(let i=0;i<4;i++){
       const item=DeckCore.createAction('hotkey');
       item.title=['정적 이미지','GIF 애니메이션','긴 제목이 부드럽게 흐르는 마퀴 시험','GIF와 긴 제목을 함께 표시하는 시험'][i];
@@ -45,18 +45,31 @@ change('editor.js',s=>{
       DeckCore.currentActions(state)[i]=item;
     }
   }
-  state.selected=0;
+  if(window.deckBridge.labSelfTest)state.selected=0;
   const pageVisitTracker=DeckCore.createPageVisitTracker();`);
  s=span(s,'function paintDeckKey(button,item,visual,index,scope,owner){','function renderGrid(onlySlots=null){',`function paintDeckKey(button,item,visual,index,scope,owner){
-    window.iconLabPaint(button,visual,index,true);
+    const prior=deckKeyPaints.get(button);
+    if(!prior||prior.scope!==scope||prior.owner!==owner)window.iconLabClear(button);
+    deckKeyPaints.set(button,{scope,owner});
+    if(!item||index===13){
+      window.iconLabClear(button);
+      const glyph=iconNode(visual,ACTIONS.get(item?.type)?.icon||'+');glyph.classList.add('glyph');
+      const label=document.createElement('span');label.className='caption';label.textContent=String(visual?.title||'');updateTitleAppearance(label,visual);
+      button.replaceChildren(glyph,label);
+    }else window.iconLabPaint(button,visual,index,true);
     appendKeyPressNumber(button,item);
   }
   function createDeckGridButton(i){
     const b=document.createElement('button');b.type='button';b.className='deck-key';b.dataset.index=i;
-    b.addEventListener('click',()=>choose(i));
-    b.addEventListener('dragover',event=>{if(event.dataTransfer.types.includes('application/x-d200x-action')){event.preventDefault();b.classList.add('drag-over');}});
+    b.addEventListener('click',()=>{
+      if(i===13&&state.folderPath?.length&&!DeckCore.visibleActions(state)[i]){
+        const back=()=>{DeckCore.exitFolder(state);persist();render();};
+        if(inspectorSession?.dirty)showInspectorLeaveDialog(back);else back();
+      }else choose(i);
+    });
+    b.addEventListener('dragover',event=>{if(i<13&&event.dataTransfer.types.includes('application/x-d200x-action')){event.preventDefault();b.classList.add('drag-over');}});
     b.addEventListener('dragleave',()=>b.classList.remove('drag-over'));
-    b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i);});
+    b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');if(i<13)window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i,true);});
     return b;
   }`);
  s=span(s,'async function refreshSelectedVisual(){','window.refreshSelectedVisual=refreshSelectedVisual;',`async function refreshSelectedVisual(){
@@ -84,6 +97,7 @@ change('editor.js',s=>{
  s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"  if(event.target.closest('.action-customize, .action-override-controls'))return;","  if(event.target.closest('.action-customize, .action-override-controls, .ii-library-action'))return;");
+ s=replace(s,"if(isAssignableAction(id))setPressSlot(state.selected,slot,newAction(id),true);","if(window.iconLabSupports(id))setPressSlot(state.selected,slot,newAction(id),true);");
  s=replace(s,'function renderLibrary(){','function renderLibrary(){\n  window.iconLabRenderLibrary();return;');
  s=replace(s,'const HIDDEN_BASIC_ACTION_IDS=new Set(["explorer-open","screenshot","clipboard-edit","window-switch","window-state","window-monitor","desktop-switch","brush-size","timeline-step","timeline-zoom"]);','const HIDDEN_BASIC_ACTION_IDS=new Set();');
  s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","renderLibrary();render();window.iconLabReady();");

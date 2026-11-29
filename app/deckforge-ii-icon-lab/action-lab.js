@@ -3,13 +3,27 @@
 const pendingKinds=new Set(['brightness','sleep','device-brightness','virtual','folder','profile','previous','next','goto','indicator','gesture-test','multi','multi-switch','random','logic','ha-toggle','sd-plugin']);
 const supported=id=>MULTI_ALLOWED.includes(id)&&!pendingKinds.has(id);
 let busy=false;
+window.iconLabSupports=supported;
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
-window.iconLabAssignAction=(id,index=state.selected)=>{
- if(!supported(id)||!Number.isInteger(index)||index<0||index>=4)return;
+window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
+ if(!supported(id)||!Number.isInteger(index)||index<0||index>=13)return;
  if(busy){status('실행 시험 중에는 액션을 바꿀 수 없습니다.');return;}
- if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>window.iconLabAssignAction(id,index));return;}
- const old=currentPage()[index],next=newAction(id);
+ if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>window.iconLabAssignAction(id,index,drop,confirmed));return;}
+ const old=currentPage()[index],occupied=DeckCore.visibleActions(state)[index],next=newAction(id);
+ if(drop&&occupied&&!confirmed){
+  if(document.querySelector('#ii-replace-action'))return;
+  const dialog=document.createElement('dialog');dialog.id='ii-replace-action';dialog.className='inspector-unsaved-dialog';
+  const title=document.createElement('strong');title.textContent='액션 변경 확인';
+  const message=document.createElement('p');message.textContent='기존 '+(ACTIONS.get(occupied.type)?.label||occupied.type)+' 액션을 '+(ACTIONS.get(id)?.label||id)+'(으)로 변경하시겠습니까?';
+  const footer=document.createElement('div');footer.className='inspector-unsaved-actions';
+  const page=currentPage();
+  footer.append(createInspectorCommand('취소',()=>dialog.close()),createInspectorCommand('변경',()=>{
+   dialog.close();if(currentPage()===page&&DeckCore.visibleActions(state)[index]===occupied)window.iconLabAssignAction(id,index,true,true);
+  },'primary'));
+  dialog.append(title,message,footer);document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return;
+ }
  if(old?.type===id){choose(index);return;}
  if(old){
   next.title=old.title;next.titleStyle=clone(old.titleStyle);
@@ -70,7 +84,7 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.textContent=supported(item.type)?'설정 후 저장 · 실행 테스트':'연결 예정';
  row.append(name,button,notice);
  if(item.type==='open-app'&&item.settings?.app){const selected=String(item.settings.app);notice.title=selected;notice.textContent='선택: '+selected.split(/[/\\\\]/).pop()+' · 확인 후 저장';}
- const toolbar=root.querySelector('.action-layout-toolbar');if(toolbar)toolbar.prepend(row);else root.prepend(row);
+ const toolbar=root.querySelector('.action-layout-toolbar');if(toolbar)toolbar.before(row);else root.prepend(row);
  if(!supported(item.type)){executeButton.dataset.blocked='true';executeButton.disabled=true;}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };

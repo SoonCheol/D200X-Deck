@@ -2,7 +2,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 const invoke=(name,...args)=>ipcRenderer.invoke('ii:'+name,...args);
 contextBridge.exposeInMainWorld('deckBridge',{
- fixtureGif:ipcRenderer.sendSync('ii:fixture'),
+ fixtureGif:ipcRenderer.sendSync('ii:fixture'),labSelfTest:ipcRenderer.sendSync('ii:self-test'),
  chooseImportFile:()=>invoke('file'),readClipboardImage:()=>invoke('clipboard'),
  listIconPacks:()=>invoke('packs'),importIconPack:()=>invoke('import-pack'),importIconFolder:()=>invoke('import-folder'),
  removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
@@ -22,6 +22,6 @@ contextBridge.exposeInMainWorld('deckBridge',{
  switchWindows:(target,direction,count)=>invoke('action','switch-windows',{target,direction,count}),
  editHistory:(operation,count)=>invoke('action','edit-history',{operation,count}),
  systemShortcut:(target,operation)=>invoke('action','system-shortcut',{target,operation}),
- appVersion:async()=> '0.1.6',
+ appVersion:async()=> '0.2.0',
  labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });

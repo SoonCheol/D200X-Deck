@@ -54,7 +54,7 @@ async function startSDK(){
  await ready;
 }
 async function output(p){
- if(!p||!Number.isInteger(p.slot)||p.slot<0||p.slot>=4||typeof p.data!=='string'||!/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(p.data))throw Error('invalid visual');
+ if(!p||!Number.isInteger(p.slot)||p.slot<0||p.slot>=13||typeof p.data!=='string'||!/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(p.data))throw Error('invalid visual');
  const key=String(p.slot),ctx=sdk.encodeContext({uuid,key,actionid});
  if(pending.has(key))throw Error('slot already pending');
  const animated=p.data.startsWith('data:image/gif;');
@@ -66,7 +66,7 @@ async function output(p){
  });
 }
 async function runSDK(slot,type,settings){
- if(!Number.isInteger(slot)||slot<0||slot>=4||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
+ if(!Number.isInteger(slot)||slot<0||slot>=13||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
  if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
  const key=String(slot),id=uuid+'.'+type,context=sdk.encodeContext({uuid,key,actionid:id});
  if(pendingRuns.has(context))throw Error('SDK action already pending');
@@ -93,9 +93,10 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.1.6',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.0',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
+ ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  handler('output',output);
  handler('run',runSDK);
  handler('choose-path',async kind=>{
@@ -140,9 +141,11 @@ app.whenReady().then(async()=>{
   const run=code=>win.webContents.executeJavaScript(code);
   const until=async code=>{for(let i=0;i<100;i++){if(await run(code))return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout: '+code);};
   await until("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type]').length===4");
-  assert.equal(await run("document.querySelectorAll('#key-grid .deck-key').length"),4);
+  assert.equal(await run("document.querySelectorAll('#key-grid .deck-key').length"),14);
   assert.equal(await run("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type=\"3\"]').length"),2);
   assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);
+  assert.equal(await run("document.querySelectorAll('#physical-controls .physical-control').length"),5);
+  assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
   await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
   await run("document.querySelector('#inspector .sdk-state-buttons button').click()");
@@ -279,6 +282,22 @@ app.whenReady().then(async()=>{
    assert.equal(requests,1);
   }finally{await new Promise(ok=>local.close(ok));}
   console.log('ACTION_LAB_SMOKE_OK: action-only modal and actual HTTP GET');
+  // Empty slot registration and explicit occupied-slot replacement, through DOM drop events.
+  const drop=(slot,id)=>run("(()=>{const dt=new DataTransfer();dt.setData('application/x-d200x-action',"+JSON.stringify(id)+");document.querySelector('#key-grid [data-index=\""+slot+"\"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));})()");
+  await drop(4,'website');
+  await until("DeckCore.visibleActions(state)[4]?.type==='website'");
+  assert.equal(await run("!!document.querySelector('#ii-replace-action[open]')"),false);
+  await drop(4,'open-app');
+  await until("!!document.querySelector('#ii-replace-action[open]')");
+  await run("Array.from(document.querySelectorAll('#ii-replace-action button')).find(x=>x.textContent==='취소').click()");
+  await until("!document.querySelector('#ii-replace-action')");
+  assert.equal(await run("DeckCore.visibleActions(state)[4]?.type"),'website');
+  await drop(4,'open-app');
+  await until("!!document.querySelector('#ii-replace-action[open]')");
+  await run("Array.from(document.querySelectorAll('#ii-replace-action button')).find(x=>x.textContent==='변경').click()");
+  await until("DeckCore.visibleActions(state)[4]?.type==='open-app'");
+  await until("document.querySelector('#key-grid [data-index=\"4\"] .ii-visual')?.dataset.sdkType==='1'");
+  console.log('FULL_LAYOUT_DROP_OK: 14 screen positions, 5 physical controls, profile/page, empty drop, cancel and confirm replacement');
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
