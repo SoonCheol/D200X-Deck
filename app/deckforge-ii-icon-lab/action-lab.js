@@ -69,6 +69,7 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  });
  const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.textContent=supported(item.type)?'설정 후 저장 · 실행 테스트':'연결 예정';
  row.append(name,button,notice);
+ if(item.type==='open-app'&&item.settings?.app){const selected=String(item.settings.app);notice.title=selected;notice.textContent='선택: '+selected.split(/[/\\\\]/).pop()+' · 확인 후 저장';}
  const toolbar=root.querySelector('.action-layout-toolbar');if(toolbar)toolbar.prepend(row);else root.prepend(row);
  if(!supported(item.type)){executeButton.dataset.blocked='true';executeButton.disabled=true;}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
@@ -84,10 +85,17 @@ window.iconLabRunAction=()=>{
  busy=true;const start=performance.now();
  void(async()=>{
   try{
+   status('SDK 실행 요청 중…');
    log({event:'action-test-request',slot:index,type:item.type,kind:outcome.kind});
    if(delay){for(let n=3;n>0;n--){status('실행까지 '+n+'초 · 대상 창으로 전환하세요');await new Promise(r=>setTimeout(r,1000));}}
    if(state.selected!==index||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 액션이 변경되어 취소했습니다.');
-   const received=await window.deckBridge.labRun(index,item.type,clone(item.settings||{}));
+   const settings=clone(item.settings||{});
+   if(item.type==='open-app'){
+    if(typeof settings.app!=='string'||!settings.app.trim())throw Error('프로그램 경로를 지정하고 저장하세요.');
+    // Appearance data is unrelated to execution; do not send large image/GIF bytes.
+    for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])delete settings[key];
+   }
+   const received=await window.deckBridge.labRun(index,item.type,settings);
    if(received.type!==item.type||state.selected!==index||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
    if(action.type==='timer'){runActionPreview('down',true);status('SDK 타이머 실행 요청 · 실제 알림 확인');}

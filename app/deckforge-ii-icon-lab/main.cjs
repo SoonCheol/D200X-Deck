@@ -9,7 +9,7 @@ app.setName('DeckForge II Icon Lab');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
 const selfTest=process.argv.includes('--self-test');
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
-let win,server,sdk,peer,logFile,packFile,metrics,windowsAction;
+let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
@@ -93,12 +93,13 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.1.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.1.4',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
  handler('run',runSDK);
  handler('choose-path',async kind=>{
+  if(selfTest&&kind==='app'&&selfTestProgramPath)return selfTestProgramPath;
   const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
   return pick(filters,kind==='folder'?['openDirectory']:['openFile']);
  });
@@ -238,6 +239,34 @@ app.whenReady().then(async()=>{
    await until("!document.querySelector('dialog.ii-action-dialog')");
   }
   console.log('BASIC_CATALOG_MODAL_OK: '+ids.length+' enabled action modals');
+  // Compile a harmless, uniquely named Windows EXE: the marker proves actual execution.
+  const probeDir=path.join(app.getPath('userData'),'program launch probe');
+  fs.mkdirSync(probeDir,{recursive:true});
+  const probeExe=path.join(probeDir,'DeckForgeIIProgramProbe.exe'),probeSrc=path.join(probeDir,'probe.cs'),marker=path.join(probeDir,'launched.txt');
+  fs.writeFileSync(probeSrc,'using System; using System.IO; class Probe { [STAThread] static void Main() { File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"launched.txt"), Environment.CurrentDirectory); } }');
+  const csc=path.join(process.env.SystemRoot||'C:\\Windows','Microsoft.NET','Framework64','v4.0.30319','csc.exe');
+  require('node:child_process').execFileSync(csc,['/nologo','/target:winexe','/platform:x64','/out:'+probeExe,probeSrc],{windowsHide:true,stdio:'inherit'});
+  selfTestProgramPath=probeExe;
+  await run("document.querySelector('[data-action-id=open-app]').click()");
+  await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==='open-app'");
+  await run("document.querySelector('#ii-action-settings').click()");
+  await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+  await run("document.querySelector('dialog.ii-action-dialog[open] [data-path-picker=app]').click()");
+  await until("document.querySelector('dialog.ii-action-dialog[open] [data-field=app]')?.value==="+JSON.stringify(probeExe));
+  await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] .inspector-save-bar button')).find(b=>b.textContent==='확인').click()");
+  await until("!document.querySelector('dialog.ii-action-dialog')");
+  await until("document.querySelector('#inspector .inspector-save')?.disabled===false");
+  await run("document.querySelector('#inspector .inspector-save').click()");
+  await until("document.querySelector('#inspector .action-preview-test')?.disabled===false");
+  assert(await run("document.querySelector('#inspector .action-preview-test').getBoundingClientRect().height>0"));
+  assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.app"),probeExe);
+  await run("document.querySelector('#inspector .action-preview-test').click()");
+  for(let n=0;n<200&&!fs.existsSync(marker);n++)await new Promise(r=>setTimeout(r,100));
+  assert(fs.existsSync(marker),'EXE did not launch through UI/SDK. Status: '+await run("document.getElementById('ii-action-status')?.textContent"));
+  assert.equal(fs.readFileSync(marker,'utf8').toLowerCase(),probeDir.toLowerCase(),'EXE working directory');
+  await until("document.getElementById('ii-action-status')?.textContent.includes('SDK 실행 요청 완료')");
+  selfTestProgramPath=null;
+  console.log('PROGRAM_OPEN_E2E_OK: picker, confirm, save, SDK run, real EXE marker, working directory');
   // Real GET through the official SDK onRun path and reused Windows handler; loopback only.
   const http=require('node:http');let requests=0;
   const local=http.createServer((req,res)=>{requests++;res.end('ok');});
