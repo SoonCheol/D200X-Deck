@@ -13,7 +13,7 @@ let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPa
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
-const pending=new Map(),pendingRuns=new Map();
+const pending=new Map(),pendingRuns=new Map(),pendingPresses=new Map();
 function log(kind,fields={}){fs.appendFileSync(logFile,JSON.stringify({at:new Date().toISOString(),kind,...fields})+'\n');}
 function checked(event){if(!win||event.sender!==win.webContents)throw Error('시험 창 외 호출');}
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
@@ -43,6 +43,15 @@ async function startSDK(){
   });
  });
  sdk=new Api();
+ const pressEvent=(pressed,message)=>{
+  const id=message.context+':'+pressed,request=pendingPresses.get(id);
+  if(!request)return;pendingPresses.delete(id);clearTimeout(request.timer);
+  const decoded=sdk.decodeContext(message.context);
+  log('sdk-key',{slot:decoded.key,pressed});
+  request.ok({slot:Number(decoded.key),pressed});
+ };
+ sdk.onKeyDown(message=>pressEvent(true,message));
+ sdk.onKeyUp(message=>pressEvent(false,message));
  sdk.onRun(message=>{
   const request=pendingRuns.get(message.context);if(!request)return;
   pendingRuns.delete(message.context);clearTimeout(request.timer);
@@ -76,6 +85,17 @@ async function runSDK(slot,type,settings){
   peer.send(JSON.stringify({cmd:'run',cmdType:'REQUEST',uuid,key,actionid:id,param:settings}),error=>{if(error){pendingRuns.delete(context);clearTimeout(timer);fail(error);}});
  });
 }
+async function pressSDK(slot,pressed){
+ if(!Number.isInteger(slot)||slot<0||slot>=13||typeof pressed!=='boolean')throw Error('invalid press');
+ if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
+ const key=String(slot),id=uuid+'.key',context=sdk.encodeContext({uuid,key,actionid:id}),requestId=context+':'+pressed;
+ if(pendingPresses.has(requestId))throw Error('duplicate press request');
+ return new Promise((ok,fail)=>{
+  const timer=setTimeout(()=>{pendingPresses.delete(requestId);fail(Error('SDK key event timeout'));},5000);
+  pendingPresses.set(requestId,{ok,fail,timer});
+  peer.send(JSON.stringify({cmd:pressed?'keydown':'keyup',cmdType:'REQUEST',uuid,key,actionid:id,param:{}}),error=>{if(error){pendingPresses.delete(requestId);clearTimeout(timer);fail(error);}});
+ });
+}
 let bundled=null;
 async function packs(){
  if(!bundled){
@@ -93,12 +113,13 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.4',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  handler('output',output);
  handler('run',runSDK);
+ handler('press',pressSDK);
  handler('choose-path',async kind=>{
   if(selfTest&&kind==='app'&&selfTestProgramPath)return selfTestProgramPath;
   const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
@@ -313,6 +334,17 @@ app.whenReady().then(async()=>{
   assert.equal(await run("DeckCore.visibleActions(state)[4].title"),'프로그램 열기');
   await until("document.querySelector('#key-grid [data-index=\"4\"] .ii-visual')?.dataset.sdkType==='1'");
   console.log('FULL_LAYOUT_DROP_OK: 14 screen positions, 5 physical controls, profile/page, empty drop, cancel and confirm replacement');
+  // Category preferences must survive reconstruction of the entire catalogue.
+  const category=await run("document.querySelector('.ii-group-title').textContent");
+  await run("document.querySelector('.ii-group-title').click();renderLibrary()");
+  assert.equal(await run("document.querySelector('.ii-group-title').getAttribute('aria-expanded')"),'false');
+  assert.equal(await run("JSON.parse(localStorage.getItem('deckforge-ii-basic-action-folds')).includes("+JSON.stringify(category)+")"),true);
+  await run("document.querySelector('.ii-group-title').click();renderLibrary()");
+  assert.equal(await run("document.querySelector('.ii-group-title').getAttribute('aria-expanded')"),'true');
+  console.log('CATALOG_FOLD_OK: collapse, redraw, persistence, expand');
+  assert.deepEqual(await pressSDK(4,true),{slot:4,pressed:true});
+  assert.deepEqual(await pressSDK(4,false),{slot:4,pressed:false});
+  console.log('SDK_PRESS_EVENTS_OK: original keydown and keyup callbacks');
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});

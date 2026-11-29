@@ -61,3 +61,5 @@
 .ii-action-controls{flex-wrap:wrap;gap:5px 8px}
 #ii-action-status{flex:1 1 120px;min-width:0}
 @media(max-height:740px){.work{--key-edge:clamp(42px,7.7dvh,60px);--key-gap:7px}.canvas{gap:5px;padding-block:6px}}
+
+.ii-head{gap:7px}.ii-head button{white-space:nowrap;flex:none;margin-left:0}.ii-head #ii-press-settings{margin-left:auto}.ii-note{display:flex;gap:10px;align-items:center}.ii-note button{border:1px solid #666;border-radius:4px;background:#414141;color:#eee;padding:3px 10px;touch-action:none}.ii-group-title[aria-expanded=false]::before{content:'▸ ';}.ii-group-title[aria-expanded=true]::before{content:'▾ ';}
