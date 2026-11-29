@@ -15,6 +15,24 @@ window.deckBridge.onStatus(s=>{deviceOnline=!!s?.connected;const selected=DeckCo
 const foldKey='deckforge-ii-basic-action-folds';
 const folds=new Set();try{const saved=JSON.parse(localStorage.getItem(foldKey)||'[]');if(Array.isArray(saved))for(const x of saved)if(typeof x==='string')folds.add(x);}catch{}
 const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds]));}catch{}};
+const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E"};
+const orderKey='deckforge-ii-action-category-order-v1';
+function defaultOrder(){return CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name);}
+function categoryOrder(){const defaults=defaultOrder();let saved=[];try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');if(Array.isArray(value))saved=value;}catch{}return [...new Set([...saved.filter(name=>defaults.includes(name)),...defaults])];}
+function storeCategoryOrder(order){try{localStorage.setItem(orderKey,JSON.stringify(order));return true;}catch(e){status('카테고리 순서 저장 실패: '+String(e.message||e));return false;}}
+function moveCategory(from,to,after){const order=categoryOrder();if(from===to||!order.includes(from)||!order.includes(to))return false;const next=order.filter(name=>name!==from);next.splice(next.indexOf(to)+(after?1:0),0,from);if(!storeCategoryOrder(next))return false;const root=document.getElementById('library-list'),rows=[...root.children],before=new Map(rows.map(el=>[el.dataset.category,el.getBoundingClientRect().top]));window.iconLabRenderLibrary();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(const el of root.children){const old=before.get(el.dataset.category);if(old!==undefined){const dy=old-el.getBoundingClientRect().top;if(dy)el.animate([{transform:'translateY('+dy+'px)'},{transform:'translateY(0)'}],{duration:160,easing:'ease-out'});}}return true;}
+window.IIActionCategories={order:categoryOrder,reset(){if(!storeCategoryOrder(defaultOrder()))return false;window.iconLabRenderLibrary();return true;}};
+let draggedCategory=null;
+function bindCategoryMove(section,header,category,query){const grip=document.createElement('button');grip.type='button';grip.className='ii-category-grip';grip.textContent='⠿';grip.title=query?'검색을 지우면 순서를 바꿀 수 있습니다.':'드래그하여 순서 변경 · Alt+↑/↓';grip.setAttribute('aria-label',category+' 순서 이동');grip.draggable=!query;grip.disabled=!!query;header.append(grip);
+ grip.addEventListener('dragstart',e=>{if(query){e.preventDefault();return;}draggedCategory=category;e.dataTransfer.setData('application/x-deckforge-category',category);e.dataTransfer.effectAllowed='move';section.classList.add('ii-category-dragging');});
+ grip.addEventListener('dragend',()=>{draggedCategory=null;document.querySelectorAll('.ii-category-dragging,.ii-category-before,.ii-category-after').forEach(el=>el.classList.remove('ii-category-dragging','ii-category-before','ii-category-after'));});
+ grip.addEventListener('keydown',e=>{if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const order=categoryOrder(),delta=e.key==='ArrowUp'?-1:1,target=order[order.indexOf(category)+delta];if(target&&moveCategory(category,target,delta>0))[...document.querySelectorAll('.ii-category-grip')].find(el=>el.getAttribute('aria-label')===category+' 순서 이동')?.focus();});
+ const accepts=e=>!query&&draggedCategory&&draggedCategory!==category&&Array.from(e.dataTransfer?.types||[]).includes('application/x-deckforge-category');
+ const after=e=>{const rect=header.getBoundingClientRect();return e.clientY>=rect.top+rect.height/2;};
+ header.addEventListener('dragover',e=>{if(!accepts(e))return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';section.classList.toggle('ii-category-after',after(e));section.classList.toggle('ii-category-before',!after(e));});
+ header.addEventListener('dragleave',e=>{if(!header.contains(e.relatedTarget))section.classList.remove('ii-category-before','ii-category-after');});
+ header.addEventListener('drop',e=>{if(!accepts(e))return;e.preventDefault();e.stopPropagation();const from=e.dataTransfer.getData('application/x-deckforge-category');const below=after(e);draggedCategory=null;section.classList.remove('ii-category-before','ii-category-after');moveCategory(from,category,below);});
+}
 window.iconLabSupports=supported;
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
@@ -54,11 +72,12 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
 window.iconLabRenderLibrary=()=>{
  const root=document.getElementById('library-list');root.replaceChildren();
  const query=document.getElementById('action-search').value.trim().toLocaleLowerCase();
- for(const [category,entries] of CATALOG){
+ const byName=new Map(CATALOG);
+ for(const category of categoryOrder()){const entries=byName.get(category)||[];
   if(category==='플러그인 · Home Assistant')continue;
   const visible=entries.filter(([id,label])=>actionSearchMatches(id,category+' '+label+' '+(PANEL_SHORTCUTS[id]||''),query));
   if(!visible.length)continue;
-  const section=document.createElement('section');section.className='group';
+  const section=document.createElement('section');section.className='group ii-action-category';section.style.setProperty('--ii-category-icon',categoryColors[category]||'#DCE1EA');
   const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.textContent=category;categoryName.style.cursor='pointer';title.style.cursor='default';title.append(categoryName);
   const body=document.createElement('div');section.dataset.category=category;body.hidden=folds.has(category)&&!query;title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=event=>{if(event.detail!==0&&!categoryName.contains(event.target))return;body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   for(const [id,label] of visible){
@@ -74,7 +93,13 @@ window.iconLabRenderLibrary=()=>{
    }
    body.append(entry);
   }
-  if(category==='Fusion'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiFusionStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('fusion'),'ii-integration-gear');gear.setAttribute('aria-label','Fusion 연결 설정');gear.title='Fusion 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.updateFusion(window.IISettings.fusionStatus());}else if(category==='GitHub'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiGithubStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('github'),'ii-integration-gear');gear.setAttribute('aria-label','GitHub 연결 설정');gear.title='GitHub 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.updateGitHub(window.IISettings.githubStatus());}else if(category==='Home Assistant'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiHaStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('ha'),'ii-integration-gear');gear.setAttribute('aria-label','Home Assistant 연결 설정');gear.title='Home Assistant 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.update(window.IISettings.haStatus());}else section.append(title,body);root.append(section);
+  const header=document.createElement('div');header.className='ii-category-header';header.append(title);
+  const integration={'Fusion':['Fusion','fusion'],'GitHub':['Github','github'],'Home Assistant':['Ha','ha']}[category];
+  if(integration){const [prefix,page]=integration;header.classList.add('ii-integration-header');const badge=document.createElement('span');badge.dataset['ii'+prefix+'Status']='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open(page),'ii-integration-gear');gear.setAttribute('aria-label',category+' 연결 설정');gear.title=category+' 연결 설정';header.append(badge,gear);}
+  bindCategoryMove(section,header,category,query);section.append(header,body);root.append(section);
+  if(category==='Fusion')window.IISettings.updateFusion(window.IISettings.fusionStatus());
+  else if(category==='GitHub')window.IISettings.updateGitHub(window.IISettings.githubStatus());
+  else if(category==='Home Assistant')window.IISettings.update(window.IISettings.haStatus());
  }
 };
 let haStates=new Map(),haOnline=false;

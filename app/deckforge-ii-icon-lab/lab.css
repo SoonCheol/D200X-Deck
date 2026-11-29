@@ -233,3 +233,20 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #inspector .ii-save-tile button{white-space:nowrap;min-width:0;padding-inline:5px;flex:1 1 0}
 #inspector>.ii-icon-outline{box-sizing:border-box;width:100%;max-width:none;border:1px solid #626873;border-radius:7px;padding:8px}
 #ii-settings-dialog progress{width:100%;accent-color:#529eea}
+
+/* Uniform headers; colour is scoped to catalogue action glyphs, never the key artwork. */
+#app>.library .ii-category-header{display:flex;align-items:center;gap:4px;min-height:28px;background:#3c4653;color:#f0f3f7;border-top:1px solid #556477;border-bottom:1px solid #303a46}
+#app>.library .ii-category-header:hover{background:#485565}
+#app>.library .ii-category-header .ii-group-title{flex:1;min-width:0;width:auto;background:transparent;color:inherit;border:0;padding:4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app>.library .ii-category-header .ii-integration-gear,#app>.library .ii-category-grip{background:transparent;color:#f0f3f7;border:0;border-radius:3px;box-sizing:border-box;flex:0 0 22px;width:22px;height:24px;padding:0;line-height:1}
+#app>.library .ii-category-grip{font-size:19px;cursor:grab;touch-action:none}
+#app>.library .ii-category-grip:active{cursor:grabbing}
+#app>.library .ii-category-grip:disabled{opacity:.55;cursor:default}
+#app>.library .ii-category-grip:focus-visible{outline:2px solid #9fcfff;outline-offset:-2px}
+#app>.library .ii-category-header :is(.ii-integration-gear,.ii-category-grip):hover:not(:disabled){background:#59697c}
+#app>.library .ii-action-category .action-icon .panel-action-svg{color:var(--ii-category-icon);background:none;border:0;box-shadow:none}
+#app>.library .ii-action-category .action-icon svg{color:var(--ii-category-icon)}
+#app>.library .ii-action-category .action-icon svg [fill="#3777bc"]{fill:none}
+#app>.library .ii-category-dragging{opacity:.55}
+#app>.library .ii-category-before>.ii-category-header{box-shadow:inset 0 2px #8ecbff}
+#app>.library .ii-category-after>.ii-category-header{box-shadow:inset 0 -2px #8ecbff}

@@ -30,6 +30,7 @@ window.IISettings={
     const values=window.IISettingsPress.get(),inputs={};for(const [key,label] of [['doubleMs','두 번 누르기 (ms)'],['holdMs','길게 누르기 (ms)']]){const row=element('label',label),input=element('input');input.type='number';input.min='50';input.max='5000';input.step='1';input.required=true;input.id='ii-'+key;input.value=values[key];inputs[key]=input;row.append(input);group.append(row);}
     const save=button('적용',()=>{try{if(!Object.values(inputs).every(x=>x.reportValidity()))return;window.IISettingsPress.save({doubleMs:inputs.doubleMs.value,holdMs:inputs.holdMs.value});msg.textContent='누름 판정 설정 적용 완료';}catch(e){msg.textContent=String(e.message||e);}});save.id='ii-press-save';
     group.append(save,button('기본값',()=>{inputs.doubleMs.value=200;inputs.holdMs.value=600;msg.textContent='적용을 누르면 저장됩니다.';}),msg);panel.append(group);
+    const categoryGroup=element('div',null,'ii-settings-group'),categoryMsg=element('p','','hint');categoryGroup.append(element('h4','액션 카테고리'),button('기본 순서 복원',()=>{categoryMsg.textContent=window.IIActionCategories.reset()?'기본 순서로 복원했습니다.':'순서 저장 실패';}),categoryMsg);panel.append(categoryGroup);
     const startup=element('div',null,'ii-settings-group'),startupMsg=element('p','','hint');startup.append(element('h4','시작 설정'));
     const login=element('input'),auto=element('input');login.type=auto.type='checkbox';login.id='ii-startup-login';auto.id='ii-startup-auto-connect';
     const checkRow=(input,label)=>{const row=element('label',null,'ii-startup-check');row.append(input,document.createTextNode(label));return row;};
