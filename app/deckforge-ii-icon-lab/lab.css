@@ -260,3 +260,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-ha-sensor-after{box-shadow:inset 0 -2px #8ecbff}
 .ii-action-dialog>.inspector-save-bar.ii-ha-sensor-footer{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 .ii-ha-sensor-footer>.ii-ha-sensor-footer-tools{margin-right:auto;display:flex;gap:6px;align-items:center}
+
+/* Shared action-dialog footer geometry: utility controls left, confirm/cancel right. */
+.ii-action-dialog>.inspector-save-bar.ii-aligned-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap}
+.ii-aligned-footer>:is(.ii-github-footer-tools,.ii-ha-sensor-footer-tools){display:flex;align-items:center;gap:6px;margin-right:auto;min-width:0}
+.ii-action-dialog>.inspector-save-bar.ii-aligned-footer button{box-sizing:border-box;height:32px;min-height:32px;padding:0 10px;line-height:normal;white-space:nowrap;align-self:center}
+.ii-action-dialog>.inspector-save-bar.ii-aligned-footer>button{min-width:58px}

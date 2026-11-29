@@ -536,6 +536,7 @@ app.whenReady().then(async()=>{
     console.log('GITHUB_TARGET_LAYOUT_OK: compact handles, drag reorder, delete');
 
    }
+   if(id==='github-build'||id==='github-multi'){const footerLayout=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]'),footer=d.querySelector('.ii-github-footer'),refresh=footer?.querySelector('.ii-github-refresh'),buttons=footer?[...footer.querySelectorAll('button')]:[];if(!refresh||buttons.length!==3)return false;const r=refresh.getBoundingClientRect(),rects=buttons.map(b=>b.getBoundingClientRect());return rects.every(x=>Math.abs(x.height-r.height)<=1&&Math.abs(x.top-r.top)<=1)&&Math.abs(r.left-footer.getBoundingClientRect().left-parseFloat(getComputedStyle(footer).paddingLeft))<=2&&r.right<rects[1].left;})()`);assert(footerLayout,'GitHub footer alignment and button height');}
    inspectedControls+=await auditModal(id);
 
    await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
