@@ -119,7 +119,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.16',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.17',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -349,7 +349,11 @@ app.whenReady().then(async()=>{
   const savedFusion=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'Cache','Fusion','descriptions','catalog-v1.json'),'utf8'));assert.equal(savedFusion.tooltips.CICommand,'CI 설명');
   assert((await fusion.query('CICommand')).items.some(x=>x.id==='CICommand'&&x.registered===true));
   assert.equal((await artwork.info()).mode,'basic');
-  const fixtureZip=new (require('jszip'))(),fixturePng=require('electron').nativeImage.createFromDataURL('data:image/gif;base64,'+sample.toString('base64')).toPNG();
+  const fixtureZip=new (require('jszip'))();
+  // Generate a real PNG directly, rather than relying on nativeImage GIF decoding.
+  const fixturePng=Buffer.from(await run("(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const ctx=c.getContext('2d');ctx.fillStyle='#368fd1';ctx.fillRect(4,4,24,24);return c.toDataURL('image/png').split(',')[1]})()"),'base64');
+  assert.equal(fixturePng.subarray(0,8).toString('hex'),'89504e470d0a1a0a','CI PNG signature');
+  assert(!require('electron').nativeImage.createFromBuffer(fixturePng).isEmpty(),'CI PNG decode');
   const hash=require('node:crypto').createHash('sha256').update(fixturePng).digest('hex');
   fixtureZip.file('icons/Extrude.png',fixturePng);fixtureZip.file('manifest.json',JSON.stringify({format:'deckforge-ii-fusion-original-v1',icons:{Extrude:{file:'icons/Extrude.png',sha256:hash}}}));
   const fixtureFile=path.join(app.getPath('userData'),'ci-fusion-pack.zip');fs.writeFileSync(fixtureFile,await fixtureZip.generateAsync({type:'nodebuffer'}));
