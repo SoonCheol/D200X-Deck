@@ -7,6 +7,7 @@ const artworkCache=new Map();
 const dataFor=async v=>{
  if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
  const art=!v?.icon?.glyph&&window.D200XPanelIcons?.keyArtwork(v?.type);
+ if(v?.sensorDisplay&&!v.icon){const c=document.createElement('canvas');c.width=c.height=196;return c.toDataURL('image/png');}
  if(art){if(!artworkCache.has(art))artworkCache.set(art,new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=196;canvas.getContext('2d').drawImage(image,22,22,152,152);resolve(canvas.toDataURL('image/png'));};image.onerror=reject;image.src=art;}));try{return await artworkCache.get(art);}catch{artworkCache.delete(art);}}
  const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d');
  ctx.fillStyle='#dce8f5';ctx.font='bold 100px "Segoe UI",sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -20,7 +21,7 @@ function makeLayer(host){
  layer=document.createElement('div');layer.className='ii-visual';
  const img=document.createElement('img');img.alt='';img.className='ii-image';
  const title=document.createElement('div');title.className='ii-label';const txt=document.createElement('span');txt.className='ii-text';title.append(txt);
- layer.append(img,title);host.prepend(layer);return layer;
+ const sensor=document.createElement('div');sensor.className='ii-ha-readings';layer.append(img,sensor,title);host.prepend(layer);return layer;
 }
 function paint(host,layer,p,data,text,type,started){
  const img=layer.querySelector('.ii-image'),label=layer.querySelector('.ii-label'),txt=layer.querySelector('.ii-text');
@@ -30,6 +31,7 @@ function paint(host,layer,p,data,text,type,started){
   img.src=data;
  }
  layer.style.backgroundColor=p.background?.enabled?p.background.color:'#08090c';
+ const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();for(const row of p.haRows||[]){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}readings.hidden=!p.haRows?.length;readings.style.fontSize=Math.min(15,55/Math.max(1,p.haRows?.length||1))+'cqw';layer.dataset.haState=p.haState||'';
  const style=p.style;
  label.style.color=style.color||'#ffffff';label.style.fontFamily=style.family==='default'?'DeckForge Pretendard,sans-serif':style.family||'sans-serif';
  label.style.fontSize=(Number(style.size||12)*100/72)+'cqw';label.style.fontWeight=style.bold?'700':'400';
@@ -70,7 +72,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
  const layer=makeLayer(host),style=v.titleStyle||{},data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,haRows:v.haRows,haState:v.haState,background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}

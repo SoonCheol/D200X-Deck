@@ -32,7 +32,7 @@ window.IISettings={
    const field=(label,input)=>{const row=element('label',label);row.append(input);return row;};
    const save=button('연결 확인 및 저장',async()=>{if(busy)return;busy=true;save.disabled=true;try{const info=await window.deckBridge.haSave({url:url.value,token:token.value});update(info);token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;save.disabled=false;}});save.id='ii-ha-save';
    const check=button('연결 확인',async()=>{if(busy)return;try{const info=await window.deckBridge.haRefresh();update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}});
-   panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,save,check);
+   const legacy=button('기존 DeckForge 연결 가져오기',async()=>{if(busy||!confirm('기존 연결 정보를 복사하시겠습니까? DeckForge I은 변경하지 않습니다.'))return;busy=true;try{const info=await window.deckBridge.haImportLegacy();update(info);url.value=info.url;token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}});panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,save,check,legacy);
    try{const info=await window.deckBridge.haInfo();if(rev!==revision||!dialog.open)return;url.value=info.url;update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}
   }
   for(const [id,label] of Object.entries(names)){const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}

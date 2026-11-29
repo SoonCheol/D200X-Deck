@@ -77,21 +77,29 @@ window.iconLabRenderLibrary=()=>{
  }
 };
 let haStates=new Map(),haOnline=false;
-function updateHA(value){haOnline=!!value.online;haStates=new Map(value.entities.map(x=>[x.entity_id,x]));const slots=DeckCore.visibleActions(state).flatMap((item,i)=>{const a=item?.pressMeta?pressDisplayAction(item):item;return haKinds.has(a?.type)?[i]:[];});if(slots.length){renderGrid(slots);window.refreshSelectedVisual?.();window.scheduleNativeDeckSync?.(slots);}}
+function sensorIds(item){return [...new Set([item.settings?.entityId,...(Array.isArray(item.settings?.sensorIds)?item.settings.sensorIds:[])].filter(Boolean))];}
+function haSignature(item,rows,online){if(!haKinds.has(item?.type))return null;return JSON.stringify([online,...(item.type==='ha-sensor'?sensorIds(item):[item.settings?.entityId]).map(id=>rows.get(id)||null)]);}
+function updateHA(value){const before=haStates,was=haOnline;haOnline=!!value.online;haStates=new Map(value.entities.map(x=>[x.entity_id,x]));const slots=DeckCore.visibleActions(state).flatMap((item,i)=>{const a=item?.pressMeta?pressDisplayAction(item):item;return haSignature(a,before,was)!==haSignature(a,haStates,haOnline)?[i]:[];});if(slots.length){renderGrid(slots);window.scheduleNativeDeckSync?.(slots);}const raw=DeckCore.visibleActions(state)[state.selected],selected=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;if(haSignature(selected,before,was)!==haSignature(selected,haStates,haOnline))window.refreshSelectedVisual?.();}
 window.deckBridge.onHA(updateHA);
 window.addEventListener('DOMContentLoaded',async()=>{try{const info=await window.deckBridge.haInfo();updateHA({online:info.online,entities:await window.deckBridge.haEntities()});}catch{}});
-window.iconLabHAVisual=item=>{const e=haStates.get(item.settings?.entityId);if(!e||!haOnline)return {...item,title:(item.title||'HA')+' · '+(item.settings?.entityId?'연결 안 됨':'미설정')};return {...item,title:(item.title||e.name)+' · '+e.state+(e.unit?' '+e.unit:'')};};
+window.iconLabHAVisual=(item,forced=null)=>{const e=haStates.get(item.settings?.entityId),configured=!!item.settings?.entityId;const name=item.title||e?.name||'HA';
+ if(item.type==='ha-sensor'){const rows=sensorIds(item).map(id=>{const x=haStates.get(id);return {name:x?.name||id,value:haOnline&&x?x.state+(x.unit?' '+x.unit:''):'—'};});return {...item,title:name,sensorDisplay:true,haRows:rows.length?rows:[{name:configured?'연결 안 됨':'미설정',value:'—'}]};}
+ if(item.type==='ha-toggle'){const second=forced===null?haOnline&&e?.state==='on':forced;const icons=item.settings?.sdkStateIcons||{};const visual=resolveStateTitle({...item,title:name},second,{first:icons.off||item.icon,second:icons.on||item.icon});return {...visual,haState:forced!==null?(second?'on':'off'):haOnline&&['on','off'].includes(e?.state)?e.state:'unknown'};}
+ return {...item,title:name,haState:haOnline&&e?e.state:'unknown'};
+};
 function haFields(fields,draft){
  const section=document.createElement('div'),msg=document.createElement('p');msg.className='hint';
- const select=document.createElement('select'),service=document.createElement('select'),linked=document.createElement('div');
+ const select=document.createElement('select'),service=document.createElement('select'),linked=document.createElement('div'),sensors=document.createElement('div');
  const kind=draft.type==='ha-toggle'?'switch':draft.type==='ha-sensor'?'sensor':'other';let entities=[];
  const fill=(target,rows,current)=>{target.replaceChildren(new Option('선택',''));for(const x of rows)target.add(new Option(x.name+' · '+x.entity_id,x.entity_id));if(current&&!rows.some(x=>x.entity_id===current))target.add(new Option(current+' (미확인)',current));target.value=current||'';};
  const loadServices=async()=>{if(kind!=='other'||!select.value)return;const list=await window.deckBridge.haServices();const row=list.find(x=>x.domain===select.value.split('.')[0]);service.replaceChildren(new Option('서비스 선택',''));for(const id of row?.services||[])service.add(new Option(id,id));service.value=draft.settings.service||'';};
  const drawLinks=()=>{linked.replaceChildren();for(const [i,x] of (draft.settings.linked||[]).entries()){const row=document.createElement('div'),pick=document.createElement('select'),reverse=document.createElement('input');reverse.type='checkbox';reverse.checked=!!x.reverse;fill(pick,entities.filter(e=>e.category==='switch'&&e.entity_id!==select.value),x.id);pick.onchange=()=>x.id=pick.value;reverse.onchange=()=>x.reverse=reverse.checked;row.append(pick,reverse,document.createTextNode('반대로 동작'),createInspectorCommand('삭제',()=>{draft.settings.linked.splice(i,1);drawLinks();}));linked.append(row);}linked.append(createInspectorCommand('연동 기기 추가',()=>{(draft.settings.linked??=[]).push({id:'',reverse:false});drawLinks();}));};
- const refresh=async()=>{const info=await window.deckBridge.haInfo();msg.textContent=info.online?'연결됨':info.configured?'연결 확인 중':'미설정';entities=await window.deckBridge.haEntities();fill(select,entities.filter(x=>x.category===kind),draft.settings.entityId);if(kind==='switch')drawLinks();if(kind==='other'&&info.online)await loadServices();};
+ const drawSensors=()=>{sensors.replaceChildren();const ids=draft.settings.sensorIds??=[];for(const [i,id] of ids.entries()){const row=document.createElement('div'),pick=document.createElement('select');fill(pick,entities.filter(e=>e.category==='sensor'&&e.entity_id!==draft.settings.entityId),id);pick.onchange=()=>ids[i]=pick.value;row.append(pick,createInspectorCommand('↑',()=>{if(i>0){[ids[i-1],ids[i]]=[ids[i],ids[i-1]];drawSensors();}else{const main=draft.settings.entityId;draft.settings.entityId=ids[0];ids[0]=main;select.value=draft.settings.entityId;drawSensors();}}),createInspectorCommand('↓',()=>{if(i<ids.length-1){[ids[i+1],ids[i]]=[ids[i],ids[i+1]];drawSensors();}}),createInspectorCommand('삭제',()=>{ids.splice(i,1);drawSensors();}));sensors.append(row);}sensors.append(createInspectorCommand('센서 추가',()=>{ids.push('');drawSensors();}));};
+ const refresh=async()=>{const info=await window.deckBridge.haInfo();msg.textContent=info.online?'연결됨':info.configured?'연결 확인 중':'미설정';entities=await window.deckBridge.haEntities();fill(select,entities.filter(x=>x.category===kind),draft.settings.entityId);if(kind==='switch')drawLinks();if(kind==='sensor')drawSensors();if(kind==='other'&&info.online)await loadServices();};
  const fail=e=>msg.textContent=String(e.message||e);section.append(createInspectorCommand('연결 설정',()=>window.IISettings.open('ha')),createInspectorCommand('기기 목록 새로고침',async()=>{try{await window.deckBridge.haRefresh();await refresh();}catch(e){fail(e);}}),msg,document.createTextNode('기준 기기 '),select);
- select.onchange=()=>{draft.settings.entityId=select.value;if(kind==='other'){draft.settings.service='';void loadServices().catch(fail);}if(kind==='switch')drawLinks();};
+ select.onchange=()=>{draft.settings.entityId=select.value;if(kind==='other'){draft.settings.service='';void loadServices().catch(fail);}if(kind==='switch')drawLinks();if(kind==='sensor')drawSensors();};
  if(kind==='switch'){const only=document.createElement('select');for(const [v,l] of [['both','ON/OFF 모두'],['on','ON만'],['off','OFF만']])only.add(new Option(l,v));only.value=draft.settings.only||'both';only.onchange=()=>draft.settings.only=only.value;section.append(only,linked);}
+ if(kind==='sensor')section.append(sensors);
  if(kind==='other'){service.onchange=()=>draft.settings.service=service.value;section.append(service);}
  fields.append(section);void refresh().catch(fail);
 }
@@ -208,6 +216,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(controller.signal.aborted)throw Error('실행 취소');
    if((!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 액션이 변경되어 취소했습니다.');
    const settings=clone(item.settings||{});
+   if(haKinds.has(item.type))for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])delete settings[key];
    if(item.type==='open-app'){
     if(typeof settings.app!=='string'||!settings.app.trim())throw Error('프로그램 경로를 지정하고 저장하세요.');
     // Appearance data is unrelated to execution; do not send large image/GIF bytes.

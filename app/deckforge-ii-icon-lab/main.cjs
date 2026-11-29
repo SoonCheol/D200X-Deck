@@ -117,11 +117,12 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.8',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.9',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
+ handler('ha-import-legacy',async()=>{if(selfTest)throw Error('CI: legacy import disabled');const legacy=path.join(app.getPath('appData'),'DeckForge','home-assistant-connection-v1.json');let value;try{value=JSON.parse(fs.readFileSync(legacy,'utf8'));}catch{throw Error('기존 DeckForge HA 연결 파일을 찾지 못했습니다.');}if(!value.tokenEncrypted)throw Error('기존 인증정보 형식이 다릅니다.');return ha.save({url:value.url,token:safeStorage.decryptString(Buffer.from(value.tokenEncrypted,'base64'))});});
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
  handler('output',output);
@@ -290,6 +291,8 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
   const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
+  const haWS=new WebSocketServer({server:mockHA,path:'/api/websocket'});let haPeer;
+  haWS.on('connection',ws=>{haPeer=ws;ws.send(JSON.stringify({type:'auth_required'}));ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='auth'){ws.send(JSON.stringify({type:m.access_token==='ci-ha-token'?'auth_ok':'auth_invalid'}));}else if(m.type==='subscribe_events'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:null}));}else if(m.type==='get_states'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}},{entity_id:'sensor.ci',state:'23',attributes:{friendly_name:'CI temperature',unit_of_measurement:'°C'}}]}));}});});
   await new Promise(ok=>mockHA.listen(0,'127.0.0.1',ok));
   try{
    await run("document.querySelector('#ii-ha-url').value="+JSON.stringify('http://127.0.0.1:'+mockHA.address().port)+";document.querySelector('#ii-ha-token').value='ci-ha-token';document.querySelector('#ii-ha-save').click()");
@@ -300,8 +303,14 @@ app.whenReady().then(async()=>{
    await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
    await until("!document.querySelector('dialog.ii-action-dialog')");
    assert(!fs.readFileSync(path.join(app.getPath('userData'),'ha-connection.json'),'utf8').includes('ci-ha-token'));
+   await until("window.deckBridge.haInfo().then(x=>x.live===true)");
+   haPeer.send(JSON.stringify({type:'event',id:1,event:{data:{entity_id:'switch.ci',new_state:{entity_id:'switch.ci',state:'on',attributes:{friendly_name:'CI switch'}}}}}));
+   await until("window.deckBridge.haEntities().then(xs=>xs.some(x=>x.entity_id==='switch.ci'&&x.state==='on'))");
+   assert.equal(await run("window.iconLabHAVisual({type:'ha-sensor',title:'온도',settings:{entityId:'sensor.ci'}}).haRows[0].value"),'23 °C');
+   assert.equal(await run("window.iconLabHAVisual({type:'ha-toggle',title:'CI',settings:{entityId:'switch.ci'}}).haState"),'on');
+   console.log('HA_WS_OK: authenticated subscription, snapshot, live switch change and sensor value');
    console.log('HA_SHARED_SETTINGS_OK: auto open, cancel preserves action, resume, encrypted token and no credentials in action modal');
-  }finally{ha.stop();await new Promise(ok=>mockHA.close(ok));}
+  }finally{ha.stop();for(const ws of haWS.clients)ws.terminate();await new Promise(ok=>haWS.close(ok));await new Promise(ok=>mockHA.close(ok));}
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");

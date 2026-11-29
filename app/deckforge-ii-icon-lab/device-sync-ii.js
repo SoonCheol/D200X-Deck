@@ -338,7 +338,7 @@
     const visual=item?{type:item.type,title:frame??(item.title||''),titleStyle:visualStyle(item.titleStyle),
       icon:item.icon?{kind:item.icon.kind,value:item.icon.value,glyph:item.icon.glyph}:undefined,
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
-      sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
+      haRows:item.haRows,haState:item.haState,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
       indicatorNumber:item.indicatorNumber,indicatorNumberStyle:visualStyle(item.indicatorNumberStyle),
       fusionOffline:item.fusionOffline===true,fusionArtworkScale:fusionArtworkScale(item),keyPressAlternate:item.keyPressAlternate===true,
       wideNotice:item.wideNotice===true,wideOverlay:item.wideOverlay?JSON.parse(JSON.stringify(item.wideOverlay)):undefined}:null;
@@ -448,6 +448,8 @@
         const image=await imageLoaded(item.sensorOverlay);
         if(image)ctx.drawImage(image,0,0,width,height);
       }
+      if(item.haRows?.length&&!wide){const count=item.haRows.length,step=140/count;ctx.textAlign='center';ctx.textBaseline='middle';for(const [i,row] of item.haRows.entries()){const y=12+step*(i+0.5),size=Math.min(28,step*0.42);ctx.font='500 '+size+'px "Malgun Gothic",sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.fillStyle='#eee';ctx.strokeText(row.name,width/2,y-size*0.55,width-12);ctx.fillText(row.name,width/2,y-size*0.55,width-12);ctx.font='bold '+Math.min(34,step*0.54)+'px "Malgun Gothic",sans-serif';ctx.strokeText(row.value,width/2,y+size*0.65,width-12);ctx.fillText(row.value,width/2,y+size*0.65,width-12);}}
+      if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
       drawText(ctx, item.title || '', width, height, item.titleStyle);
       // Offline indicator is an overlay; never alter the original cached PNG.
       if(item.fusionOffline){
