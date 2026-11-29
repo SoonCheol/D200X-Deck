@@ -197,11 +197,11 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-github-fields,.ii-github-list,.ii-github-inputs{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
 .ii-github-fields>.hint{margin:0}
 .ii-github-target{grid-template-columns:minmax(0,1fr);margin:0;padding:8px}
-.ii-github-target.ii-github-multi-target{grid-template-columns:minmax(0,1fr) 29px;column-gap:8px;align-items:start}
+.ii-github-target.ii-github-multi-target{grid-template-columns:minmax(0,1fr) 38px;column-gap:8px;align-items:stretch}
 .ii-github-inputs>label{grid-template-columns:66px minmax(0,1fr);align-items:center;gap:6px}
 .ii-github-inputs>label>:is(input,select){min-height:28px;padding:4px 7px}
-.ii-github-row-tools{display:flex;flex-direction:column;gap:5px;align-items:center}
-.ii-action-dialog .ii-github-row-tools>button{width:28px;height:28px;min-height:28px;padding:0;display:grid;place-items:center;font-size:17px;line-height:1;user-select:none}
+.ii-github-row-tools{display:grid;grid-template-rows:1fr 1fr;gap:6px;align-items:stretch;justify-items:end;border-left:1px solid #555;padding-left:8px;min-width:0;box-sizing:border-box}
+.ii-action-dialog .ii-github-row-tools>button{width:28px;height:100%;min-height:28px;box-sizing:border-box;padding:0;display:grid;place-items:center;font-size:17px;line-height:1;user-select:none}
 .ii-github-drag-handle{cursor:grab}
 .ii-github-drag-handle:active{cursor:grabbing}
 .ii-github-remove:hover{color:#ffaaaa}
