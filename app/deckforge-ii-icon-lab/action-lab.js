@@ -55,6 +55,8 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!supported(item.type);
  button.addEventListener('click',event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
+  if(document.querySelector('dialog.ii-action-dialog[open]'))return;
+  for(const stale of document.querySelectorAll('dialog.ii-action-dialog:not([open])'))stale.remove();
   try{
    log({event:'action-settings-open',slot:state.selected,type:item.type});
    orderedMultiDialog(item,draft=>{

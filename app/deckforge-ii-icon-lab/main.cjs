@@ -19,7 +19,7 @@ function checked(event){if(!win||event.sender!==win.webContents)throw Error('시
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
 async function startSDK(){
  const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
- server=new WebSocketServer({host:'127.0.1.2',port:0});
+ server=new WebSocketServer({host:'127.0.1.3',port:0});
  await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
  const ready=new Promise((ok,fail)=>{
   const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
@@ -50,7 +50,7 @@ async function startSDK(){
   log('sdk-run',{slot:decoded.key,actionid:decoded.actionid});
   request.ok({type:decoded.actionid.slice(uuid.length+1),settings:message.param||{}});
  });
- const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.1.2');}finally{process.argv=argv;}
+ const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.1.3');}finally{process.argv=argv;}
  await ready;
 }
 async function output(p){
@@ -93,7 +93,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.1.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.1.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
@@ -216,11 +216,11 @@ app.whenReady().then(async()=>{
   console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply, italic, underline, outline, both palettes, title background alpha, real clipboard');
   // Check common action settings modal (no live Windows input on CI).
   await run("document.querySelector('#ii-action-settings').click()");
-  await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
-  assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-action-title strong').textContent"),'단축키');
-  assert.equal(await run("document.querySelector('dialog.ii-action-dialog .sdk-state-preview')===null"),true);
-  await run("document.querySelector('dialog.ii-action-dialog .ii-action-title button').click()");
-  await until("!document.querySelector('dialog.ii-action-dialog[open]')");
+  await until("!!document.querySelector('dialog.ii-action-dialog')");
+  assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title strong').textContent"),'단축키');
+  assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .sdk-state-preview')===null"),true);
+  await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+  await until("!document.querySelector('dialog.ii-action-dialog')");
   assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);
   // Verify catalogue and every enabled action's modal through UI handlers.
   await run("document.querySelector('#inspector .inspector-save')?.click()");
@@ -231,11 +231,11 @@ app.whenReady().then(async()=>{
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
    await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==="+JSON.stringify(id));
    await run("document.querySelector('#ii-action-settings').click()");
-   await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
-   assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-action-title strong').textContent"),await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"] .action-caption').textContent"));
-   assert.equal(await run("document.querySelector('dialog.ii-action-dialog .sdk-state-preview')===null"),true);
-   await run("document.querySelector('dialog.ii-action-dialog .ii-action-title button').click()");
-   await until("!document.querySelector('dialog.ii-action-dialog[open]')");
+   await until("!!document.querySelector('dialog.ii-action-dialog')");
+   assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title strong').textContent"),await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"] .action-caption').textContent"));
+   assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .sdk-state-preview')===null"),true);
+   await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+   await until("!document.querySelector('dialog.ii-action-dialog')");
   }
   console.log('BASIC_CATALOG_MODAL_OK: '+ids.length+' enabled action modals');
   // Real GET through the official SDK onRun path and reused Windows handler; loopback only.
