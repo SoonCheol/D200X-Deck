@@ -145,7 +145,15 @@ app.whenReady().then(async()=>{
  fusion=createFusion({discoveryFile:path.join(process.env.LOCALAPPDATA||path.join(app.getPath('home'),'AppData','Local'),'FusionStreamDeck','endpoint.json'),catalogFile:path.join(fusionDir,'fusion-command-catalog-final.json'),englishFile:path.join(fusionDir,'fusion-command-english-names-v1.json'),dataDir:app.getPath('userData'),bundled:path.join(__dirname,'fusion-bundled'),appData:app.getPath('appData'),notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:fusion-collect-progress',value);},...(selfTest?{discover:async()=>({pid:1,port:12345}),fetcher:async(url,opts)=>{const route=new URL(url).pathname;const payload=route==='/health'?{ok:true,fusionVersion:'CI'}:route==='/command'?{ok:true,executed:JSON.parse(opts.body).commandId}:{ok:true,commands:[{id:'CICommand',name:'CI 명령',tooltip:'CI 설명'}]};return {ok:true,json:async()=>payload};}}:{})});
  await fusion.init();
  handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>fusion.enable());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>artwork.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));handler('fusion-collect',icons=>fusion.collect(icons===true));handler('fusion-cancel',()=>fusion.cancel());
- handler('fusion-manager',async()=>{const manager=require(path.join(fusionDir,'main.cjs'));await manager.openEmbeddedManager(async(op,arg)=>{if(op==='open-deckforge'){win.show();win.focus();return true;}if(op==='read-icon')return artwork.icon(arg);if(op==='collect-icon'){const result=await fusion.icon(arg,true);return {...result,id:arg,data:await artwork.icon(arg)};}if(op==='read-tooltip')return fusion.tooltip(arg);if(op==='collect-tooltips')return fusion.collectMetadata();if(op==='language-changed')return fusion.reloadLanguage();if(op==='dock')return {available:false,attached:false};return true;});return true;});
+ let panelSession=null,panelOpening=null,panelView=null;
+ const managerModule=()=>require(path.join(fusionDir,'main.cjs'));
+ const canResize=()=>!win.isMaximized()&&!win.isFullScreen()&&!win.isSnapped?.();
+ const fit=(bounds,width,area)=>{width=Math.min(width,area.width);return {...bounds,width,x:Math.min(Math.max(bounds.x,area.x),area.x+area.width-width)};};
+ const setPanelBounds=rect=>{if(!panelSession||!win||win.isDestroyed()||!rect||!['x','y','width','height'].every(k=>Number.isFinite(rect[k])))return false;const zoom=win.webContents.getZoomFactor(),size=win.getContentBounds(),x=Math.max(0,Math.round(rect.x*zoom)),y=Math.max(0,Math.round(rect.y*zoom)),width=Math.max(0,Math.min(size.width-x,Math.round(rect.width*zoom))),height=Math.max(0,Math.min(size.height-y,Math.round(rect.height*zoom)));return managerModule().setEmbeddedPanelBounds(win,{x,y,width,height},rect.visible===true&&width>0&&height>0);};
+ const closePanel=async()=>{const session=panelSession;panelSession=null;if(!session||!win||win.isDestroyed())return false;managerModule().hideEmbeddedPanel(win);try{await win.webContents.executeJavaScript('window.DeckForgeFusionPanel?.(false)');}finally{if(session.resized&&canResize())win.setBounds(fit(win.getBounds(),session.width,screen.getDisplayMatching(win.getBounds()).workArea));}return true;};
+ handler('fusion-panel-bounds',setPanelBounds);
+ handler('fusion-manager-close',closePanel);
+ handler('fusion-manager',async()=>{if(panelOpening)return panelOpening;if(panelSession)return true;panelOpening=(async()=>{const editor=win,bounds=editor.getBounds(),zoom=editor.webContents.getZoomFactor(),area=screen.getDisplayMatching(bounds).workArea;const sidebar=await editor.webContents.executeJavaScript("document.querySelector('.library').getBoundingClientRect().width");if(!Number.isFinite(sidebar))throw Error('오른쪽 패널을 찾을 수 없습니다.');const session={width:bounds.width,resized:false};panelSession=session;try{panelView=await managerModule().openEmbeddedManager(async(op,arg)=>{if(op==='open-deckforge'){win.show();win.focus();return true;}if(op==='read-icon')return artwork.icon(arg);if(op==='collect-icon'){const result=await fusion.icon(arg,true);return {...result,id:arg,data:await artwork.icon(arg)};}if(op==='read-tooltip')return fusion.tooltip(arg);if(op==='collect-tooltips')return fusion.collectMetadata();if(op==='language-changed')return fusion.reloadLanguage();if(op==='dock')return {available:false,attached:false};return true;},editor);if(panelSession!==session||editor.isDestroyed())return false;if(canResize()){const next=fit(bounds,bounds.width+Math.max(0,699-sidebar)*zoom,area);if(next.width!==bounds.width){editor.setBounds(next);session.resized=true;}}const rect=await editor.webContents.executeJavaScript('window.DeckForgeFusionPanel?.(true)');if(panelSession!==session)return false;setPanelBounds(rect);return true;}catch(e){if(panelSession===session)await closePanel();throw e;}})().finally(()=>{panelOpening=null;});return panelOpening;});
  handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
@@ -326,7 +334,7 @@ app.whenReady().then(async()=>{
   assert(await run("document.querySelectorAll('.ii-library-action:not(:disabled)').length>=40"));
   // The library integration buttons are outside all property/settings dialogs.
   const libraryAudit=await run(`(()=>{const buttons=Array.from(document.querySelectorAll('#app>.library .ii-integration-gear,#app>.library .ii-fusion-manager-button'));const lum=s=>s.match(/\\d+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);return buttons.map(b=>{const s=getComputedStyle(b),a=lum(s.color),c=lum(s.backgroundColor);return {name:b.getAttribute('aria-label')||b.textContent,contrast:(Math.max(a,c)+.05)/(Math.min(a,c)+.05),dark:c<.2};});})()`);
-  assert.equal(libraryAudit.length,4);
+  assert.equal(libraryAudit.length,3);
   assert(libraryAudit.every(x=>x.dark&&x.contrast>=4.5),'Library integration controls: '+JSON.stringify(libraryAudit));
   console.log('LIBRARY_INTEGRATION_CONTRAST_OK: '+JSON.stringify(libraryAudit));
 
@@ -404,10 +412,25 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('[data-action-id=fusion-command]').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-fusion-enable')");
   await run("document.querySelector('#ii-fusion-enable').click()");
-  await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
-  await until("!!Array.from(document.querySelectorAll('dialog.ii-action-dialog button')).find(b=>b.textContent.includes('CI 명령'))");
-  await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
-  await until("!document.querySelector('dialog.ii-action-dialog')");
+  await until("document.getElementById('app').classList.contains('fusion-inline-open')");
+  assert.equal(await run("!!document.querySelector('.ii-fusion-manager-button')"),false);
+  assert.equal(await run("document.querySelector('#fusion-inline-panel').hidden"),false);
+  assert(panelView&&!panelView.webContents.isDestroyed());
+  await run("document.querySelector('#fusion-inline-close').click()");
+  await until("!document.getElementById('app').classList.contains('fusion-inline-open')");
+  await run("document.querySelector('#ii-action-settings').click()");
+  await until("document.getElementById('app').classList.contains('fusion-inline-open')");
+  await run("window.IIFusion.drop({id:'CICommand',name:'CI 명령'},state.selected)");
+  assert.equal(await run("inspectorSession.dirty"),true);
+  await run("document.querySelector('#inspector .inspector-cancel').click()");
+  await until("!document.getElementById('app').classList.contains('fusion-inline-open')");
+  await run("document.querySelector('#ii-action-settings').click()");
+  await until("document.getElementById('app').classList.contains('fusion-inline-open')");
+  await run("window.IIFusion.drop({id:'CICommand',name:'CI 명령'},state.selected)");
+  await run("document.querySelector('#inspector .inspector-save').click()");
+  await until("!document.getElementById('app').classList.contains('fusion-inline-open')");
+  assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.commandId"),'CICommand');
+  console.log('FUSION_INLINE_PANEL_OK: native view, X, cancel, save');
   assert.equal(await fusion.run('CICommand'),true);
   assert.equal(await fusion.tooltip('CICommand'),'CI 설명');
   const collected=await fusion.collect(false);assert.equal(collected.descriptions.collected,1);
@@ -477,7 +500,7 @@ app.whenReady().then(async()=>{
    assert(!result.missing&&result.overflow<=1&&result.fieldsOverflow<=1&&!result.poor.length&&!result.outside.length,'Property modal '+id+': '+JSON.stringify(result));return result.count;
   };
   let inspectedControls=0;
-  const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
+  const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId).filter(id=>id!=='fusion-command')");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
    await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==="+JSON.stringify(id));
