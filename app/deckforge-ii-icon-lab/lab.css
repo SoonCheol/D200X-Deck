@@ -266,3 +266,10 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-aligned-footer>:is(.ii-github-footer-tools,.ii-ha-sensor-footer-tools){display:flex;align-items:center;gap:6px;margin-right:auto;min-width:0}
 .ii-action-dialog>.inspector-save-bar.ii-aligned-footer button{box-sizing:border-box;height:32px;min-height:32px;padding:0 10px;line-height:normal;white-space:nowrap;align-self:center}
 .ii-action-dialog>.inspector-save-bar.ii-aligned-footer>button{min-width:58px}
+
+/* Compact settings actions, consistent 32px height. */
+#ii-settings-dialog .ii-settings-panel button{box-sizing:border-box;min-height:32px;padding:0 10px;align-self:flex-start}
+#ii-settings-dialog .ii-settings-button-row{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+#ii-settings-dialog .ii-settings-button-row>button{width:auto;min-height:32px;height:32px;white-space:nowrap;align-self:center}
+#ii-settings-dialog .ii-settings-group>.hint:empty{display:none}
+#ii-settings-dialog .ii-settings-group{gap:8px}
