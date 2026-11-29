@@ -11,10 +11,10 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.0</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.1</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./device-sync.js" defer></script>','');s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.0 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">D200X 전체 배치 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.1 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">D200X 전체 배치 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
 });
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
@@ -35,6 +35,7 @@ change('editor.js',s=>{
   popup.style.left=x+'px';popup.style.top=y+'px';
 }`);
 
+ s=replace(s,"if(!String(id).startsWith('sd::'))return DeckCore.createAction(id);",`if(!String(id).startsWith('sd::')){const item=DeckCore.createAction(id);if(!item.title)item.title=ACTIONS.get(id)?.label||'';if(['open','open-app','file-open','folder-shortcut'].includes(id))item.settings.autoAppTitle=item.title;return item;}`);
  s=replace(s,'const STORAGE_KEY="d200x-streamdeck-editor-prototype-v1";','const STORAGE_KEY="deckforge-ii-icon-lab-v1";');
  s=replace(s,'const pageVisitTracker=DeckCore.createPageVisitTracker();',`if(window.deckBridge.labSelfTest){
     for(let i=0;i<4;i++){
@@ -85,6 +86,7 @@ change('editor.js',s=>{
  s=replace(s,'function rasterizeIcon(uri,size=196,contentSize=size){','function rasterizeIcon(uri,size=196,contentSize=size){\n  if(/^data:image\\/gif;base64,/i.test(uri))return Promise.resolve(uri);');
  s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down',fromSdk=false){\n  if(!fromSdk&&window.iconLabRunAction())return;");
  s=replace(s,"function orderedMultiDialog(step,apply){","function orderedMultiDialog(step,apply,basic=false){");
+ s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic)window.iconLabCompositeFields(fields,draft);\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
  s=replace(s,"  dialog.append(title,fields,footer);document.body.append(dialog);",`  if(basic){
     dialog.classList.add('ii-action-dialog');
     const head=document.createElement('header');head.className='ii-action-title';
@@ -94,6 +96,8 @@ change('editor.js',s=>{
     if(!fields.childElementCount){const msg=document.createElement('p');msg.className='hint';msg.textContent='별도 설정 항목이 없습니다.';fields.append(msg);}
   }else dialog.append(title,fields,footer);
   document.body.append(dialog);`);
+ s=replace(s,"  if(['multi','multi-switch','random'].includes(item.type))renderMultiEditor(item,root);","  // Composite settings are edited only inside the II action modal.");
+ s=replace(s,"  if(item.type==='logic')renderLogicEditor(item,root);","  // Key Logic settings are edited only inside the II action modal.");
  s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"  if(event.target.closest('.action-customize, .action-override-controls'))return;","  if(event.target.closest('.action-customize, .action-override-controls, .ii-library-action'))return;");

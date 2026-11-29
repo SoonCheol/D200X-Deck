@@ -93,7 +93,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.0',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.1',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -229,7 +229,7 @@ app.whenReady().then(async()=>{
   // Verify catalogue and every enabled action's modal through UI handlers.
   await run("document.querySelector('#inspector .inspector-save')?.click()");
   assert(await run("document.querySelector('.library').getBoundingClientRect().left>document.querySelector('.work').getBoundingClientRect().left"));
-  assert(await run("document.querySelectorAll('.ii-library-action:not(:disabled)').length>=28"));
+  assert(await run("document.querySelectorAll('.ii-library-action:not(:disabled)').length>=40"));
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
@@ -286,6 +286,7 @@ app.whenReady().then(async()=>{
   const drop=(slot,id)=>run("(()=>{const dt=new DataTransfer();dt.setData('application/x-d200x-action',"+JSON.stringify(id)+");document.querySelector('#key-grid [data-index=\""+slot+"\"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));})()");
   await drop(4,'website');
   await until("DeckCore.visibleActions(state)[4]?.type==='website'");
+  assert.equal(await run("DeckCore.visibleActions(state)[4].title"),'웹페이지');
   assert.equal(await run("!!document.querySelector('#ii-replace-action[open]')"),false);
   await drop(4,'open-app');
   await until("!!document.querySelector('#ii-replace-action[open]')");
@@ -296,6 +297,7 @@ app.whenReady().then(async()=>{
   await until("!!document.querySelector('#ii-replace-action[open]')");
   await run("Array.from(document.querySelectorAll('#ii-replace-action button')).find(x=>x.textContent==='변경').click()");
   await until("DeckCore.visibleActions(state)[4]?.type==='open-app'");
+  assert.equal(await run("DeckCore.visibleActions(state)[4].title"),'프로그램 열기');
   await until("document.querySelector('#key-grid [data-index=\"4\"] .ii-visual')?.dataset.sdkType==='1'");
   console.log('FULL_LAYOUT_DROP_OK: 14 screen positions, 5 physical controls, profile/page, empty drop, cancel and confirm replacement');
   log('self-test-pass');app.exit(0);

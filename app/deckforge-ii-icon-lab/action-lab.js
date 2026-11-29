@@ -1,7 +1,12 @@
 'use strict';
 (()=>{
-const pendingKinds=new Set(['brightness','sleep','device-brightness','virtual','folder','profile','previous','next','goto','indicator','gesture-test','multi','multi-switch','random','logic','ha-toggle','sd-plugin']);
-const supported=id=>MULTI_ALLOWED.includes(id)&&!pendingKinds.has(id);
+const deviceKinds=new Set(['brightness','sleep','device-brightness','gesture-test']);
+const composites=new Set(['multi','multi-switch','random','logic']);
+const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
+const pendingKinds=new Set(['virtual','ha-toggle','sd-plugin']);
+const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id));
+const executable=id=>supported(id)&&!deviceKinds.has(id);
+const simple=id=>MULTI_ALLOWED.includes(id)&&executable(id);
 let busy=false;
 window.iconLabSupports=supported;
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
@@ -25,11 +30,7 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return;
  }
  if(old?.type===id){choose(index);return;}
- if(old){
-  next.title=old.title;next.titleStyle=clone(old.titleStyle);
-  if(old.icon)next.icon=clone(old.icon);
-  for(const name of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])if(old.settings?.[name]!==undefined)next.settings[name]=clone(old.settings[name]);
- }
+ // A different action starts with its own title, artwork and defaults.
  // Explicit catalogue assignment after the unsaved-edit guard.
  const page=currentPage(),previous=page[index],previousSelected=state.selected,previousSession=inspectorSession,previousTab=activePressTab;
  inspectorSession=null;activePressTab='single';page[index]=next;state.selected=index;
@@ -63,6 +64,42 @@ window.iconLabRenderLibrary=()=>{
   section.append(title,body);root.append(section);
  }
 };
+window.iconLabCompositeFields=(fields,draft)=>{
+ if(!composites.has(draft.type))return;
+ const area=document.createElement('div');area.className='ii-composite-fields';fields.append(area);
+ if(draft.type==='multi-switch')draft.sequences??=[draft.children||[],[]];
+ if(draft.type==='logic')draft.slots??={single:null,double:null,hold:null};
+ draft.children??=[];
+ if(draft.type==='multi'){const model=DeckCore.multiRows(draft);if(!draft.settings.rowDelays&&model?.rows)DeckCore.setMultiRows(draft,model.rows,model.tail||0);}
+ let tab=0;
+ const selectAction=()=>{const s=document.createElement('select');s.add(new Option('액션 선택',''));for(const id of MULTI_ALLOWED.filter(simple))s.add(new Option(ACTIONS.get(id)?.label||id,id));return s;};
+ const edit=step=>orderedMultiDialog(step,next=>{Object.assign(step,next);draw();});
+ const command=(label,fn)=>createInspectorCommand(label,fn);
+ const delay=(value,apply)=>{const input=document.createElement('input');input.type='number';input.min='0';input.step='1';input.value=String(value||0);input.title='대기 시간 (ms)';input.onchange=()=>apply(Math.max(0,Math.round(Number(input.value)||0)));return input;};
+ const draw=()=>{
+  area.replaceChildren();
+  if(draft.type==='logic'){
+   for(const [key,label] of [['single','한 번 누르기'],['double','두 번 누르기'],['hold','길게 누르기']]){
+    const row=document.createElement('div');row.className='ii-composite-row';const s=selectAction();s.options[0].textContent='동작 없음';s.value=draft.slots[key]?.type||'';
+    s.onchange=()=>{draft.slots[key]=s.value?newAction(s.value):null;draw();};
+    row.append(document.createTextNode(label),s);if(draft.slots[key])row.append(command('속성',()=>edit(draft.slots[key])));area.append(row);
+   }return;
+  }
+  if(draft.type==='multi-switch'){const tabs=document.createElement('div');for(let i=0;i<2;i++)tabs.append(command((i===tab?'● ':'')+'상태 '+(i+1),()=>{tab=i;draw();}));area.append(tabs);}
+  const list=draft.type==='multi-switch'?draft.sequences[tab]:draft.children;
+  for(const [i,step] of list.entries()){
+   const row=document.createElement('div');row.className='ii-composite-row';
+   if(draft.type==='multi')row.append(delay(step.settings?.multiBeforeMs,ms=>{step.settings.multiBeforeMs=ms;}));
+   row.append(document.createTextNode((i+1)+'. '+(step.kind==='delay'?'대기 '+step.ms+'ms':ACTIONS.get(step.type)?.label||step.type)));
+   if(step.kind!=='delay')row.append(command('속성',()=>edit(step)));
+   row.append(command('↑',()=>{if(i>0){[list[i-1],list[i]]=[list[i],list[i-1]];draw();}}),command('↓',()=>{if(i<list.length-1){[list[i+1],list[i]]=[list[i],list[i+1]];draw();}}),command('삭제',()=>{list.splice(i,1);draw();}));area.append(row);
+  }
+  const pick=selectAction();area.append(pick,command('추가',()=>{if(pick.value){list.push(newAction(pick.value));draw();}}));
+  if(draft.type==='multi'){draft.settings.rowDelays=true;area.append(document.createTextNode('마지막 대기 (ms)'),delay(draft.settings.multiTrailingMs,ms=>draft.settings.multiTrailingMs=ms));}
+  else if(draft.type==='multi-switch')area.append(document.createTextNode('동작 간격 (ms)'),delay(draft.settings.nextActionMs||100,ms=>draft.settings.nextActionMs=ms));
+ };
+ draw();
+};
 window.iconLabBindAction=(root,item,executeButton)=>{
  const row=document.createElement('div');row.className='ii-action-controls';
  const name=document.createElement('strong');name.dataset.actionType=item.type;name.textContent=ACTIONS.get(item.type)?.label||item.type;
@@ -77,25 +114,34 @@ window.iconLabBindAction=(root,item,executeButton)=>{
     if(!inspectorTargetCurrent(session,item))return;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
     item.settings={...draft.settings,...appearance};
+    const selectedPath=item.settings.app||item.settings.path;
+    if(['open','open-app','file-open','folder-shortcut'].includes(item.type)&&selectedPath&&(!item.title||item.title===item.settings.autoAppTitle)){
+      const label=String(selectedPath).split(/[/\\\\]/).filter(Boolean).pop()||String(selectedPath);
+      item.title=label.replace(/\\.(exe|lnk|bat|cmd)$/i,'');item.settings.autoAppTitle=item.title;
+    }
+    for(const key of ['children','sequences','slots'])if(composites.has(item.type)&&draft[key]!==undefined)item[key]=clone(draft[key]);
     persistInspectorChange();render();log({event:'action-settings-confirm',slot:state.selected,type:item.type});
+    if(['open','open-app','file-open'].includes(item.type)&&selectedPath)void updateApplicationArtwork(item,selectedPath,inspectorSession).catch(e=>status('프로그램 아이콘 확인 실패: '+String(e.message||e)));
    },true);
   }catch(e){status('속성편집 실패: '+String(e.message||e));log({event:'action-settings-error',type:item.type,error:String(e.stack||e)});}
  });
  const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.textContent=supported(item.type)?'설정 후 저장 · 실행 테스트':'연결 예정';
  row.append(name,button,notice);
  if(item.type==='open-app'&&item.settings?.app){const selected=String(item.settings.app);notice.title=selected;notice.textContent='선택: '+selected.split(/[/\\\\]/).pop()+' · 확인 후 저장';}
+ if(item.type==='logic'){const select=document.createElement('select');select.id='ii-logic-gesture';for(const [value,label] of [['single','한 번'],['double','두 번'],['hold','길게']])select.add(new Option(label,value));row.append(select);}
  const toolbar=root.querySelector('.action-layout-toolbar');if(toolbar)toolbar.before(row);else root.prepend(row);
- if(!supported(item.type)){executeButton.dataset.blocked='true';executeButton.disabled=true;}
+ if(!executable(item.type)){executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='D200X 실기 연결 후 실행 검증';notice.textContent='속성 설정 가능 · 실기 실행 미연결';}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };
 window.iconLabRunAction=()=>{
  const index=state.selected,root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,activePressTab):root;
- if(!item||!supported(item.type)){status('아직 연결되지 않은 동작입니다.');return true;}
+ if(!item||!executable(item.type)){status('아직 연결되지 않은 동작입니다.');return true;}
  if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return true;}
  if(busy){status('이미 실행 중입니다.');return true;}
- const outcome=DeckCore.planAction(item,state.page,state.pages.length);
+ const folder=DeckCore.activeFolder(state);
+ const outcome=DeckCore.planAction(item,folder?(folder.pageIndex||0):state.page,folder?DeckCore.folderPageCount(state):state.pages.length);
  const focusKinds=new Set(['windows-hotkey','windows-hotkey-switch','type-text','system-shortcut','windows-switch','edit-history','scroll','zoom-reset']);
- const delay=focusKinds.has(outcome.kind)||(outcome.kind==='adjust'&&outcome.target==='zoom');
+ const delay=composites.has(item.type)||focusKinds.has(outcome.kind)||(outcome.kind==='adjust'&&outcome.target==='zoom');
  busy=true;const start=performance.now();
  void(async()=>{
   try{
@@ -112,7 +158,28 @@ window.iconLabRunAction=()=>{
    const received=await window.deckBridge.labRun(index,item.type,settings);
    if(received.type!==item.type||state.selected!==index||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
-   if(action.type==='timer'){runActionPreview('down',true);status('SDK 타이머 실행 요청 · 실제 알림 확인');}
+   if(navKinds.has(action.type)){
+    if(outcome.kind==='invalid')throw Error(outcome.message);
+    if(action.type==='folder'){if(!DeckCore.enterFolder(state,index))throw Error('폴더 열기 실패');}
+    else if(action.type==='profile'){
+     const names=state.profileNames,pos=names.findIndex(p=>p.id===state.profileId),target=outcome.profile;
+     const id=target==='next'?names[(pos+1)%names.length]?.id:target==='previous'?names[(pos-1+names.length)%names.length]?.id:target;
+     if(!id||!DeckCore.switchProfile(state,id))throw Error('프로필을 찾을 수 없습니다.');
+    }else if(action.type==='indicator'){const message=executeSideNavigation(index,'single',null);status(message||'페이지 표시');}
+    else if(outcome.kind==='page'){if(folder)DeckCore.changeFolderPage(state,outcome.page);else{state.page=outcome.page;state.selected=null;}}
+    cancelFolderAutoExit();persist();render();status('탐색 동작 실행 완료');
+   }else if(composites.has(action.type)){
+    const position=action.settings?.activeState===1?1:0,options={state:position,random:Math.random(),gesture:document.querySelector('#ii-logic-gesture')?.value||'single'};
+    const plan=DeckCore.planComposite(action,options);
+    if(plan.kind!=='composite'||!plan.steps.length)throw Error(plan.message||'하위 액션을 등록하세요.');
+    if(plan.steps.some(s=>s.kind!=='delay'&&!simple(s.type)))throw Error('연결되지 않은 하위 액션이 있습니다.');
+    let n=0;
+    await DeckCore.runComposite(action,{...options,wait:ms=>new Promise(r=>setTimeout(r,ms)),nextActionMs:action.settings.nextActionMs||0,execute:async step=>{
+     const result=await executeMultiStep(step,undefined,'ii-composite:'+index+':'+n++);if(result===false)throw Error('하위 액션 실행 실패');
+    }});
+    if(action.type==='multi-switch'){item.settings.activeState=1-position;persist();render();}
+    status('SDK 복합 동작 실행 완료');
+   }else if(action.type==='timer'){runActionPreview('down',true);status('SDK 타이머 실행 요청 · 실제 알림 확인');}
    else{
     const result=await executeMultiStep(action,undefined,'ii-test:'+index);
     if(result===false)throw Error('실행 함수가 실패를 반환했습니다.');

@@ -49,3 +49,5 @@
 .ii-head{padding:0 8px;max-width:100%}
 .ii-note{font-size:11px}
 #deck-status{background:#777!important}
+
+.ii-composite-fields{display:grid;gap:8px}.ii-composite-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ii-composite-row input[type=number]{width:85px}.ii-composite-fields select,.ii-composite-fields button,.ii-composite-fields input{background:#363636;color:#eee;border:1px solid #666;border-radius:4px;padding:5px}

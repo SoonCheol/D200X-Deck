@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  listIconPacks:()=>invoke('packs'),importIconPack:()=>invoke('import-pack'),importIconFolder:()=>invoke('import-folder'),
  removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
  choosePath:kind=>invoke('choose-path',kind),
+ inspectAppFile:filePath=>invoke('action','inspect-app-file',filePath),
  audioFileUrl:filePath=>invoke('action','audio-file-url',{filePath}),
  sendHotkey:keys=>invoke('action','send-hotkey',{keys}),
  openWebsite:(url,mode,browserPath)=>invoke('action','open-website',{url,mode,browserPath}),
@@ -22,6 +23,6 @@ contextBridge.exposeInMainWorld('deckBridge',{
  switchWindows:(target,direction,count)=>invoke('action','switch-windows',{target,direction,count}),
  editHistory:(operation,count)=>invoke('action','edit-history',{operation,count}),
  systemShortcut:(target,operation)=>invoke('action','system-shortcut',{target,operation}),
- appVersion:async()=> '0.2.0',
+ appVersion:async()=> '0.2.1',
  labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });
