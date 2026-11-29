@@ -28,10 +28,11 @@ contextBridge.exposeInMainWorld('deckBridge',{
  onStatus:fn=>listen('status',fn),onKey:fn=>listen('key',fn),onSynced:fn=>listen('synced',fn),onError:fn=>listen('error-message',fn),
  syncPage:(images,mode,live,token)=>invoke('device-sync',images,mode,live,token).catch(e=>console.error(e)),ready:()=>invoke('device-ready'),
  sleepDisplay:()=>invoke('device-sleep'),setBrightness:value=>invoke('device-brightness',value),adjustBrightness:(direction,count)=>invoke('device-adjust',direction,count),setDeviceBrightness:value=>invoke('device-brightness',value),adjustDeviceBrightness:(direction,count)=>invoke('device-adjust',direction,count),
+ fusionArtworkInfo:()=>invoke('fusion-artwork-info'),fusionArtworkMode:mode=>invoke('fusion-artwork-mode',mode),fusionArtworkImport:()=>invoke('fusion-artwork-import'),onFusionArtworkChanged:fn=>ipcRenderer.on('ii:fusion-artwork-changed',()=>fn()),
  fusionInfo:()=>invoke('fusion-info'),fusionCheck:()=>invoke('fusion-check'),fusionEnable:()=>invoke('fusion-enable'),fusionInstall:()=>invoke('fusion-install'),fusionQuery:(q,offset,force)=>invoke('fusion-query',q,offset,force),fusionIcon:id=>invoke('fusion-icon',id),fusionTooltip:id=>invoke('fusion-tooltip',id),fusionRun:id=>invoke('fusion-run',id),fusionManager:()=>invoke('fusion-manager'),fusionCollect:icons=>invoke('fusion-collect',icons),fusionCancel:()=>invoke('fusion-cancel'),onFusionCollect:fn=>ipcRenderer.on('ii:fusion-collect-progress',(_e,v)=>fn(v)),
  githubInfo:()=>invoke('github-info'),githubCheck:()=>invoke('github-check'),githubSave:v=>invoke('github-save',v),githubCatalog:v=>invoke('github-catalog',v),githubPoll:v=>invoke('github-poll',v),githubOpen:v=>invoke('github-open',v),
  haImportLegacy:()=>invoke('ha-import-legacy'),haInfo:()=>invoke('ha-info'),haRefresh:()=>invoke('ha-refresh'),haSave:value=>invoke('ha-save',value),haEntities:()=>invoke('ha-entities'),haServices:()=>invoke('ha-services'),haRun:(type,settings)=>invoke('ha-run',type,settings),onHA:fn=>ipcRenderer.on('ii:ha-state',(_e,value)=>fn(value)),
  settingsAbout:()=>invoke('settings-about'),settingsOpenLocation:kind=>invoke('settings-open-location',kind),
- appVersion:async()=> '0.2.14',
+ appVersion:async()=> '0.2.15',
  labPress:(slot,pressed)=>invoke('press',slot,pressed),labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });
