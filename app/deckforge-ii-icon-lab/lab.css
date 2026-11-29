@@ -171,3 +171,8 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-ha-picker-menu .ii-ha-star{width:34px;padding:4px;color:#c7c7c7;font-size:18px;line-height:1;background:#363636;border:1px solid transparent;border-radius:4px}
 .ii-ha-picker-menu .ii-ha-star[aria-pressed=true]{color:#ffd35a}
 .ii-ha-picker-menu button:hover{border-color:#8ca6c1}
+
+/* Only live HA sensor rows: recover title space when hidden and fit every row. */
+.ii-ha-sensor-live .ii-ha-readings>div{flex:1 1 0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-items:center}
+.ii-ha-sensor-live .ii-ha-readings span{font-size:var(--ii-sensor-name-size);line-height:1.05}
+.ii-ha-sensor-live .ii-ha-readings strong{font-size:var(--ii-sensor-value-size);line-height:1.05}

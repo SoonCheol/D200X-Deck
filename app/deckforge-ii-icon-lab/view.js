@@ -4,6 +4,13 @@
 (()=>{
 const cache=new WeakMap();
 const artworkCache=new Map();
+// Shared proportions for screen and physical key composition.
+function haSensorLayout(count,title,style){
+ const top=.06,bottom=style?.visible===false||!String(title||'').trim()? .04:.22;
+ const step=(1-top-bottom)/Math.max(1,count);
+ return {top,bottom,step,nameSize:Math.min(.143,step*.42),valueSize:Math.min(.173,step*.45)};
+}
+window.iiHASensorLayout=haSensorLayout;
 const dataFor=async v=>{
  if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
  const art=!v?.icon?.glyph&&window.D200XPanelIcons?.keyArtwork(v?.type);
@@ -31,7 +38,18 @@ function paint(host,layer,p,data,text,type,started){
   img.src=data;
  }
  layer.style.backgroundColor=p.background?.enabled?p.background.color:'#08090c';
- const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();for(const row of p.haRows||[]){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}readings.hidden=!p.haRows?.length;readings.style.fontSize=Math.min(15,55/Math.max(1,p.haRows?.length||1))+'cqw';layer.dataset.haState=p.haState||'';layer.classList.toggle('ii-fusion-offline',!!p.fusionOffline);layer.classList.toggle('ii-github-live',!!p.ghDisplay);if(p.ghDisplay){readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=p.ghDisplay.status;a.style.color=p.ghDisplay.color;b.textContent=p.ghDisplay.number;readings.replaceChildren(a,b);readings.style.fontSize='22cqw';}
+ const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
+ const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style);
+ layer.classList.toggle('ii-ha-sensor-live',rows.length>0);
+ if(rows.length){
+  readings.style.top=sensorLayout.top*100+'%';readings.style.bottom=sensorLayout.bottom*100+'%';
+  readings.style.setProperty('--ii-sensor-name-size',sensorLayout.nameSize*100+'cqw');
+  readings.style.setProperty('--ii-sensor-value-size',sensorLayout.valueSize*100+'cqw');
+ }else{readings.style.top='';readings.style.bottom='';}
+ for(const row of rows){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}
+ readings.hidden=!rows.length;readings.style.fontSize='';
+ layer.dataset.haState=p.haState||'';layer.classList.toggle('ii-fusion-offline',!!p.fusionOffline);layer.classList.toggle('ii-github-live',!!p.ghDisplay);
+ if(p.ghDisplay){readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=p.ghDisplay.status;a.style.color=p.ghDisplay.color;b.textContent=p.ghDisplay.number;readings.replaceChildren(a,b);readings.style.fontSize='22cqw';}
  const style=p.style;
  label.style.color=style.color||'#ffffff';label.style.fontFamily=style.family==='default'?'DeckForge Pretendard,sans-serif':style.family||'sans-serif';
  label.style.fontSize=(Number(style.size||12)*100/72)+'cqw';label.style.fontWeight=style.bold?'700':'400';

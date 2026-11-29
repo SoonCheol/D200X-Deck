@@ -448,7 +448,18 @@
         const image=await imageLoaded(item.sensorOverlay);
         if(image)ctx.drawImage(image,0,0,width,height);
       }
-      if(item.haRows?.length&&!wide){const count=item.haRows.length,step=140/count;ctx.textAlign='center';ctx.textBaseline='middle';for(const [i,row] of item.haRows.entries()){const y=12+step*(i+0.5),size=Math.min(28,step*0.42);ctx.font='500 '+size+'px "Malgun Gothic",sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.fillStyle='#eee';ctx.strokeText(row.name,width/2,y-size*0.55,width-12);ctx.fillText(row.name,width/2,y-size*0.55,width-12);ctx.font='bold '+Math.min(34,step*0.54)+'px "Malgun Gothic",sans-serif';ctx.strokeText(row.value,width/2,y+size*0.65,width-12);ctx.fillText(row.value,width/2,y+size*0.65,width-12);}}
+      if(item.haRows?.length&&!wide){
+        const layout=window.iiHASensorLayout(item.haRows.length,item.title,item.titleStyle);
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#000';ctx.fillStyle='#eee';
+        for(const [i,row] of item.haRows.entries()){
+          const top=height*(layout.top+layout.step*i),step=height*layout.step;
+          const nameSize=height*layout.nameSize,valueSize=height*layout.valueSize;
+          ctx.lineWidth=Math.min(3,nameSize/7);ctx.font='500 '+nameSize+'px "Malgun Gothic",sans-serif';
+          ctx.strokeText(row.name,width/2,top+step*.25,width-12);ctx.fillText(row.name,width/2,top+step*.25,width-12);
+          ctx.lineWidth=Math.min(3,valueSize/7);ctx.font='bold '+valueSize+'px "Malgun Gothic",sans-serif';
+          ctx.strokeText(row.value,width/2,top+step*.75,width-12);ctx.fillText(row.value,width/2,top+step*.75,width-12);
+        }
+      }
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
       if(item.ghDisplay&&!wide){const d=item.ghDisplay;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 35px "Malgun Gothic",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,100,width-12);ctx.font='bold 32px "Malgun Gothic",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,160,width-12);}
       drawText(ctx, item.title || '', width, height, item.titleStyle);
