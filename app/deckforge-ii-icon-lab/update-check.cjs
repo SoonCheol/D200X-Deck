@@ -26,10 +26,13 @@ function githubJson(url){
   if(u.protocol!=='https:'||u.hostname!=='api.github.com'||
       !(u.pathname.startsWith('/repos/'+REPO+'/actions/')||u.pathname==='/repos/'+REPO+'/releases'))
     return Promise.reject(Error('업데이트 조회 주소가 올바르지 않습니다.'));
+  if(u.pathname==='/repos/'+REPO+'/releases')u.searchParams.set('_df',String(Date.now()));
   return new Promise((resolve,reject)=>{
     const request=https.get(u,{headers:{
       'User-Agent':'DeckForge-II-update-check',
       'Accept':'application/vnd.github+json',
+      'Cache-Control':'no-cache, no-store',
+      'Pragma':'no-cache',
       'X-GitHub-Api-Version':'2022-11-28'
     }},response=>{
       if(response.statusCode!==200){
