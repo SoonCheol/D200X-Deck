@@ -78,7 +78,7 @@
 .ii-settings-dialog{width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px)}.ii-settings-body{grid-template-columns:158px minmax(0,1fr);min-height:360px}.ii-settings-body nav hr{width:100%;border:0;border-top:1px solid #555;margin:4px 0}.ii-settings-group{display:flex;flex-direction:column;gap:9px;border:1px solid #555;border-radius:6px;padding:12px}.ii-settings-group h4{margin:0 0 4px;font-size:13px}.ii-settings-group p{overflow-wrap:anywhere}.ii-settings-auth-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #555;padding:8px 0}.ii-settings-auth-row [data-state=online]{color:#58bd75}.ii-settings-auth-row [data-state=offline]{color:#f06b6b}.ii-head button[hidden]{display:none!important}
 
 /* Explicit settings control colors; do not inherit light native form backgrounds. */
-#ii-settings-dialog{color-scheme:dark}
+#ii-settings-dialog{color-scheme:dark;border:2px solid #d7dbe0}
 #ii-settings-dialog .ii-settings-body button{
  background:#414141;color:#eee;border:1px solid #666;border-radius:4px;
  min-height:31px;padding:6px 10px;

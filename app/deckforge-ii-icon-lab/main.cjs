@@ -119,7 +119,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.18',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.19',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -370,6 +370,8 @@ app.whenReady().then(async()=>{
   console.log('FUSION_DIRECT_OK: shared setup, live catalogue, tooltip and command POST');
   await run("document.getElementById('settings-trigger').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-doubleMs')");
+  assert.equal(await run("getComputedStyle(document.getElementById('ii-settings-dialog')).borderTopWidth"),'2px');
+  assert.equal(await run("getComputedStyle(document.getElementById('ii-settings-dialog')).borderTopColor"),'rgb(215, 219, 224)');
   await run("document.getElementById('ii-doubleMs').value='230';document.getElementById('ii-holdMs').value='650';document.getElementById('ii-press-save').click()");
   assert.equal(await run("window.IISettingsPress.get().doubleMs"),230);
   assert.equal(await run("JSON.parse(localStorage.getItem('deckforge-ii-press-times')).holdMs"),650);

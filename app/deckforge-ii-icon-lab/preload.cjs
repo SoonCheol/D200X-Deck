@@ -33,6 +33,6 @@ contextBridge.exposeInMainWorld('deckBridge',{
  githubInfo:()=>invoke('github-info'),githubCheck:()=>invoke('github-check'),githubSave:v=>invoke('github-save',v),githubCatalog:v=>invoke('github-catalog',v),githubPoll:v=>invoke('github-poll',v),githubOpen:v=>invoke('github-open',v),
  haImportLegacy:()=>invoke('ha-import-legacy'),haInfo:()=>invoke('ha-info'),haRefresh:()=>invoke('ha-refresh'),haSave:value=>invoke('ha-save',value),haEntities:()=>invoke('ha-entities'),haServices:()=>invoke('ha-services'),haRun:(type,settings)=>invoke('ha-run',type,settings),onHA:fn=>ipcRenderer.on('ii:ha-state',(_e,value)=>fn(value)),
  settingsAbout:()=>invoke('settings-about'),settingsOpenLocation:kind=>invoke('settings-open-location',kind),
- appVersion:async()=> '0.2.18',
+ appVersion:async()=> '0.2.19',
  labPress:(slot,pressed)=>invoke('press',slot,pressed),labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });
