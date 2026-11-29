@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','prepare-actions.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 const ed=path.join(out,'editor');fs.mkdirSync(ed);
 for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','hotkey-keys.js','deckforge-dialog.js','fusion-press.js','icon-pack.cjs','builtin-iconpacks.json','fonts','ai','assets','bundled']){
  const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
@@ -11,10 +11,10 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 아이콘 시험 0.0.3</title>');
- s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="./editor.js" defer></script>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.1.0</title>');
+ s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./device-sync.js" defer></script>','');s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 아이콘 시험</strong><span>0.0.3 · Ulanzi SDK / 화면 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · USB 미연결 · GIF 원본 재생 · 글꼴/마퀴는 화면 모사 (장치 검증 전)</p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.1.0 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
 });
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
@@ -67,9 +67,21 @@ change('editor.js',s=>{
  s=replace(s,"||!window.renderDeckKeyImage)return;","||!window.iconLabPaint)return;");
  s=span(s,"      const png=await window.renderDeckKeyImage(item.type==='indicator'?", "    }catch(error){console.warn('상태별 제목 이미지 미리보기 실패',error);}",`      window.iconLabPaint(img,titleVisual,slot,false);`);
  s=replace(s,'function rasterizeIcon(uri,size=196,contentSize=size){','function rasterizeIcon(uri,size=196,contentSize=size){\n  if(/^data:image\\/gif;base64,/i.test(uri))return Promise.resolve(uri);');
- s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down'){\n  window.d200xActionStatus?.('실제 액션 실행은 이번 시험에서 제외');return;");
+ s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down'){\n  if(window.iconLabRunAction())return;");
+ s=replace(s,"function orderedMultiDialog(step,apply){","function orderedMultiDialog(step,apply,basic=false){");
+ s=replace(s,"  dialog.append(title,fields,footer);document.body.append(dialog);",`  if(basic){
+    dialog.classList.add('ii-action-dialog');
+    const head=document.createElement('header');head.className='ii-action-title';
+    const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','닫기');close.onclick=()=>dialog.close();
+    const icon=document.createElement('span');icon.textContent=ACTIONS.get(step.type)?.icon||'';
+    head.append(icon,title,close);dialog.append(head,fields,footer);
+    if(!fields.childElementCount){const msg=document.createElement('p');msg.className='hint';msg.textContent='별도 설정 항목이 없습니다.';fields.append(msg);}
+  }else dialog.append(title,fields,footer);
+  document.body.append(dialog);`);
+ s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","renderLibrary();render();window.iconLabReady();");
  return s;
 });
+require('./prepare-actions.cjs')(src,out);
 console.log('Prepared isolated editor copy at '+out);

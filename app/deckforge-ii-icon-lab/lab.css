@@ -1,5 +1,5 @@
 #app{grid-template-columns:minmax(0,1fr)!important;min-width:0!important}
-#app>.library,#physical-controls,.page-controls,.press-tabs,.press-gesture-tabs,.action-preview-test,.state-title-extra-properties,.action-single-extra,.action-head,.action-layout-options{display:none!important}
+#app>.library,#physical-controls,.page-controls,.press-tabs,.press-gesture-tabs,.state-title-extra-properties,.action-single-extra,.action-head,.action-layout-options{display:none!important}
 .work{grid-template-rows:235px minmax(0,1fr)!important}
 .canvas{justify-content:flex-start!important;padding:18px 24px!important;gap:12px!important}
 .ii-head{display:flex;align-items:center;gap:12px;width:100%;font-size:16px}
@@ -22,3 +22,14 @@
 /* Title-only decoration; image/GIF layer stays unchanged. */
 .ii-label:not(.ii-marquee).ii-title-bg .ii-text{width:fit-content;max-width:100%;margin-inline:auto;background:var(--ii-title-bg);border-radius:0.3em;padding:0.08em 0.16em}
 .ii-label.ii-marquee.ii-title-bg{background:var(--ii-title-bg);border-radius:0.3em}
+
+/* Requested shared popup header and action-only modal. */
+.title-palette-header{background:#41444b;border-bottom:1px solid #636873;margin:-9px -9px 0;padding:7px 9px;min-height:36px;border-radius:4px 4px 0 0}
+.ii-action-controls{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.ii-action-controls select,.ii-action-controls button{background:#363636;color:#eee;border:1px solid #666;border-radius:4px;padding:5px 8px}
+#ii-action-status{font-size:11px;color:#b9c4d1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ii-action-dialog{padding:0!important;max-width:min(640px,calc(100vw - 24px));width:560px;max-height:calc(100vh - 24px);overflow:auto;background:#303030;color:#eee;border:1px solid #666;border-radius:8px}
+.ii-action-title{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#434750;border-bottom:1px solid #656a75}
+.ii-action-title button{margin-left:auto;background:#383b40;color:#eee;border:1px solid #777;border-radius:4px;padding:3px 8px}
+.ii-action-dialog>.fields{padding:14px;max-width:none}
+.ii-action-dialog>.inspector-save-bar{padding:10px 14px;border-top:1px solid #555}

@@ -9,7 +9,7 @@ app.setName('DeckForge II Icon Lab');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
 const selfTest=process.argv.includes('--self-test');
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
-let win,server,sdk,peer,logFile,packFile,metrics;
+let win,server,sdk,peer,logFile,packFile,metrics,windowsAction;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
@@ -19,7 +19,7 @@ function checked(event){if(!win||event.sender!==win.webContents)throw Error('시
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
 async function startSDK(){
  const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
- server=new WebSocketServer({host:'127.0.0.3',port:0});
+ server=new WebSocketServer({host:'127.0.1.0',port:0});
  await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
  const ready=new Promise((ok,fail)=>{
   const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
@@ -43,7 +43,7 @@ async function startSDK(){
   });
  });
  sdk=new Api();
- const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.0.3');}finally{process.argv=argv;}
+ const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.1.0');}finally{process.argv=argv;}
  await ready;
 }
 async function output(p){
@@ -75,10 +75,18 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.0.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.1.0',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
+ handler('choose-path',async kind=>{
+  const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
+  return pick(filters,kind==='folder'?['openDirectory']:['openFile']);
+ });
+ handler('action',(name,args)=>{
+  if(!windowsAction)throw Error('기본 액션 초기화 중');
+  return windowsAction(name,args);
+ });
  handler('file',async()=>{const file=await pick([{name:'이미지',extensions:['png','jpg','jpeg','gif','webp']}]);if(!file)return null;const type=mime(file);if(!type)throw Error('지원하지 않는 이미지');const bytes=fs.readFileSync(file);log('file',{name:path.basename(file),type,bytes:bytes.length});return {name:path.basename(file),dataUrl:'data:'+type+';base64,'+bytes.toString('base64')};});
  handler('clipboard',async()=>{
   // Electron 44+ ClipboardItem API. Explicit button click, image formats only.
@@ -102,6 +110,7 @@ app.whenReady().then(async()=>{
  handler('log',record=>{if(record&&typeof record==='object')log('renderer',record);});
  handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
  win=new BrowserWindow({width:1060,height:730,show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());
  win.webContents.on('console-message',(_e,d)=>{if(d?.level==='error')log('console-error',{message:d.message});});
@@ -186,6 +195,23 @@ app.whenReady().then(async()=>{
   await clipboard.writeText('icon lab no-image test');
   assert.equal(await run("window.deckBridge.readClipboardImage()"),null);
   console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply, italic, underline, outline, both palettes, title background alpha, real clipboard');
+  // Check common action settings modal (no live Windows input on CI).
+  await run("document.querySelector('#ii-action-settings').click()");
+  await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+  assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-action-title strong').textContent"),'단축키');
+  assert.equal(await run("document.querySelector('dialog.ii-action-dialog .sdk-state-preview')===null"),true);
+  await run("document.querySelector('dialog.ii-action-dialog .ii-action-title button').click()");
+  await until("!document.querySelector('dialog.ii-action-dialog[open]')");
+  assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);
+  // Real GET using the reused handler; no external network or app launched.
+  const http=require('node:http');let requests=0;
+  const local=http.createServer((req,res)=>{requests++;res.end('ok');});
+  await new Promise(ok=>local.listen(0,'127.0.0.1',ok));
+  try{
+   assert.equal(await windowsAction('open-website',{url:'http://127.0.0.1:'+local.address().port+'/',mode:'get'}),true);
+   assert.equal(requests,1);
+  }finally{await new Promise(ok=>local.close(ok));}
+  console.log('ACTION_LAB_SMOKE_OK: action-only modal and actual HTTP GET');
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
