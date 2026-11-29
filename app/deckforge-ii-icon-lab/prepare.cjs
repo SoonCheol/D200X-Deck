@@ -11,10 +11,10 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 아이콘 시험 0.0.1</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 아이콘 시험 0.0.2</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./device-sync.js" defer></script>','');s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 아이콘 시험</strong><span>0.0.1 · Ulanzi SDK / 화면 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · USB 미연결 · GIF 원본 재생 · 글꼴/마퀴는 화면 모사 (장치 검증 전)</p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 아이콘 시험</strong><span>0.0.2 · Ulanzi SDK / 화면 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · USB 미연결 · GIF 원본 재생 · 글꼴/마퀴는 화면 모사 (장치 검증 전)</p>');
 });
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{

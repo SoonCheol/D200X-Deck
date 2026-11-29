@@ -30,9 +30,22 @@ function paint(host,layer,p,data,text,type,started){
  const style=p.style;
  label.style.color=style.color||'#ffffff';label.style.fontFamily=style.family==='default'?'DeckForge Pretendard,sans-serif':style.family||'sans-serif';
  label.style.fontSize=(Number(style.size||12)*100/72)+'cqw';label.style.fontWeight=style.bold?'700':'400';
+ // Screen-only title treatment. Do not invent extra Ulanzi state fields or
+ // bake any text into the GIF. Background alpha does not affect text alpha.
+ label.style.fontStyle=style.italic===true?'italic':'normal';
+ txt.style.textDecorationLine=style.underline===true?'underline':'none';
+ const outline={none:0,thin:1/16,medium:1/10,thick:1/6}[style.outlineWidth||'thin']??1/16;
+ txt.style.webkitTextStrokeWidth=outline+'em';
+ txt.style.webkitTextStrokeColor=/^#[0-9a-f]{6}$/i.test(style.outlineColor||'')?style.outlineColor:'#000000';
+ txt.style.paintOrder='stroke fill';
+ const color=/^#[0-9a-f]{6}$/i.test(style.backgroundColor||'')?style.backgroundColor:'#000000';
+ const alpha=Number.isFinite(style.backgroundOpacity)?Math.max(0,Math.min(100,style.backgroundOpacity))/100:0.65;
+ const bg='rgba('+[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)).join(',')+','+alpha+')';
+ label.classList.toggle('ii-title-bg',style.backgroundEnabled===true);
+ label.style.setProperty('--ii-title-bg',bg);
  label.dataset.align=style.align||'bottom';label.hidden=!text;
  const normalized=String(text||'').replace(/<br\s*\/?>/gi,'\n');
- const labelKey=JSON.stringify([normalized,style.family,style.size,style.bold,style.marquee,style.marqueeSpeed]);
+ const labelKey=JSON.stringify([normalized,style.family,style.size,style.bold,style.italic,style.marquee,style.marqueeSpeed]);
  if(label.dataset.signature!==labelKey){
   label.dataset.signature=labelKey;txt.getAnimations().forEach(a=>a.cancel());txt.textContent=normalized;
   label.classList.toggle('ii-marquee',style.marquee===true);
@@ -72,13 +85,6 @@ window.iconLabPaint=(host,v,slot,send)=>{
  };void drain();
 };
 window.iconLabReady=()=>{
- const root=document.getElementById('inspector');
- const disable=()=>{
-  for(const control of root.querySelectorAll('[data-style=italic],[data-style=underline],#outline-width,#outline-color,#outline-color-palette,#title-background-enabled,#title-background-color,#title-background-color-palette,#title-background-opacity')){
-   control.disabled=true;control.title='Ulanzi 일반 버튼 출력 규격 미확인 · 이번 시험 제외';
-  }
- };
- new MutationObserver(disable).observe(root,{childList:true,subtree:true});disable();
  document.getElementById('ii-log').addEventListener('click',()=>window.deckBridge.labExport());
  window.d200xActionStatus('화면 시험 준비 · USB/실행 없음 · 로그 저장 가능');
  document.addEventListener('input',e=>{if(e.target.closest('#inspector'))log({event:'edit',slot:state.selected,control:e.target.id||e.target.className});},true);

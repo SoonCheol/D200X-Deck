@@ -1,7 +1,9 @@
 # DeckForge II 현재 작업 상태
 - 2026-11-29: 기존 DeckForge 2.0.183 (0cae44b) 보존, deckforge-ii 분리.
-- 사용자 1차 시험: D200X 대상 화면 버튼 4개와 DeckForge I 아이콘 창 재사용; GIF 내장·라이브러리·파일·클립보드·제목·배경·마퀴·로그. 드래그/실제 액션/USB 제외.
-- 독립 시험 앱 0.0.1: app/deckforge-ii-icon-lab. 공식 Ulanzi Node SDK 원본 포함 및 state WebSocket 연결, GIF 원본 표시. 기존 독자 SDK/PNG 합성기 미실행. D200 공개 자료는 부족한 로직의 참고이며 개발 대상은 D200X 유지.
-- 전체/개별 Font 규격은 기록; 화면 글자/마퀴는 브라우저 모사. 미확인 기울임/밑줄/외곽선/제목 배경은 비활성. 실제 Studio 렌더 엔진 미확보.
-- II 전용 포터블 Windows 워크플로와 GUI 자동 시험 추가. 빌드/GUI 시험 결과는 Actions에서 확인 필요; 실기 미검증.
-- 다음: GUI/빌드 결과 및 사용자 화면 시험, 이후 D200X 실제 장치 원본 GIF/글자/개별 갱신 검증. 기존 브랜치·설치·데이터 변경 금지.
+- D200X 대상 화면 버튼 4개와 DeckForge I 아이콘 창 재사용. 드래그/실제 액션/USB 제외.
+- 시험 앱 0.0.1 Windows 자동 GUI 및 포터블 빌드 #1 통과 (707071ea; run 46249472778). 공식 Ulanzi Node SDK 원본, GIF 원본 표시, 기존 독자 SDK/PNG 합성기 미실행.
+- 사용자 화면 성공: 상중하, 글꼴 선택, 프리셋 저장/삭제, 글꼴 크기/굵게/색상/팔레트/마퀴/글꼴 초기화, 아이콘팩 라이브러리 및 Elgato 형식/폴더 가져오기, 특수문자, 대표 이미지, 미리보기 상태 전환, GIF+마퀴.
+- 0.0.1 실패/미구현: 기울임, 밑줄, 외곽선, 제목 배경/불투명도, 클립보드(readImage 삭제). 두 번/길게 누르기는 실기 이관.
+- 0.0.2: 실패 항목만 화면 보완. 기울임/밑줄/외곽선/제목 배경은 Ulanzi 공개 일반 버튼 규격 미확인; 별도 Chromium 글자 레이어, SDK 및 GIF 바이트 그대로. 클립보드는 Electron 44+ ClipboardItem API로 수정. GUI 자동 검사 추가, 결과 Actions 확인 필요.
+- 조사: Ulanzi 공식 manifest.md (노브 피드백 배경/opacity, 일반 버튼 기능으로 단정 금지), plugin-common-node (state text), D200X doitian/ulanzi-studio-niri, Tyaaa-aa/ Ulanzi-Deck-Linux 글자 외곽선, Electron 공식 breaking-changes (44).
+- 실제 Studio 엔진 미확보, D200X 실기 및 0.0.2 사용자 검증 미완료. 기존 성공 기능/설치/데이터/브랜치 변경 금지.

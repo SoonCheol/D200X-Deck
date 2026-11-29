@@ -6,6 +6,6 @@ contextBridge.exposeInMainWorld('deckBridge',{
  chooseImportFile:()=>invoke('file'),readClipboardImage:()=>invoke('clipboard'),
  listIconPacks:()=>invoke('packs'),importIconPack:()=>invoke('import-pack'),importIconFolder:()=>invoke('import-folder'),
  removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
- appVersion:async()=> '0.0.1',
+ appVersion:async()=> '0.0.2',
  labOutput:payload=>invoke('output',payload),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });

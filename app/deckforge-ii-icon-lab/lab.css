@@ -18,3 +18,7 @@
 .sdk-state-preview{overflow:hidden}
 .sdk-state-preview .key-background-trigger{z-index:5}
 .prototype-note{font-size:11px;bottom:6px}
+
+/* Title-only decoration; image/GIF layer stays unchanged. */
+.ii-label:not(.ii-marquee).ii-title-bg .ii-text{width:fit-content;max-width:100%;margin-inline:auto;background:var(--ii-title-bg);border-radius:0.3em;padding:0.08em 0.16em}
+.ii-label.ii-marquee.ii-title-bg{background:var(--ii-title-bg);border-radius:0.3em}

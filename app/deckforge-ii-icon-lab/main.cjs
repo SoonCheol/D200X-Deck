@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -19,7 +19,7 @@ function checked(event){if(!win||event.sender!==win.webContents)throw Error('시
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
 async function startSDK(){
  const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
- server=new WebSocketServer({host:'127.0.0.1',port:0});
+ server=new WebSocketServer({host:'127.0.0.2',port:0});
  await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
  const ready=new Promise((ok,fail)=>{
   const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
@@ -43,7 +43,7 @@ async function startSDK(){
   });
  });
  sdk=new Api();
- const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.0.1');}finally{process.argv=argv;}
+ const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.0.2');}finally{process.argv=argv;}
  await ready;
 }
 async function output(p){
@@ -51,7 +51,7 @@ async function output(p){
  const key=String(p.slot),ctx=sdk.encodeContext({uuid,key,actionid});
  if(pending.has(key))throw Error('slot already pending');
  const animated=p.data.startsWith('data:image/gif;');
- log('edit-output',{slot:p.slot,function:animated?'setGifDataIcon':'setBaseDataIcon',font:p.font,background:p.background,marquee:p.marquee,text:p.text,bytes:p.data.length});
+ log('edit-output',{slot:p.slot,function:animated?'setGifDataIcon':'setBaseDataIcon',font:p.font,background:p.background,marquee:p.marquee,screenStyle:{italic:p.style?.italic,underline:p.style?.underline,outlineWidth:p.style?.outlineWidth,outlineColor:p.style?.outlineColor,backgroundEnabled:p.style?.backgroundEnabled,backgroundColor:p.style?.backgroundColor,backgroundOpacity:p.style?.backgroundOpacity},text:p.text,bytes:p.data.length});
  return new Promise((ok,fail)=>{
   const timer=setTimeout(()=>{pending.delete(key);log('sdk-timeout',{slot:p.slot});fail(Error('SDK response timeout'));},5000);
   pending.set(key,{ok,fail,timer,start:performance.now()});
@@ -75,12 +75,25 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.0.1',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.0.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
  handler('file',async()=>{const file=await pick([{name:'이미지',extensions:['png','jpg','jpeg','gif','webp']}]);if(!file)return null;const type=mime(file);if(!type)throw Error('지원하지 않는 이미지');const bytes=fs.readFileSync(file);log('file',{name:path.basename(file),type,bytes:bytes.length});return {name:path.basename(file),dataUrl:'data:'+type+';base64,'+bytes.toString('base64')};});
- handler('clipboard',()=>{const im=clipboard.readImage();return im.isEmpty()?null:im.toDataURL();});
+ handler('clipboard',async()=>{
+  // Electron 44+ ClipboardItem API. Explicit button click, image formats only.
+  const items=await clipboard.read();
+  for(const mime of ['image/png','image/jpeg','image/webp','image/gif']){
+   const item=items.find(entry=>entry.types.includes(mime));
+   if(!item)continue;
+   const blob=await item.getType(mime);
+   const bytes=Buffer.from(await blob.arrayBuffer());
+   if(!bytes.length)continue;
+   log('clipboard-image',{mime,bytes:bytes.length});
+   return 'data:'+mime+';base64,'+bytes.toString('base64');
+  }
+  log('clipboard-no-image');return null;
+ });
  handler('packs',packs);
  handler('import-pack',async()=>{const f=await pick([{name:'아이콘팩',extensions:['zip','streamDeckIconPack','sdIconPack']}]);return f?register(f,false):null;});
  handler('import-folder',async()=>{const f=await pick([],['openDirectory']);return f?register(f,true):null;});
@@ -107,7 +120,54 @@ app.whenReady().then(async()=>{
   await until("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).some(x=>x.textContent.includes('GIF 시험'))");
   await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch').click()");
   await until("document.querySelector('#key-grid .deck-key .ii-visual')?.dataset.sdkType==='3'");
-  console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply');
+  // Exercise the original UI controls, not direct mutation of the renderer model.
+  const first="#key-grid .deck-key:first-child";
+  const computed=(selector,prop,expected)=>until("getComputedStyle(document.querySelector("+JSON.stringify(selector)+"))["+JSON.stringify(prop)+"]==="+JSON.stringify(expected));
+  const text=first+" .ii-text", label=first+" .ii-label", image=first+" .ii-image";
+  const originalGif=await run("document.querySelector("+JSON.stringify(image)+").src");
+  await run("document.querySelector('#inspector .state-title-style').click()");
+  await until("!document.querySelector('#title-style-popover').hidden");
+  assert.equal(await run("document.querySelectorAll('#title-style-popover [data-style]:disabled,#title-style-popover #outline-width:disabled,#title-style-popover #title-background-enabled:disabled').length"),0);
+  await run("document.querySelector('#title-style-popover [data-style=italic]').click();document.querySelector('#title-style-popover [data-style=underline]').click()");
+  await computed(text,'fontStyle','italic');
+  await computed(text,'textDecorationLine','underline');
+  const set=async(id,value,event='input')=>run("(()=>{const el=document.getElementById("+JSON.stringify(id)+");el.value="+JSON.stringify(value)+";el.dispatchEvent(new Event("+JSON.stringify(event)+",{bubbles:true}));})()");
+  await set('outline-width','thick','change');
+  await set('outline-color','#ff0000');
+  await computed(text,'webkitTextStrokeColor','rgb(255, 0, 0)');
+  const stroke=await run("parseFloat(getComputedStyle(document.querySelector("+JSON.stringify(text)+")).webkitTextStrokeWidth)");
+  assert(stroke>0);
+  await set('outline-width','thin','change');
+  await until("parseFloat(getComputedStyle(document.querySelector("+JSON.stringify(text)+")).webkitTextStrokeWidth)<"+stroke);
+  await run("document.getElementById('outline-color-palette').click();document.querySelector('#title-palette-presets [aria-label=\"#00cc66 색상 적용\"]').click();document.getElementById('title-palette-close').click()");
+  await computed(text,'webkitTextStrokeColor','rgb(0, 204, 102)');
+  await run("document.getElementById('title-background-enabled').click()");
+  await set('title-background-color','#123456');
+  await set('title-background-opacity','35');
+  await computed(text,'backgroundColor','rgba(18, 52, 86, 0.35)');
+  await run("document.getElementById('title-background-color-palette').click();document.querySelector('#title-palette-presets [aria-label=\"#ff8800 색상 적용\"]').click();document.getElementById('title-palette-close').click()");
+  await computed(text,'backgroundColor','rgba(255, 136, 0, 0.35)');
+  await set('title-background-opacity','0');
+  await computed(text,'backgroundColor','rgba(255, 136, 0, 0)');
+  await set('title-background-opacity','100');
+  await computed(text,'backgroundColor','rgb(255, 136, 0)');
+  // Same original GIF bytes, no conversion or replacement during decoration.
+  assert.equal(await run("document.querySelector("+JSON.stringify(image)+").src"),originalGif);
+  assert.equal(await run("document.querySelector("+JSON.stringify(first+" .ii-visual")+").dataset.sdkType"),'3');
+  await set('outline-width','none','change');await computed(text,'webkitTextStrokeWidth','0px');
+  await run("document.getElementById('title-background-enabled').click()");
+  await computed(text,'backgroundColor','rgba(0, 0, 0, 0)');
+  await run("document.querySelector('#title-style-popover [data-style=italic]').click();document.querySelector('#title-style-popover [data-style=underline]').click()");
+  await computed(text,'fontStyle','normal');await computed(text,'textDecorationLine','none');
+  // Exercise real OS clipboard write/read and the same button used by the user.
+  const uri=await run("(()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');x.fillStyle='#fc3420';x.fillRect(0,0,32,32);return c.toDataURL('image/png');})()");
+  await clipboard.write([new ClipboardItem({'image/png':new Blob([Buffer.from(uri.split(',')[1],'base64')],{type:'image/png'})})]);
+  assert.match(await run("window.deckBridge.readClipboardImage()"),/^data:image\/png;base64,/);
+  await run("document.querySelector('#inspector .sdk-state-style')?.click();document.querySelector('#inspector .sdk-state-buttons button:nth-child(3)').click()");
+  await until("document.querySelector("+JSON.stringify(first+" .ii-visual")+").dataset.sdkType==='1'");
+  await clipboard.writeText('icon lab no-image test');
+  assert.equal(await run("window.deckBridge.readClipboardImage()"),null);
+  console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply, italic, underline, outline, both palettes, title background alpha, real clipboard');
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
