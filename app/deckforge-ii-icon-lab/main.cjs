@@ -12,7 +12,8 @@ const selfTest=process.argv.includes('--self-test');
 if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
 const {createHA}=require('./ha-host.cjs');
-let ha;
+const {createGitHub}=require('./github-host.cjs');
+let ha,github;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
@@ -117,12 +118,14 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.9',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.10',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
  handler('ha-import-legacy',async()=>{if(selfTest)throw Error('CI: legacy import disabled');const legacy=path.join(app.getPath('appData'),'DeckForge','home-assistant-connection-v1.json');let value;try{value=JSON.parse(fs.readFileSync(legacy,'utf8'));}catch{throw Error('기존 DeckForge HA 연결 파일을 찾지 못했습니다.');}if(!value.tokenEncrypted)throw Error('기존 인증정보 형식이 다릅니다.');return ha.save({url:value.url,token:safeStorage.decryptString(Buffer.from(value.tokenEncrypted,'base64'))});});
+ github=createGitHub({file:path.join(app.getPath('userData'),'github-connection.json'),secure:safeStorage,openUrl:url=>selfTest?Promise.resolve():require('electron').shell.openExternal(url),...(selfTest?{fetcher:async(url,opts)=>{if(opts.headers.Authorization!=='Bearer ci-github-token')return {ok:false,status:401};const route=new URL(url).pathname;const data=route==='/user'?{login:'ci'}:route==='/user/repos'?[{full_name:'ci/demo'}]:route.endsWith('/branches')?[{name:'main'}]:route.endsWith('/actions/workflows')?{workflows:[{id:42,name:'Windows'}]}:{workflow_runs:[{id:123,run_number:77,status:'completed',conclusion:'success'}]};return {ok:true,json:async()=>data};}}:{})});
+ handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
  if(!selfTest)ha.start();
  handler('output',output);
@@ -311,6 +314,18 @@ app.whenReady().then(async()=>{
    console.log('HA_WS_OK: authenticated subscription, snapshot, live switch change and sensor value');
    console.log('HA_SHARED_SETTINGS_OK: auto open, cancel preserves action, resume, encrypted token and no credentials in action modal');
   }finally{ha.stop();for(const ws of haWS.clients)ws.terminate();await new Promise(ok=>haWS.close(ok));await new Promise(ok=>mockHA.close(ok));}
+  await run("document.querySelector('[data-action-id=github-build]').click()");
+  await until("!!document.querySelector('#ii-settings-dialog[open] #ii-github-token')");
+  await run("document.querySelector('#ii-github-token').value='ci-github-token';document.querySelector('#ii-github-save').click()");
+  await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+  await until("!!Array.from(document.querySelectorAll('dialog.ii-action-dialog option')).find(o=>o.value==='ci/demo')");
+  assert.equal(await run("!!document.querySelector('dialog.ii-action-dialog input[type=password]')"),false);
+  await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+  await until("!document.querySelector('dialog.ii-action-dialog')");
+  const gh=await github.poll({repository:'ci/demo',workflow:'42',branch:'main'});
+  assert.equal(gh.number,77);assert.equal(gh.kind,'success');assert.equal(await github.open({repository:'ci/demo',workflow:'42',branch:'main'}),true);
+  assert(!fs.readFileSync(path.join(app.getPath('userData'),'github-connection.json'),'utf8').includes('ci-github-token'));
+  console.log('GITHUB_SHARED_SETTINGS_OK: onboarding, catalogue, latest run, encrypted credential');
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");

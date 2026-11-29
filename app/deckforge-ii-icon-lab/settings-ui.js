@@ -1,14 +1,15 @@
 'use strict';
 (()=>{
 const names={general:'일반',auth:'인증 관리',ha:'Home Assistant',fusion:'Fusion',github:'GitHub'};
-let active=null,haStatus={configured:false,online:false};
+let active=null,haStatus={configured:false,online:false},githubStatus={configured:false,online:false};
 function element(tag,txt,cls){const el=document.createElement(tag);if(txt)el.textContent=txt;if(cls)el.className=cls;return el;}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=fn;return b;}
 function statusLabel(s){return s.online?'연결 정상':s.configured?'연결 오류 / 확인 중':'미설정';}
 function update(s){haStatus={configured:!!s.configured,online:!!s.online};for(const x of document.querySelectorAll('[data-ii-ha-status]')){x.dataset.state=haStatus.online?'online':haStatus.configured?'offline':'unset';x.textContent=statusLabel(haStatus);}}
 window.deckBridge.onHA(update);
+function updateGitHub(s){githubStatus={configured:!!s.configured,online:!!s.online,login:s.login||''};for(const x of document.querySelectorAll('[data-ii-github-status]')){x.dataset.state=s.online?'online':s.configured?'offline':'unset';x.textContent=statusLabel(githubStatus);}}
 window.IISettings={
- update,haStatus:()=>({...haStatus}),statusLabel:()=>statusLabel(haStatus),
+ update,updateGitHub,githubStatus:()=>({...githubStatus}),async needsGitHub(){const s=await window.deckBridge.githubInfo();updateGitHub(s);return !s.configured;},haStatus:()=>({...haStatus}),statusLabel:()=>statusLabel(haStatus),
  async needsHA(){const s=await window.deckBridge.haInfo();update(s);return !s.configured;},
  open(page='general',after=null){
   if(active){active.show(page);return;}
@@ -24,7 +25,16 @@ window.IISettings={
    for(const x of nav.children)x.setAttribute('aria-current',String(x.dataset.page===id));
    if(id==='general'){panel.append(element('p','프로그램 공통 설정'),button('누름 판정 시간',()=>{dialog.close();document.getElementById('ii-press-settings').click();}));return;}
    if(id==='auth'){panel.append(element('p','인증정보는 기능별로 암호화 저장되며 버튼과 프로필에 포함하지 않습니다.'));
-    const ha=button('Home Assistant 인증 설정',()=>show('ha')),badge=element('span');badge.dataset.iiHaStatus='';panel.append(ha,badge,element('p','Fusion 및 GitHub 인증은 기능 구현 후 이곳에서 관리합니다.'));update(haStatus);return;}
+    const ha=button('Home Assistant 인증 설정',()=>show('ha')),badge=element('span');badge.dataset.iiHaStatus='';const gh=button('GitHub 인증 설정',()=>show('github')),ghBadge=element('span');ghBadge.dataset.iiGithubStatus='';panel.append(ha,badge,gh,ghBadge,element('p','Fusion 인증은 기능 구현 후 관리합니다.'));update(haStatus);updateGitHub(githubStatus);return;}
+   if(id==='github'){
+    const msg=element('p','연결 상태 확인 중','hint'),token=element('input');token.type='password';token.id='ii-github-token';token.autocomplete='off';token.placeholder='기존 토큰 유지 시 비워 두세요';
+    const label=element('label','GitHub 액세스 토큰');label.append(token);
+    const showInfo=s=>{updateGitHub(s);msg.textContent=statusLabel(s)+(s.login?' · '+s.login:'');};
+    const save=button('연결 확인 및 저장',async()=>{if(busy)return;busy=true;save.disabled=true;try{const info=await window.deckBridge.githubSave({token:token.value});token.value='';showInfo(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;save.disabled=false;}});save.id='ii-github-save';
+    const check=button('연결 확인',async()=>{if(busy)return;try{showInfo(await window.deckBridge.githubCheck());}catch(e){msg.textContent=String(e.message||e);}});
+    panel.append(element('p','저장소와 Actions 읽기 권한이 있는 토큰을 사용합니다.'),label,msg,save,check);
+    try{const info=await window.deckBridge.githubInfo();if(rev===revision&&dialog.open)showInfo(info);}catch(e){msg.textContent=String(e.message||e);}return;
+   }
    if(id!=='ha'){panel.append(element('p','내장 기능 구현 후 연결 설정을 제공합니다.'));return;}
    const msg=element('p','연결 상태 확인 중','hint');msg.setAttribute('role','status');
    const url=element('input');url.type='url';url.id='ii-ha-url';url.placeholder='http://homeassistant.local:8123';
@@ -40,5 +50,5 @@ window.IISettings={
   dialog.addEventListener('close',()=>{dialog.remove();active=null;if(saved&&after)after();},{once:true});document.body.append(dialog);dialog.showModal();void show(page);
  }
 };
-window.addEventListener('DOMContentLoaded',()=>{document.getElementById('ii-settings').onclick=()=>window.IISettings.open();void window.deckBridge.haInfo().then(update).catch(()=>{});});
+window.addEventListener('DOMContentLoaded',()=>{document.getElementById('ii-settings').onclick=()=>window.IISettings.open();void window.deckBridge.haInfo().then(update).catch(()=>{});void window.deckBridge.githubInfo().then(updateGitHub).catch(()=>{});});
 })();

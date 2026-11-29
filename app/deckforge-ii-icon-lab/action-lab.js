@@ -5,7 +5,7 @@ const composites=new Set(['multi','multi-switch','random','logic']);
 const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
 const haKinds=new Set(['ha-toggle','ha-sensor','ha-other']);
 const pendingKinds=new Set(['virtual','sd-plugin']);
-const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id));
+const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id));
 const executable=id=>supported(id)&&!deviceKinds.has(id);
 const simple=id=>MULTI_ALLOWED.includes(id)&&executable(id);
 let busy=false;
@@ -18,7 +18,7 @@ const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds])
 window.iconLabSupports=supported;
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
-function configureHA(id,index){if(!haKinds.has(id))return;const initial=scope();void window.IISettings.needsHA().then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open('ha',()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
+function configureHA(id,index){const gh=window.IIGitHub.isGitHub(id);if(!haKinds.has(id)&&!gh)return;const initial=scope();void (gh?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(gh?'github':'ha',()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
  if(!supported(id)||!Number.isInteger(index)||index<0)return;
  if(index>=14&&index<=18){controlDrop(index,id,controlGesture,false);return;}
@@ -73,7 +73,7 @@ window.iconLabRenderLibrary=()=>{
    }
    body.append(entry);
   }
-  if(category==='Home Assistant'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiHaStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('ha'));gear.title='Home Assistant 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.update(window.IISettings.haStatus());}else section.append(title,body);root.append(section);
+  if(category==='GitHub'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiGithubStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('github'));gear.title='GitHub 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.updateGitHub(window.IISettings.githubStatus());}else if(category==='Home Assistant'){const header=document.createElement('div');header.className='ii-integration-header';const badge=document.createElement('span');badge.dataset.iiHaStatus='';const gear=createInspectorCommand('⚙',()=>window.IISettings.open('ha'));gear.title='Home Assistant 연결 설정';header.append(title,badge,gear);section.append(header,body);window.IISettings.update(window.IISettings.haStatus());}else section.append(title,body);root.append(section);
  }
 };
 let haStates=new Map(),haOnline=false;
@@ -105,6 +105,7 @@ function haFields(fields,draft){
 }
 window.iconLabSpecialFields=(fields,draft)=>{
  if(haKinds.has(draft.type))haFields(fields,draft);
+ if(window.IIGitHub.isGitHub(draft))window.IIGitHub.fields(fields,draft);
  if(draft.type==='gesture-test'){
   const hint=document.createElement('p');hint.className='hint';hint.textContent='누르기 판정만 기록하며 실제 명령은 실행하지 않습니다.';fields.append(hint);
   for(const [slot,label] of [['single','한 번 누르기'],['double','두 번 누르기'],['hold','길게 누르기']]){
@@ -159,7 +160,7 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!supported(item.type);
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
-  if(haKinds.has(item.type)){try{if(await window.IISettings.needsHA()){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open('ha',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;}
+  if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item)){const gh=window.IIGitHub.isGitHub(item);try{if(await (gh?window.IISettings.needsGitHub():window.IISettings.needsHA())){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open(gh?'github':'ha',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;}
   if(document.querySelector('dialog.ii-action-dialog[open]'))return;
   for(const stale of document.querySelectorAll('dialog.ii-action-dialog:not([open])'))stale.remove();
   try{
@@ -216,7 +217,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(controller.signal.aborted)throw Error('실행 취소');
    if((!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 액션이 변경되어 취소했습니다.');
    const settings=clone(item.settings||{});
-   if(haKinds.has(item.type))for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])delete settings[key];
+   if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item))for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])delete settings[key];
    if(item.type==='open-app'){
     if(typeof settings.app!=='string'||!settings.app.trim())throw Error('프로그램 경로를 지정하고 저장하세요.');
     // Appearance data is unrelated to execution; do not send large image/GIF bytes.
@@ -226,7 +227,8 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(controller.signal.aborted)throw Error('실행 취소');
    if(received.type!==item.type||(!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
-   if(haKinds.has(action.type)){if(await window.IISettings.needsHA()){status('Home Assistant 연결 설정이 필요합니다.');window.IISettings.open('ha',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}const value=await window.deckBridge.haRun(action.type,action.settings);status(value?'HA 요청 완료 · '+value.state:'HA 요청 완료');}
+   if(window.IIGitHub.isGitHub(action)){if(await window.IISettings.needsGitHub()){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIGitHub.run(action,index);status('GitHub 빌드 열기');}
+    else if(haKinds.has(action.type)){if(await window.IISettings.needsHA()){status('Home Assistant 연결 설정이 필요합니다.');window.IISettings.open('ha',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}const value=await window.deckBridge.haRun(action.type,action.settings);status(value?'HA 요청 완료 · '+value.state:'HA 요청 완료');}
     else if(deviceKinds.has(action.type)){if(outcome.kind==='device-sleep')await window.deckBridge.sleepDisplay();else if(outcome.kind==='device-brightness-set')await window.deckBridge.setBrightness(outcome.value);else if(outcome.kind==='device-brightness')await window.deckBridge.adjustBrightness(outcome.direction,outcome.count||1);else throw Error('실기 입력으로 검증하세요.');status('장치 동작 요청 완료');}
    else if(navKinds.has(action.type)){
     if(outcome.kind==='invalid')throw Error(outcome.message);
@@ -276,14 +278,15 @@ function snapshot(index,physical=false){
  if(!root||inspectorSession?.dirty)return null;
  const active=slot=>root.type==='gesture-test'||(root.type==='logic'?!!root.slots?.[slot]:pressIsOrdinary(root)&&pressEnabled(root,slot)&&!!pressSlotAction(root,slot));
  const legacyHold=root.type==='open-app'&&!active('hold')&&['close','force'].includes(root.settings?.hold);
- return {index,root,physical,scope:scope(),signature:JSON.stringify(root),hasDouble:active('double'),hasHold:active('hold')||legacyHold,legacyHold};
+ return {index,root,physical,scope:scope(),signature:JSON.stringify(root),hasDouble:active('double')||root.type==='github-multi',hasHold:active('hold')||legacyHold||root.type==='github-multi',legacyHold};
 }
 const makeRecognizer=()=>window.IIKeyPress.create({
  current:s=>!!s&&(s.physical||state.selected===s.index)&&scope()===s.scope&&DeckCore.visibleActions(state)[s.index]===s.root&&!inspectorSession?.dirty&&JSON.stringify(s.root)===s.signature,
  fire:(s,slot)=>{
   log({event:'press-gesture',slot:s.index,gesture:slot});
   if(s.root.type==='gesture-test'){const target=s.root.settings?.[slot]||'none';if(s.root.settings?.logEnabled!==false)log({event:'gesture-test-result',slot:s.index,gesture:slot,target});status('입력 검증 · '+({single:'한 번',double:'두 번',hold:'길게'}[slot])+' · 실제 실행 없음');return;}
-  if(slot==='hold'&&s.legacyHold){
+  if(s.root.type==='github-multi'&&slot!=='single'&&!pressSlotAction(s.root,slot)){window.IIGitHub.step(s.root,s.index,slot==='double'?1:-1);return;}
+   if(slot==='hold'&&s.legacyHold){
    if(busy)return;busy=true;
    void window.deckBridge.labRun(s.index,'open-app',{app:s.root.settings.app,hold:s.root.settings.hold}).then(received=>window.deckBridge.closeLocalApp(received.settings.app,received.settings.hold==='force')).then(()=>status('길게 누르기: 프로그램 종료 요청 완료'),e=>status('실행 실패: '+String(e.message||e))).finally(()=>{busy=false;});return;
   }
