@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -93,7 +93,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -130,7 +130,16 @@ app.whenReady().then(async()=>{
  handler('export-pack',async(id,mode)=>{const pack=(await packs()).find(p=>p.id===id);if(!pack)throw Error('팩 없음');const r=await dialog.showSaveDialog(win,{defaultPath:pack.name+(mode==='zip'?'.zip':'')});return r.canceled?null:exportIconImages(pack,r.filePath,mode);});
  handler('log',record=>{if(record&&typeof record==='object')log('renderer',record);});
  handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
- win=new BrowserWindow({width:1320,height:800,show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ // DeckForge I uses a compact 980px window, centered on the cursor's monitor.
+ Menu.setApplicationMenu(null);
+ const workArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+ const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
+ const width=Math.min(980,usableWidth),height=Math.min(900,usableHeight);
+ const bounds={x:workArea.x+Math.max(0,Math.floor((workArea.width-width)/2)),y:workArea.y+Math.max(0,Math.floor((workArea.height-height)/2)),width,height};
+ win=new BrowserWindow({...bounds,minWidth:Math.min(960,width),minHeight:Math.min(760,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight:900});
+ // CI also exercises the intended compact width and full-height layout on a hidden window.
+ if(selfTest)win.setSize(980,900);
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());
@@ -145,6 +154,10 @@ app.whenReady().then(async()=>{
   assert.equal(await run("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type=\"3\"]').length"),2);
   assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);
   assert.equal(await run("document.querySelectorAll('#physical-controls .physical-control').length"),5);
+  assert.equal(win.getBounds().width,980,'DeckForge I window width');
+  const geometry=await run("(()=>{const inspector=document.getElementById('inspector').getBoundingClientRect();const cards=Array.from(document.querySelectorAll('#inspector .sdk-state-icon'),x=>x.getBoundingClientRect());const test=document.querySelector('#inspector .action-preview-test').getBoundingClientRect();return {viewport:innerHeight,inspectorBottom:inspector.bottom,cardBottom:Math.max(...cards.map(x=>x.bottom)),cardTop:Math.min(...cards.map(x=>x.top)),inspectorTop:inspector.top,testBottom:test.bottom,testHeight:test.height,bottomGap:inspector.bottom-Math.max(test.bottom,...cards.map(x=>x.bottom))};})()");
+  assert(geometry.testHeight>0&&geometry.cardTop>=geometry.inspectorTop&&geometry.bottomGap>=20,JSON.stringify(geometry));
+  console.log('COMPACT_LAYOUT_OK: '+JSON.stringify(geometry));
   assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
   await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
