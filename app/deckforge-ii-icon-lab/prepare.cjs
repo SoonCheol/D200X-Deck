@@ -11,10 +11,10 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.1.0</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.1.1</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./device-sync.js" defer></script>','');s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.1.0 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.1.1 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-log">로그 저장</button></div><p class="ii-note">버튼 4개 · 액션 속성 모달 · 실행 테스트 · USB 미연결</p>');
 });
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
@@ -54,6 +54,9 @@ change('editor.js',s=>{
   function createDeckGridButton(i){
     const b=document.createElement('button');b.type='button';b.className='deck-key';b.dataset.index=i;
     b.addEventListener('click',()=>choose(i));
+    b.addEventListener('dragover',event=>{if(event.dataTransfer.types.includes('application/x-d200x-action')){event.preventDefault();b.classList.add('drag-over');}});
+    b.addEventListener('dragleave',()=>b.classList.remove('drag-over'));
+    b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i);});
     return b;
   }`);
  s=span(s,'async function refreshSelectedVisual(){','window.refreshSelectedVisual=refreshSelectedVisual;',`async function refreshSelectedVisual(){
@@ -67,7 +70,7 @@ change('editor.js',s=>{
  s=replace(s,"||!window.renderDeckKeyImage)return;","||!window.iconLabPaint)return;");
  s=span(s,"      const png=await window.renderDeckKeyImage(item.type==='indicator'?", "    }catch(error){console.warn('상태별 제목 이미지 미리보기 실패',error);}",`      window.iconLabPaint(img,titleVisual,slot,false);`);
  s=replace(s,'function rasterizeIcon(uri,size=196,contentSize=size){','function rasterizeIcon(uri,size=196,contentSize=size){\n  if(/^data:image\\/gif;base64,/i.test(uri))return Promise.resolve(uri);');
- s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down'){\n  if(window.iconLabRunAction())return;");
+ s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down',fromSdk=false){\n  if(!fromSdk&&window.iconLabRunAction())return;");
  s=replace(s,"function orderedMultiDialog(step,apply){","function orderedMultiDialog(step,apply,basic=false){");
  s=replace(s,"  dialog.append(title,fields,footer);document.body.append(dialog);",`  if(basic){
     dialog.classList.add('ii-action-dialog');
@@ -80,6 +83,8 @@ change('editor.js',s=>{
   document.body.append(dialog);`);
  s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
+ s=replace(s,'function renderLibrary(){','function renderLibrary(){\n  window.iconLabRenderLibrary();return;');
+ s=replace(s,'const HIDDEN_BASIC_ACTION_IDS=new Set(["explorer-open","screenshot","clipboard-edit","window-switch","window-state","window-monitor","desktop-switch","brush-size","timeline-step","timeline-zoom"]);','const HIDDEN_BASIC_ACTION_IDS=new Set();');
  s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","renderLibrary();render();window.iconLabReady();");
  return s;
 });

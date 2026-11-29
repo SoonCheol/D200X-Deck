@@ -1,5 +1,5 @@
-#app{grid-template-columns:minmax(0,1fr)!important;min-width:0!important}
-#app>.library,#physical-controls,.page-controls,.press-tabs,.press-gesture-tabs,.state-title-extra-properties,.action-single-extra,.action-head,.action-layout-options{display:none!important}
+#app{grid-template-columns:minmax(0,1fr) 285px!important;min-width:0!important}
+#app>.library .sidebar-header,#app>.library .ai-launch-row,#physical-controls,.page-controls,.press-tabs,.press-gesture-tabs,.state-title-extra-properties,.action-single-extra,.action-head,.action-layout-options{display:none!important}
 .work{grid-template-rows:235px minmax(0,1fr)!important}
 .canvas{justify-content:flex-start!important;padding:18px 24px!important;gap:12px!important}
 .ii-head{display:flex;align-items:center;gap:12px;width:100%;font-size:16px}
@@ -33,3 +33,14 @@
 .ii-action-title button{margin-left:auto;background:#383b40;color:#eee;border:1px solid #777;border-radius:4px;padding:3px 8px}
 .ii-action-dialog>.fields{padding:14px;max-width:none}
 .ii-action-dialog>.inspector-save-bar{padding:10px 14px;border-top:1px solid #555}
+
+#app>.library{display:flex!important;min-width:0}
+.ii-group-title{width:100%;border:0;text-align:left}
+.ii-library-action{width:100%;border:0;background:transparent;text-align:left;padding:8px 12px;gap:9px}
+.ii-library-action:disabled{opacity:.5;cursor:default}
+.ii-library-action:disabled:hover{background:transparent}
+.ii-library-action small{margin-left:auto;font-size:10px;white-space:nowrap}
+.ii-action-controls{position:relative;z-index:2}
+.ii-action-controls button{flex:none}
+.ii-action-controls strong{white-space:nowrap}
+.ii-action-dialog{z-index:1000}

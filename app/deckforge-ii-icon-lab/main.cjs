@@ -13,13 +13,13 @@ let win,server,sdk,peer,logFile,packFile,metrics,windowsAction;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
-const pending=new Map();
+const pending=new Map(),pendingRuns=new Map();
 function log(kind,fields={}){fs.appendFileSync(logFile,JSON.stringify({at:new Date().toISOString(),kind,...fields})+'\n');}
 function checked(event){if(!win||event.sender!==win.webContents)throw Error('시험 창 외 호출');}
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
 async function startSDK(){
  const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
- server=new WebSocketServer({host:'127.0.1.0',port:0});
+ server=new WebSocketServer({host:'127.0.1.1',port:0});
  await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
  const ready=new Promise((ok,fail)=>{
   const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
@@ -43,7 +43,14 @@ async function startSDK(){
   });
  });
  sdk=new Api();
- const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.1.0');}finally{process.argv=argv;}
+ sdk.onRun(message=>{
+  const request=pendingRuns.get(message.context);if(!request)return;
+  pendingRuns.delete(message.context);clearTimeout(request.timer);
+  const decoded=sdk.decodeContext(message.context);
+  log('sdk-run',{slot:decoded.key,actionid:decoded.actionid});
+  request.ok({type:decoded.actionid.slice(uuid.length+1),settings:message.param||{}});
+ });
+ const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.1.1');}finally{process.argv=argv;}
  await ready;
 }
 async function output(p){
@@ -56,6 +63,17 @@ async function output(p){
   const timer=setTimeout(()=>{pending.delete(key);log('sdk-timeout',{slot:p.slot});fail(Error('SDK response timeout'));},5000);
   pending.set(key,{ok,fail,timer,start:performance.now()});
   if(animated)sdk.setGifDataIcon(ctx,p.data,String(p.text||''));else sdk.setBaseDataIcon(ctx,p.data,String(p.text||''));
+ });
+}
+async function runSDK(slot,type,settings){
+ if(!Number.isInteger(slot)||slot<0||slot>=4||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
+ if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
+ const key=String(slot),id=uuid+'.'+type,context=sdk.encodeContext({uuid,key,actionid:id});
+ if(pendingRuns.has(context))throw Error('SDK action already pending');
+ return new Promise((ok,fail)=>{
+  const timer=setTimeout(()=>{pendingRuns.delete(context);fail(Error('SDK run timeout'));},5000);
+  pendingRuns.set(context,{ok,fail,timer});
+  peer.send(JSON.stringify({cmd:'run',cmdType:'REQUEST',uuid,key,actionid:id,param:settings}),error=>{if(error){pendingRuns.delete(context);clearTimeout(timer);fail(error);}});
  });
 }
 let bundled=null;
@@ -75,10 +93,11 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.1.0',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.1.1',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  handler('output',output);
+ handler('run',runSDK);
  handler('choose-path',async kind=>{
   const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
   return pick(filters,kind==='folder'?['openDirectory']:['openFile']);
@@ -109,7 +128,7 @@ app.whenReady().then(async()=>{
  handler('export-pack',async(id,mode)=>{const pack=(await packs()).find(p=>p.id===id);if(!pack)throw Error('팩 없음');const r=await dialog.showSaveDialog(win,{defaultPath:pack.name+(mode==='zip'?'.zip':'')});return r.canceled?null:exportIconImages(pack,r.filePath,mode);});
  handler('log',record=>{if(record&&typeof record==='object')log('renderer',record);});
  handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
- win=new BrowserWindow({width:1060,height:730,show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win=new BrowserWindow({width:1320,height:800,show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());
@@ -203,12 +222,29 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('dialog.ii-action-dialog .ii-action-title button').click()");
   await until("!document.querySelector('dialog.ii-action-dialog[open]')");
   assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);
-  // Real GET using the reused handler; no external network or app launched.
+  // Verify catalogue and every enabled action's modal through UI handlers.
+  await run("document.querySelector('#inspector .inspector-save')?.click()");
+  assert(await run("document.querySelector('.library').getBoundingClientRect().left>document.querySelector('.work').getBoundingClientRect().left"));
+  assert(await run("document.querySelectorAll('.ii-library-action:not(:disabled)').length>=28"));
+  const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId)");
+  for(const id of ids){
+   await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
+   await run("document.querySelector('#ii-action-settings').click()");
+   await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+   assert.equal(await run("document.querySelector('dialog.ii-action-dialog .ii-action-title strong').textContent"),await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"] .action-caption').textContent"));
+   assert.equal(await run("document.querySelector('dialog.ii-action-dialog .sdk-state-preview')===null"),true);
+   await run("document.querySelector('dialog.ii-action-dialog .ii-action-title button').click()");
+   await until("!document.querySelector('dialog.ii-action-dialog[open]')");
+  }
+  console.log('BASIC_CATALOG_MODAL_OK: '+ids.length+' enabled action modals');
+  // Real GET through the official SDK onRun path and reused Windows handler; loopback only.
   const http=require('node:http');let requests=0;
   const local=http.createServer((req,res)=>{requests++;res.end('ok');});
   await new Promise(ok=>local.listen(0,'127.0.0.1',ok));
   try{
-   assert.equal(await windowsAction('open-website',{url:'http://127.0.0.1:'+local.address().port+'/',mode:'get'}),true);
+   const received=await runSDK(0,'website',{url:'http://127.0.0.1:'+local.address().port+'/',open:'get'});
+   assert.equal(received.type,'website');
+   assert.equal(await windowsAction('open-website',{url:received.settings.url,mode:received.settings.open}),true);
    assert.equal(requests,1);
   }finally{await new Promise(ok=>local.close(ok));}
   console.log('ACTION_LAB_SMOKE_OK: action-only modal and actual HTTP GET');

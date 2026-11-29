@@ -86,7 +86,7 @@ window.iconLabPaint=(host,v,slot,send)=>{
 };
 window.iconLabReady=()=>{
  document.getElementById('ii-log').addEventListener('click',()=>window.deckBridge.labExport());
- window.d200xActionStatus('화면 시험 준비 · USB/실행 없음 · 로그 저장 가능');
+ window.d200xActionStatus('기본 액션 시험 준비 · USB 미연결 · 로그 저장 가능');
  document.addEventListener('input',e=>{if(e.target.closest('#inspector'))log({event:'edit',slot:state.selected,control:e.target.id||e.target.className});},true);
 };
 })();
