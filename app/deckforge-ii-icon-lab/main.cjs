@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,safeStorage}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -11,6 +11,8 @@ app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab')
 const selfTest=process.argv.includes('--self-test');
 if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
+const {createHA}=require('./ha-host.cjs');
+let ha;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
@@ -115,10 +117,13 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.6',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.7',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
+ ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
+ handler('ha-info',()=>ha.info());handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
+ if(!selfTest)ha.start();
  handler('output',output);
  handler('run',runSDK);
  handler('press',pressSDK);
@@ -401,4 +406,4 @@ app.whenReady().then(async()=>{
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+app.on('before-quit',()=>{ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});

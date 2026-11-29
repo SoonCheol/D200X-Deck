@@ -1,7 +1,7 @@
 {
   "name": "deckforge-ii-icon-lab",
   "productName": "DeckForge II Icon Lab",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "main": "main.cjs",
   "dependencies": {

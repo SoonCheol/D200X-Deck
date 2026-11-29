@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','prepare-actions.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','ha-host.cjs','prepare-actions.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 const ed=path.join(out,'editor');fs.mkdirSync(ed);
 const lib=path.join(out,'lib');fs.mkdirSync(lib);
 for(const n of ['deck.js','page.js','protocol.js','constants.js','geometry.js','actions-meta.js','sysstats.js'])fs.cpSync(path.join(src,'../lib',n),path.join(lib,n));
@@ -15,13 +15,18 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.6</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.7</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.6 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-press-settings">누름 설정</button><button id="ii-log">로그 저장</button></div><p class="ii-note"><span id="ii-device-message">USB 미연결</span><button id="ii-device-connect" type="button">실기 연결</button><button id="ii-press-test" type="button" title="선택 버튼의 실제 누름 시간 판정 시험">누름 시험</button></p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.7 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-press-settings">누름 설정</button><button id="ii-log">로그 저장</button></div><p class="ii-note"><span id="ii-device-message">USB 미연결</span><button id="ii-device-connect" type="button">실기 연결</button><button id="ii-press-test" type="button" title="선택 버튼의 실제 누름 시간 판정 시험">누름 시험</button></p>');
 });
+change('action-panel-icons.js',s=>replace(s,'["플러그인 · Home Assistant",["ha-toggle","ha-other"]]','["Home Assistant",["ha-toggle","ha-sensor","ha-other"]]'));
+change('deck-core.js',s=>{s=replace(s,"const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];","const PLUGIN_ACTION_IDS=['ha-toggle','ha-sensor','ha-other','sd-plugin'];");s=replace(s,"'ha-toggle':{entityId:''},","'ha-toggle':{entityId:'',linked:[],only:'both'},'ha-sensor':{entityId:''},'ha-other':{entityId:'',service:''},");s=replace(s,"'previous','next','goto','profile','sleep','ha-toggle'];","'previous','next','goto','profile','sleep','ha-toggle','ha-sensor','ha-other'];");return s;});
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
+ s=replace(s,'["플러그인 · Home Assistant", [["ha-toggle","HA 장치 켜기/끄기","⌂"]]]','["Home Assistant", [["ha-toggle","스위치 기기","⌂"],["ha-sensor","센서 기기","◉"],["ha-other","기타 기기","▣"]]]');
+ s=replace(s,"  if(item?.type==='text'&&!item.settings?.stateTitles","  if(window.iconLabHAVisual&&['ha-toggle','ha-sensor','ha-other'].includes(item?.type))return window.iconLabHAVisual(item);\n  if(item?.type==='text'&&!item.settings?.stateTitles");
+ s=replace(s,'case "ha-toggle":return input("entityId","엔티티 ID","switch.living_room")+','case "ha-toggle":case "ha-sensor":case "ha-other":return "";\n    case "__unused-ha":return input("entityId","엔티티 ID","switch.living_room")+');
  // Only color palettes: keep the title-property and library popovers unchanged.
  s=span(s,'function positionAppearancePalette(popup,trigger){','let activeKeyBackgroundClose=null;',`function positionAppearancePalette(popup,trigger){
   const margin=8,gap=6,anchor=trigger.getBoundingClientRect();

@@ -3,8 +3,9 @@
 const deviceKinds=new Set(['brightness','sleep','device-brightness','gesture-test']);
 const composites=new Set(['multi','multi-switch','random','logic']);
 const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
-const pendingKinds=new Set(['virtual','ha-toggle','sd-plugin']);
-const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id));
+const haKinds=new Set(['ha-toggle','ha-sensor','ha-other']);
+const pendingKinds=new Set(['virtual','sd-plugin']);
+const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id));
 const executable=id=>supported(id)&&!deviceKinds.has(id);
 const simple=id=>MULTI_ALLOWED.includes(id)&&executable(id);
 let busy=false;
@@ -74,7 +75,29 @@ window.iconLabRenderLibrary=()=>{
   section.append(title,body);root.append(section);
  }
 };
+let haStates=new Map(),haOnline=false;
+function updateHA(value){haOnline=!!value.online;haStates=new Map(value.entities.map(x=>[x.entity_id,x]));const slots=DeckCore.visibleActions(state).flatMap((item,i)=>{const a=item?.pressMeta?pressDisplayAction(item):item;return haKinds.has(a?.type)?[i]:[];});if(slots.length){renderGrid(slots);window.refreshSelectedVisual?.();window.scheduleNativeDeckSync?.(slots);}}
+window.deckBridge.onHA(updateHA);
+window.addEventListener('DOMContentLoaded',async()=>{try{const info=await window.deckBridge.haInfo();updateHA({online:info.online,entities:await window.deckBridge.haEntities()});}catch{}});
+window.iconLabHAVisual=item=>{const e=haStates.get(item.settings?.entityId);if(!e||!haOnline)return {...item,title:(item.title||'HA')+' · '+(item.settings?.entityId?'연결 안 됨':'미설정')};return {...item,title:(item.title||e.name)+' · '+e.state+(e.unit?' '+e.unit:'')};};
+function haFields(fields,draft){
+ const section=document.createElement('div'),msg=document.createElement('p');msg.className='hint';
+ const input=(label,type)=>{const l=document.createElement('label'),x=document.createElement('input');x.type=type;l.append(document.createTextNode(label+' '),x);section.append(l);return x;};
+ const url=input('HA 서버 주소','url'),token=input('장기 액세스 토큰','password');token.placeholder='기존 토큰 유지 시 비워 두세요';
+ const select=document.createElement('select'),service=document.createElement('select'),linked=document.createElement('div');
+ const kind=draft.type==='ha-toggle'?'switch':draft.type==='ha-sensor'?'sensor':'other';let entities=[];
+ const fill=(target,rows,current)=>{target.replaceChildren(new Option('선택',''));for(const x of rows)target.add(new Option(x.name+' · '+x.entity_id,x.entity_id));if(current&&!rows.some(x=>x.entity_id===current))target.add(new Option(current+' (미확인)',current));target.value=current||'';};
+ const loadServices=async()=>{if(kind!=='other'||!select.value)return;const list=await window.deckBridge.haServices();const row=list.find(x=>x.domain===select.value.split('.')[0]);service.replaceChildren(new Option('서비스 선택',''));for(const id of row?.services||[])service.add(new Option(id,id));service.value=draft.settings.service||'';};
+ const drawLinks=()=>{linked.replaceChildren();for(const [i,x] of (draft.settings.linked||[]).entries()){const row=document.createElement('div'),pick=document.createElement('select'),reverse=document.createElement('input');reverse.type='checkbox';reverse.checked=!!x.reverse;fill(pick,entities.filter(e=>e.category==='switch'&&e.entity_id!==select.value),x.id);pick.onchange=()=>x.id=pick.value;reverse.onchange=()=>x.reverse=reverse.checked;row.append(pick,reverse,document.createTextNode('반대로 동작'),createInspectorCommand('삭제',()=>{draft.settings.linked.splice(i,1);drawLinks();}));linked.append(row);}linked.append(createInspectorCommand('연동 기기 추가',()=>{(draft.settings.linked??=[]).push({id:'',reverse:false});drawLinks();}));};
+ const refresh=async()=>{const info=await window.deckBridge.haInfo();url.value=info.url;msg.textContent=info.online?'연결됨':info.configured?'연결 확인 중':'미설정';entities=await window.deckBridge.haEntities();fill(select,entities.filter(x=>x.category===kind),draft.settings.entityId);if(kind==='switch')drawLinks();if(kind==='other'&&info.online)await loadServices();};
+ const fail=e=>msg.textContent=String(e.message||e);section.append(createInspectorCommand('연결 확인 및 저장',async()=>{try{await window.deckBridge.haSave({url:url.value,token:token.value});token.value='';await refresh();}catch(e){fail(e);}}),createInspectorCommand('기기 목록 새로고침',()=>void refresh().catch(fail)),msg,document.createTextNode('기준 기기 '),select);
+ select.onchange=()=>{draft.settings.entityId=select.value;if(kind==='other'){draft.settings.service='';void loadServices().catch(fail);}if(kind==='switch')drawLinks();};
+ if(kind==='switch'){const only=document.createElement('select');for(const [v,l] of [['both','ON/OFF 모두'],['on','ON만'],['off','OFF만']])only.add(new Option(l,v));only.value=draft.settings.only||'both';only.onchange=()=>draft.settings.only=only.value;section.append(only,linked);}
+ if(kind==='other'){service.onchange=()=>draft.settings.service=service.value;section.append(service);}
+ fields.append(section);void refresh().catch(fail);
+}
 window.iconLabSpecialFields=(fields,draft)=>{
+ if(haKinds.has(draft.type))haFields(fields,draft);
  if(draft.type==='gesture-test'){
   const hint=document.createElement('p');hint.className='hint';hint.textContent='누르기 판정만 기록하며 실제 명령은 실행하지 않습니다.';fields.append(hint);
   for(const [slot,label] of [['single','한 번 누르기'],['double','두 번 누르기'],['hold','길게 누르기']]){
@@ -194,7 +217,8 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(controller.signal.aborted)throw Error('실행 취소');
    if(received.type!==item.type||(!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('시험 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
-   if(deviceKinds.has(action.type)){if(outcome.kind==='device-sleep')await window.deckBridge.sleepDisplay();else if(outcome.kind==='device-brightness-set')await window.deckBridge.setBrightness(outcome.value);else if(outcome.kind==='device-brightness')await window.deckBridge.adjustBrightness(outcome.direction,outcome.count||1);else throw Error('실기 입력으로 검증하세요.');status('장치 동작 요청 완료');}
+   if(haKinds.has(action.type)){const value=await window.deckBridge.haRun(action.type,action.settings);status(value?'HA 요청 완료 · '+value.state:'HA 요청 완료');}
+    else if(deviceKinds.has(action.type)){if(outcome.kind==='device-sleep')await window.deckBridge.sleepDisplay();else if(outcome.kind==='device-brightness-set')await window.deckBridge.setBrightness(outcome.value);else if(outcome.kind==='device-brightness')await window.deckBridge.adjustBrightness(outcome.direction,outcome.count||1);else throw Error('실기 입력으로 검증하세요.');status('장치 동작 요청 완료');}
    else if(navKinds.has(action.type)){
     if(outcome.kind==='invalid')throw Error(outcome.message);
     if(action.type==='folder'){if(!DeckCore.enterFolder(state,index))throw Error('폴더 열기 실패');}
