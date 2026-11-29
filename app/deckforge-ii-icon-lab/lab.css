@@ -157,3 +157,17 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-action-dialog .ii-fusion-command-list button{white-space:normal;overflow-wrap:anywhere}
 .ii-action-dialog .ii-composite-fields{grid-template-columns:minmax(0,1fr)}
 .ii-action-dialog .ii-composite-row>select{flex:1 1 120px;min-width:0;max-width:100%}
+
+/* HA entity chooser: native select remains the hidden value model. */
+.ii-ha-picker{width:100%;min-width:0;max-width:100%}
+.ii-ha-picker>.ii-ha-entity-model{display:none}
+.ii-ha-picker>.ii-ha-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left}
+.ii-ha-picker-trigger>span:first-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ii-ha-picker-menu[popover]{position:fixed;inset:auto;margin:0;padding:4px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;background:#303030;color:#eee;border:1px solid #777;border-radius:5px;box-shadow:0 5px 18px #0008}
+.ii-ha-picker-menu:popover-open{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.ii-ha-choice{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:4px;align-items:center;min-width:0}
+.ii-ha-picker-menu .ii-ha-choice-name{width:100%;min-width:0;max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;background:#363636;color:#eee;border:1px solid transparent;padding:6px 8px;border-radius:4px}
+.ii-ha-picker-menu .ii-ha-choice-name[aria-pressed=true]{background:#34567a;border-color:#7397ba}
+.ii-ha-picker-menu .ii-ha-star{width:34px;padding:4px;color:#c7c7c7;font-size:18px;line-height:1;background:#363636;border:1px solid transparent;border-radius:4px}
+.ii-ha-picker-menu .ii-ha-star[aria-pressed=true]{color:#ffd35a}
+.ii-ha-picker-menu button:hover{border-color:#8ca6c1}
