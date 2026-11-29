@@ -353,29 +353,6 @@ window.iconLabPressInput=(index,pressed)=>{
  return pressQueue;
 };
 window.IISettingsPress={get:()=>({...times}),save:value=>{const next={doubleMs:Number(value.doubleMs),holdMs:Number(value.holdMs)};if(!Object.values(next).every(v=>Number.isInteger(v)&&v>=50&&v<=5000))throw Error('누름 판정 시간은 50~5000ms 사이의 정수로 입력하세요.');if(activeRuns.size)throw Error('실행 중인 액션을 먼저 종료하세요.');localStorage.setItem(timingKey,JSON.stringify(next));times=next;recognizer.cancelAll();window.iconLabCancelPhysical();return {...times};}};
-window.iconLabPressReady=()=>{
- const test=document.getElementById('ii-press-test'),settings=document.getElementById('ii-press-settings');
- let held=null;
- const down=()=>{if(held!==null)return;if(!Number.isInteger(state.selected)||state.selected<0||state.selected>=13){status('일반 버튼을 선택하세요.');return;}if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return;}held=state.selected;void window.iconLabPressInput(held,true);};
- const up=()=>{if(held===null)return;const index=held;held=null;void window.iconLabPressInput(index,false);};
- test.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();test.setPointerCapture(e.pointerId);down();});
- test.addEventListener('pointerup',up);
- test.addEventListener('pointercancel',()=>{held=null;recognizer.cancelAll();});
- test.addEventListener('lostpointercapture',()=>{if(held!==null){held=null;recognizer.cancelAll();}});
- test.addEventListener('keydown',e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat)down();}});
- test.addEventListener('keyup',e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();up();}});
- window.addEventListener('blur',()=>{held=null;recognizer.cancelAll();});
- settings.onclick=()=>{
-  const dlg=document.createElement('dialog');dlg.className='deckforge-input-dialog ii-action-dialog';
-  const title=document.createElement('header');title.className='ii-action-title';title.textContent='누름 판정 시간';
-  const fields=document.createElement('div');fields.className='fields';const inputs={};
-  for(const [key,label] of [['doubleMs','두 번 누르기 (ms)'],['holdMs','길게 누르기 (ms)']]){
-   const row=document.createElement('label');row.textContent=label+' ';const input=document.createElement('input');input.type='number';input.min='50';input.max='5000';input.step='10';input.value=times[key];input.id='ii-'+key;inputs[key]=input;row.append(input);fields.append(row);
-  }
-  const footer=document.createElement('div');footer.className='inspector-save-bar';
-  footer.append(createInspectorCommand('초기화',()=>{inputs.doubleMs.value=200;inputs.holdMs.value=600;}),createInspectorCommand('취소',()=>dlg.close()),createInspectorCommand('확인',()=>{if(!Object.values(inputs).every(x=>x.reportValidity()))return;times={doubleMs:Number(inputs.doubleMs.value),holdMs:Number(inputs.holdMs.value)};try{localStorage.setItem(timingKey,JSON.stringify(times));}catch{}recognizer.cancelAll();window.iconLabCancelPhysical();dlg.close();},'primary'));
-  dlg.append(title,fields,footer);document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
- };
-};
+window.iconLabPressReady=()=>{window.addEventListener('blur',()=>recognizer.cancelAll());};
 
 })();

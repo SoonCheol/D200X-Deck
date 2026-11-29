@@ -5,9 +5,6 @@
 (() => {
   const bridge = window.deckBridge;
   const statusNode = document.getElementById('deck-status');
-  const notice = document.getElementById('ii-device-message');
-  const connect = document.getElementById('ii-device-connect');
-  connect.onclick=async()=>{connect.disabled=true;try{const status=await bridge.deviceStatus();if(status.enabled)await bridge.deviceDisconnect();else await bridge.deviceConnect();}catch(e){text(String(e.message||e));}finally{connect.disabled=false;}};
   if (!bridge) {
     if (statusNode) statusNode.title = '브라우저 미리보기: 장치 연결 없음';
     return;
@@ -29,11 +26,11 @@
   const pageStamp=()=>String(state.profileId)+':'+state.page+':'+(state.folderPath||[]).join('-')+':'+(DeckCore.activeFolder(state)?.pageIndex||0)+':'+(window.D200XPageStructureEpoch?.()||0);
   const keyPressed=index=>pressedKeys.get(index)===pageStamp();
   window.D200XPhysicalKeyPressed=keyPressed;
-  const text = message => { if (notice) notice.textContent = message; };
+  let lastStatusMessage='';
+  const text = message => { if(message===lastStatusMessage)return;lastStatusMessage=message;void bridge.labLog({event:'device-status',message:String(message)}).catch(()=>{}); };
 
   bridge.onStatus(status => {
     const wasOnline=online,wasPaused=inputPaused;online = Boolean(status?.connected);inputPaused=Boolean(status?.paused);
-    connect.textContent=status?.enabled?'연결 해제':'실기 연결';
     if(!online||inputPaused)window.iconLabCancelPhysical?.();
     if(inputPaused&&!wasPaused){physicalDownTokens.clear();pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();window.clearD200XOpenAppHolds?.('input-paused');window.clearD200XFusionPresses?.();window.clearD200XSidePresses?.();window.clearD200XWarningPresses?.();schedule(0);}
     if(!online){
@@ -50,7 +47,7 @@
     if (statusNode) {
       statusNode.classList.toggle('online', online);
       statusNode.title = online
-        ? 'D200X 연결됨 — 액션 등록 시 화면 동기화'
+        ? (inputPaused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨')
         : 'D200X 미연결 — ' + (status?.message || 'USB 장치를 찾을 수 없습니다.');
     }
     text(online
@@ -61,7 +58,7 @@
   bridge.onError(message => text('D200X 전송 오류: ' + message));
   bridge.onSynced(details => {
     if(online&&details?.pageToken===pageEntry?.token)displayedPageToken=details.pageToken;
-    if (online&&!inputPaused) text('D200X 화면 동기화 전송 완료 (' + details.slots + '개 키) · 실제 화면 확인 필요');
+    // Transfer details are already logged by the device host; no main-screen diagnostic.
   });
   window.d200xActionStatus = message => text('D200X 동작 · ' + message);
   bridge.onKey(event => {

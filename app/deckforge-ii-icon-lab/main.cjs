@@ -239,6 +239,7 @@ app.whenReady().then(async()=>{
   assert(!fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).some(x=>x.kind==='pack-error'),'Bundled icon pack load error');
   console.log('BUNDLED_PACKS_OK: fixture and three bundled icon packs, no false missing-manifest error');
 
+  assert.equal(await run("!!document.querySelector('.ii-note,#ii-device-message,#ii-device-connect,#ii-press-test,#ii-log,#ii-press-settings,#ii-settings')"),false);
   assert.equal(await run("document.querySelectorAll('#key-grid .deck-key').length"),14);
   assert.equal(await run("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type=\"3\"]').length"),2);
   assert.equal(await run("document.querySelectorAll('#inspector .sdk-state-icon').length"),2);

@@ -100,5 +100,5 @@ window.IISettings={
  }
 };
 window.deckBridge.onFusionCollect(value=>window.IISettings.fusionProgress?.(value));
-window.addEventListener('DOMContentLoaded',()=>{document.getElementById('ii-settings').onclick=()=>window.IISettings.open();const gear=document.getElementById('settings-trigger');gear.onclick=()=>window.IISettings.open();gear.title='설정';gear.setAttribute('aria-label','설정');gear.removeAttribute('aria-expanded');gear.removeAttribute('aria-controls');document.getElementById('ii-press-settings').hidden=true;document.getElementById('ii-settings').hidden=true;void window.deckBridge.haInfo().then(update).catch(()=>{});void window.deckBridge.githubInfo().then(updateGitHub).catch(()=>{});});
+window.addEventListener('DOMContentLoaded',()=>{const gear=document.getElementById('settings-trigger');gear.onclick=()=>window.IISettings.open();gear.title='설정';gear.setAttribute('aria-label','설정');gear.removeAttribute('aria-expanded');gear.removeAttribute('aria-controls');void window.deckBridge.haInfo().then(update).catch(()=>{});void window.deckBridge.githubInfo().then(updateGitHub).catch(()=>{});});
 })();
