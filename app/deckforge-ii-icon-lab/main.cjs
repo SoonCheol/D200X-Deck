@@ -451,6 +451,11 @@ app.whenReady().then(async()=>{
     await until("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).some(b=>b.textContent==='저장소 추가')");
     await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] button')).find(b=>b.textContent==='저장소 추가').click()");
     await until("!!document.querySelector('dialog.ii-action-dialog[open] .ii-github-target')");
+    const githubRows=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]');const add=d.querySelector('.ii-github-add');add.click();const cards=Array.from(d.querySelectorAll('.ii-github-target'));const first=cards.at(-2),last=cards.at(-1);for(const [card,value] of [[first,'CI first'],[last,'CI second']]){const input=card.querySelector('input');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}const dt=new DataTransfer();last.querySelector('.ii-github-drag-handle').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));first.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientY:first.getBoundingClientRect().top+1}));const ordered=Array.from(d.querySelectorAll('.ii-github-target input')).map(e=>e.value);const moved=d.querySelectorAll('.ii-github-target');const rail=moved[moved.length-2].querySelector('.ii-github-row-tools');const grip=rail.querySelector('.ii-github-drag-handle').getBoundingClientRect(),remove=rail.querySelector('.ii-github-remove').getBoundingClientRect();rail.querySelector('.ii-github-remove').click();return {ordered:ordered.slice(-2),countBefore:cards.length,countAfter:d.querySelectorAll('.ii-github-target').length,stacked:grip.bottom<=remove.top&&grip.width<=30&&remove.width<=30};})()`);
+    assert.deepEqual(githubRows.ordered,['CI second','CI first']);
+    assert.equal(githubRows.countAfter,githubRows.countBefore-1);assert(githubRows.stacked,JSON.stringify(githubRows));
+    console.log('GITHUB_TARGET_LAYOUT_OK: compact handles, drag reorder, delete');
+
    }
    inspectedControls+=await auditModal(id);
 

@@ -192,3 +192,25 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #app>.library .ii-fusion-manager-button{display:block;width:calc(100% - 16px);margin:5px 8px;padding:6px 10px;text-align:center}
 #app>.library :is(.ii-integration-gear,.ii-fusion-manager-button):hover{background:#515967}
 #app>.library :is(.ii-integration-gear,.ii-fusion-manager-button):focus-visible{outline:2px solid #73abe4;outline-offset:-2px}
+
+/* Compact GitHub properties: inputs plus a narrow two-button side rail. */
+.ii-github-fields,.ii-github-list,.ii-github-inputs{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+.ii-github-fields>.hint{margin:0}
+.ii-github-target{grid-template-columns:minmax(0,1fr);margin:0;padding:8px}
+.ii-github-target.ii-github-multi-target{grid-template-columns:minmax(0,1fr) 29px;column-gap:8px;align-items:start}
+.ii-github-inputs>label{grid-template-columns:66px minmax(0,1fr);align-items:center;gap:6px}
+.ii-github-inputs>label>:is(input,select){min-height:28px;padding:4px 7px}
+.ii-github-row-tools{display:flex;flex-direction:column;gap:5px;align-items:center}
+.ii-action-dialog .ii-github-row-tools>button{width:28px;height:28px;min-height:28px;padding:0;display:grid;place-items:center;font-size:17px;line-height:1;user-select:none}
+.ii-github-drag-handle{cursor:grab}
+.ii-github-drag-handle:active{cursor:grabbing}
+.ii-github-remove:hover{color:#ffaaaa}
+.ii-github-dragging{opacity:.55}
+.ii-github-drop-before{box-shadow:inset 0 3px #73abe4}
+.ii-github-drop-after{box-shadow:inset 0 -3px #73abe4}
+.ii-github-add,.ii-github-refresh{justify-self:end;width:auto}
+.ii-github-options{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:3px}
+.ii-github-options>label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ii-github-options>select{width:auto;min-width:86px}
+.ii-github-gesture-hint{text-align:right;line-height:1.5}
+.ii-github-gesture-hint>span{display:block;font-size:11px;color:#aaa}
