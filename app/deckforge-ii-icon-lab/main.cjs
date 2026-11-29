@@ -115,7 +115,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.5',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.6',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -376,6 +376,25 @@ app.whenReady().then(async()=>{
    for(let i=0;i<100&&!hits;i++)await new Promise(r=>setTimeout(r,100));
    assert.equal(hits,1,'unselected physical key should execute once through SDK');
    assert.equal(await run("state.selected"),4);
+   // One physical Logic key, with independently configured GET targets.
+   const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});
+   await run("(()=>{const mk=p=>{const a=newAction('website');a.settings.url='http://127.0.0.1:"+usbHTTP.address().port+"/'+p;a.settings.open='get';return a;};inspectorSession=null;const logic=newAction('logic');logic.slots={single:mk('single'),double:mk('double'),hold:mk('hold')};currentPage()[6]=logic;const folder=newAction('folder');currentPage()[7]=folder;persist(false);render();})()");
+   const wait=ms=>new Promise(r=>setTimeout(r,ms));
+   await wait(800);
+   const key=(index,pressed)=>fake.emit('key',{kind:1,index,state:pressed?1:0,pressed});
+   key(6,true);key(6,false);key(6,true);key(6,false);
+   for(let i=0;i<50&&!received.includes('/double');i++)await wait(100);
+   assert.deepEqual(received,['/double']);
+   key(6,true);await wait(750);key(6,false);
+   for(let i=0;i<50&&!received.includes('/hold');i++)await wait(100);
+   assert.deepEqual(received,['/double','/hold']);
+   key(7,true);key(7,false);await until("state.folderPath?.length===1");await until("!window.D200XPageEntryPending()");
+   key(13,true);key(13,false);await until("!state.folderPath?.length");await until("!window.D200XPageEntryPending()");
+   console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
+   await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
+   assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');
+   assert.equal(await run("typeof window.deckBridge.adjustBrightness"),'function');
+   console.log('CONTROL_ASSIGN_OK: knob volume binding and native brightness IPC');
   }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
   console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');
   log('self-test-pass');app.exit(0);

@@ -15,10 +15,10 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
- s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.5</title>');
+ s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II · 기본 액션 시험 0.2.6</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
- return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.5 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-press-settings">누름 설정</button><button id="ii-log">로그 저장</button></div><p class="ii-note"><span id="ii-device-message">USB 미연결</span><button id="ii-device-connect" type="button">실기 연결</button><button id="ii-press-test" type="button" title="선택 버튼의 실제 누름 시간 판정 시험">누름 시험</button></p>');
+ return replace(s,'<section class="canvas" aria-label="D200X 버튼 배치">','<section class="canvas" aria-label="D200X 시험 버튼 배치"><div class="ii-head"><strong>DeckForge II · 기본 액션 시험</strong><span>0.2.6 · Ulanzi SDK / 기본 액션 시험</span><button id="ii-press-settings">누름 설정</button><button id="ii-log">로그 저장</button></div><p class="ii-note"><span id="ii-device-message">USB 미연결</span><button id="ii-device-connect" type="button">실기 연결</button><button id="ii-press-test" type="button" title="선택 버튼의 실제 누름 시간 판정 시험">누름 시험</button></p>');
 });
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
@@ -72,6 +72,7 @@ change('editor.js',s=>{
         if(inspectorSession?.dirty)showInspectorLeaveDialog(back);else back();
       }else choose(i);
     });
+    b.addEventListener('contextmenu',event=>{if(i>=13)return;event.preventDefault();const open=()=>{choose(i);showMenu(i,event.clientX,event.clientY);};if(inspectorSession?.dirty&&state.selected!==i)showInspectorLeaveDialog(open);else open();});
     b.addEventListener('dragover',event=>{if(i<13&&event.dataTransfer.types.includes('application/x-d200x-action')){event.preventDefault();b.classList.add('drag-over');}});
     b.addEventListener('dragleave',()=>b.classList.remove('drag-over'));
     b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');if(i<13)window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i,true);});
@@ -88,9 +89,9 @@ change('editor.js',s=>{
  s=replace(s,"||!window.renderDeckKeyImage)return;","||!window.iconLabPaint)return;");
  s=span(s,"      const png=await window.renderDeckKeyImage(item.type==='indicator'?", "    }catch(error){console.warn('상태별 제목 이미지 미리보기 실패',error);}",`      window.iconLabPaint(img,titleVisual,slot,false);`);
  s=replace(s,'function rasterizeIcon(uri,size=196,contentSize=size){','function rasterizeIcon(uri,size=196,contentSize=size){\n  if(/^data:image\\/gif;base64,/i.test(uri))return Promise.resolve(uri);');
- s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down',fromSdk=false){\n  if(!fromSdk&&window.iconLabRunAction())return;");
+ s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down',fromSdk=false){\n  if(!fromSdk&&Number.isInteger(state.selected)&&state.selected>=0&&state.selected<13&&window.iconLabRunAction())return;");
  s=replace(s,"function orderedMultiDialog(step,apply){","function orderedMultiDialog(step,apply,basic=false){");
- s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic)window.iconLabCompositeFields(fields,draft);\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
+ s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic){window.iconLabCompositeFields(fields,draft);window.iconLabSpecialFields(fields,draft);}\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
  s=replace(s,"  dialog.append(title,fields,footer);document.body.append(dialog);",`  if(basic){
     dialog.classList.add('ii-action-dialog');
     const head=document.createElement('header');head.className='ii-action-title';
@@ -102,14 +103,17 @@ change('editor.js',s=>{
   document.body.append(dialog);`);
  s=replace(s,"  if(['multi','multi-switch','random'].includes(item.type))renderMultiEditor(item,root);","  // Composite settings are edited only inside the II action modal.");
  s=replace(s,"  if(item.type==='logic')renderLogicEditor(item,root);","  // Key Logic settings are edited only inside the II action modal.");
+ s=replace(s,"  if(item.type==='gesture-test')renderGestureTestEditor(item,root);","  // Gesture validation settings are edited in the action modal.");
+ s=replace(s,"  if(item.type==='timer')renderTimerSettings(item,root);","  // Timer settings are edited in the action modal.");
  s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"  if(event.target.closest('.action-customize, .action-override-controls'))return;","  if(event.target.closest('.action-customize, .action-override-controls, .ii-library-action'))return;");
  s=replace(s,"if(isAssignableAction(id))setPressSlot(state.selected,slot,newAction(id),true);","if(window.iconLabSupports(id))setPressSlot(state.selected,slot,newAction(id),true);");
  s=replace(s,'  previewPressKeys.clear();renderGrid();renderInspector();refreshProfilesMenu();scheduleSdkSync();','  previewPressKeys.clear();renderGrid();renderInspector();refreshProfilesMenu();scheduleSdkSync();window.scheduleDeckSync?.();');
+ s=replace(s,"function isAssignableAction(id){return (ACTIONS.has(id)&&id!=='virtual')||String(id).startsWith('sd::');}","function isAssignableAction(id){return window.iconLabSupports(id);}");
  s=replace(s,'function renderLibrary(){','function renderLibrary(){\n  window.iconLabRenderLibrary();return;');
  s=replace(s,'const HIDDEN_BASIC_ACTION_IDS=new Set(["explorer-open","screenshot","clipboard-edit","window-switch","window-state","window-monitor","desktop-switch","brush-size","timeline-step","timeline-zoom"]);','const HIDDEN_BASIC_ACTION_IDS=new Set();');
- s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","renderLibrary();render();window.iconLabReady();window.iconLabPressReady();");
+ s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","bindInspectorActionDrop();renderLibrary();render();window.iconLabReady();window.iconLabPressReady();");
  return s;
 });
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
