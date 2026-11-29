@@ -176,3 +176,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-ha-sensor-live .ii-ha-readings>div{flex:1 1 0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-items:center}
 .ii-ha-sensor-live .ii-ha-readings span{font-size:var(--ii-sensor-name-size);line-height:1.05}
 .ii-ha-sensor-live .ii-ha-readings strong{font-size:var(--ii-sensor-value-size);line-height:1.05}
+
+/* Match GitHub device text positions and fit the entire status, not an ellipsis. */
+.ii-github-live .ii-ha-readings{inset:0 3%;display:block}
+.ii-github-live .ii-ha-readings>strong{position:absolute;left:0;width:100%;max-width:100%;font-family:'Malgun Gothic',sans-serif;font-weight:700;line-height:1.08;transform:translateY(-50%);white-space:nowrap;text-overflow:clip;overflow:visible}
+.ii-github-live .ii-ha-readings>strong:first-child{top:51.0204%}
+.ii-github-live .ii-ha-readings>strong:last-child{top:81.6327%}

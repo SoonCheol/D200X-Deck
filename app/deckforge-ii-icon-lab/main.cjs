@@ -357,6 +357,9 @@ app.whenReady().then(async()=>{
   const gh=await github.poll({repository:'ci/demo',workflow:'42',branch:'main'});
   assert.equal(gh.number,77);assert.equal(gh.kind,'success');assert.equal(await github.open({repository:'ci/demo',workflow:'42',branch:'main'}),true);
   assert(!fs.readFileSync(path.join(app.getPath('userData'),'github-connection.json'),'utf8').includes('ci-github-token'));
+  const githubFit=await run(`(async()=>{const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:72px;height:72px;z-index:-1';document.body.append(host);try{const out=[];for(const status of ['빌드 성공','빌드 실패','빌드 진행 중','설정 확인']){await window.iconLabPaint(host,{type:'github-build',sensorDisplay:true,title:'CI',titleStyle:{visible:true,align:'top'},ghDisplay:{status,number:'#123456',color:'#39D98A'}},0,false);const nodes=Array.from(host.querySelectorAll('.ii-ha-readings>strong'));out.push({status,fit:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),text:nodes[0]?.textContent});}return out;}finally{host.remove();}})()`);
+  assert(githubFit.every(x=>x.fit&&x.text===x.status),'GitHub editor status text: '+JSON.stringify(githubFit));
+  console.log('GITHUB_STATUS_FIT_OK: full status and build number at 72px');
   console.log('GITHUB_SHARED_SETTINGS_OK: onboarding, catalogue, latest run, encrypted credential');
   await run("document.querySelector('[data-action-id=fusion-command]').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-fusion-enable')");

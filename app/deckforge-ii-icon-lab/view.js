@@ -4,6 +4,8 @@
 (()=>{
 const cache=new WeakMap();
 const artworkCache=new Map();
+let githubTextMeasure;
+function fitGitHubText(text,size){githubTextMeasure??=document.createElement('canvas').getContext('2d');githubTextMeasure.font='bold '+size+'px "Malgun Gothic",sans-serif';const width=githubTextMeasure.measureText(String(text||'')).width;return (size*Math.min(1,184/Math.max(1,width))/196*100)+'cqw';}
 // Shared proportions for screen and physical key composition.
 function haSensorLayout(count,title,style){
  const top=.06,bottom=style?.visible===false||!String(title||'').trim()? .04:.22;
@@ -49,7 +51,7 @@ function paint(host,layer,p,data,text,type,started){
  for(const row of rows){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}
  readings.hidden=!rows.length;readings.style.fontSize='';
  layer.dataset.haState=p.haState||'';layer.classList.toggle('ii-fusion-offline',!!p.fusionOffline);layer.classList.toggle('ii-github-live',!!p.ghDisplay);
- if(p.ghDisplay){readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=p.ghDisplay.status;a.style.color=p.ghDisplay.color;b.textContent=p.ghDisplay.number;readings.replaceChildren(a,b);readings.style.fontSize='22cqw';}
+ if(p.ghDisplay){readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=p.ghDisplay.status;a.style.color=p.ghDisplay.color;a.style.fontSize=fitGitHubText(a.textContent,35);b.textContent=p.ghDisplay.number;b.style.fontSize=fitGitHubText(b.textContent,32);readings.replaceChildren(a,b);}
  const style=p.style;
  label.style.color=style.color||'#ffffff';label.style.fontFamily=style.family==='default'?'DeckForge Pretendard,sans-serif':style.family||'sans-serif';
  label.style.fontSize=(Number(style.size||12)*100/72)+'cqw';label.style.fontWeight=style.bold?'700':'400';
