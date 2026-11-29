@@ -53,6 +53,7 @@ change('editor.js',s=>{
  s=replace(s,"   last='';\n   if(open){observer.observe","   last='';updateInspectorSaveButtons();\n   if(open){observer.observe");
  s=replace(s,"$('fusion-inline-close').addEventListener('click',()=>window.deckBridge?.closeFusionManager?.()","$('fusion-inline-close').addEventListener('click',()=>window.IIFusion.close()");
  s=replace(s,"function renderInspector(){\n  beginInspectorSession();","function renderInspector(){\n  beginInspectorSession();window.IIFusion.syncTarget();");
+ s=replace(s,"    setPressSlot(state.selected,activePressTab,newAction(id),true);","    if(setPressSlot(state.selected,activePressTab,newAction(id),true)&&id==='fusion-command')window.iconLabConfigureIntegration(id,state.selected);");
  // HA state cards must use the same independent OFF/ON storage as other stateful actions.
  s=replace(s,"['off','on'].includes(libraryStateKey)&&['sd-plugin','timer','hotkey-switch'].includes(target.type)","['off','on'].includes(libraryStateKey)&&['sd-plugin','timer','hotkey-switch','ha-toggle'].includes(target.type)");
  s=replace(s,'["플러그인 · Home Assistant", [["ha-toggle","HA 장치 켜기/끄기","⌂"]]]','["Home Assistant", [["ha-toggle","스위치 기기","⌂"],["ha-sensor","센서 기기","◉"],["ha-other","기타 기기","▣"]]],["GitHub",[["github-build","빌드 상태","⌘"],["github-multi","다중 저장소 빌드 상태","⌘"]]],["Fusion",[["fusion-command","Fusion 명령 실행","◇"]]]');
@@ -155,7 +156,7 @@ change('editor.js',s=>{
  s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);\n  window.iconLabArrangeInspector(root);");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"  if(event.target.closest('.action-customize, .action-override-controls'))return;","  if(event.target.closest('.action-customize, .action-override-controls, .ii-library-action'))return;");
- s=replace(s,"if(isAssignableAction(id))setPressSlot(state.selected,slot,newAction(id),true);","if(window.iconLabSupports(id))setPressSlot(state.selected,slot,newAction(id),true);");
+ s=replace(s,"if(isAssignableAction(id))setPressSlot(state.selected,slot,newAction(id),true);","if(window.iconLabSupports(id)&&setPressSlot(state.selected,slot,newAction(id),true)&&id==='fusion-command')window.iconLabConfigureIntegration(id,state.selected);");
  s=replace(s,'  previewPressKeys.clear();renderGrid();renderInspector();refreshProfilesMenu();scheduleSdkSync();','  previewPressKeys.clear();renderGrid();renderInspector();refreshProfilesMenu();scheduleSdkSync();window.scheduleDeckSync?.();');
  s=replace(s,"function isAssignableAction(id){return (ACTIONS.has(id)&&id!=='virtual')||String(id).startsWith('sd::');}","function isAssignableAction(id){return window.iconLabSupports(id);}");
  s=replace(s,'bindSettingsMenu();\nbindSidebarHeader();','bindSidebarHeader();');

@@ -409,7 +409,7 @@ app.whenReady().then(async()=>{
   assert(githubFit.every(x=>x.fit&&x.text===x.status),'GitHub editor status text: '+JSON.stringify(githubFit));
   console.log('GITHUB_STATUS_FIT_OK: full status and build number at 72px');
   console.log('GITHUB_SHARED_SETTINGS_OK: onboarding, catalogue, latest run, encrypted credential');
-  await run("document.querySelector('[data-action-id=fusion-command]').click()");
+  await run("(()=>{const dt=new DataTransfer();dt.setData('application/x-d200x-action','fusion-command');document.querySelectorAll('#key-grid .deck-key')[state.selected].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));document.querySelector('#ii-replace-action .primary')?.click();})()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-fusion-enable')");
   await run("document.querySelector('#ii-fusion-enable').click()");
   await until("document.getElementById('app').classList.contains('fusion-inline-open')");
@@ -424,6 +424,7 @@ app.whenReady().then(async()=>{
   assert.equal(await run("inspectorSession.dirty"),true);
   await run("document.querySelector('#inspector .inspector-cancel').click()");
   await until("!document.getElementById('app').classList.contains('fusion-inline-open')");
+  assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.commandId"),'');
   await run("document.querySelector('#ii-action-settings').click()");
   await until("document.getElementById('app').classList.contains('fusion-inline-open')");
   await run("window.IIFusion.drop({id:'CICommand',name:'CI 명령'},state.selected)");
