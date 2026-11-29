@@ -119,7 +119,7 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.17',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.18',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -378,6 +378,14 @@ app.whenReady().then(async()=>{
   await until("!!document.querySelector('#ii-settings-device-status')");
   await run("document.querySelector('[data-page=profiles]').click()");
   await until("!!document.querySelector('#ii-settings-profile-list option')");
+  // Check actual computed colors across every settings page, including the reported HA page.
+  for(const page of ['general','device','profiles','auth','ha','fusion','github','about']){
+   await run("document.querySelector('[data-page="+page+"]').click()");
+   await until("document.querySelector('[data-page="+page+"]')?.getAttribute('aria-current')==='true'");
+   const lowContrast=await run(`(()=>{const luminance=s=>{const a=s.match(/\\d+(?:\\.\\d+)?/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*a[0]+.7152*a[1]+.0722*a[2];};return Array.from(document.querySelectorAll('#ii-settings-dialog .ii-settings-body button:not(:disabled),#ii-settings-dialog .ii-settings-panel input,#ii-settings-dialog .ii-settings-panel select')).filter(e=>{const s=getComputedStyle(e),a=luminance(s.color),b=luminance(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5;}).map(e=>e.textContent||e.id||e.tagName)})()`);
+   assert.deepEqual(lowContrast,[],'Settings control contrast: '+page);
+  }
+  console.log('SETTINGS_CONTRAST_OK: all eight pages');
   await run("document.querySelector('[data-page=about]').click()");
   await until("!!document.querySelector('#ii-settings-version')");
   await run("document.querySelector('#ii-settings-dialog header button').click()");

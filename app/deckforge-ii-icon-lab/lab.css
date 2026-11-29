@@ -76,3 +76,28 @@
 .ii-fusion-command-list{display:grid;gap:3px;max-height:280px;overflow:auto}.ii-fusion-command-list button{text-align:left}.ii-integration-header [data-ii-fusion-status]{font-size:10px;white-space:nowrap}.ii-integration-header [data-ii-fusion-status]::before{content:'● ';color:#999}.ii-integration-header [data-ii-fusion-status][data-state=online]::before{color:#58bd75}.ii-integration-header [data-ii-fusion-status][data-state=offline]::before{color:#f06b6b}.ii-fusion-offline::after{content:'●';color:#f0a050;position:absolute;right:4%;top:3%;font-size:12cqw}
 
 .ii-settings-dialog{width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px)}.ii-settings-body{grid-template-columns:158px minmax(0,1fr);min-height:360px}.ii-settings-body nav hr{width:100%;border:0;border-top:1px solid #555;margin:4px 0}.ii-settings-group{display:flex;flex-direction:column;gap:9px;border:1px solid #555;border-radius:6px;padding:12px}.ii-settings-group h4{margin:0 0 4px;font-size:13px}.ii-settings-group p{overflow-wrap:anywhere}.ii-settings-auth-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #555;padding:8px 0}.ii-settings-auth-row [data-state=online]{color:#58bd75}.ii-settings-auth-row [data-state=offline]{color:#f06b6b}.ii-head button[hidden]{display:none!important}
+
+/* Explicit settings control colors; do not inherit light native form backgrounds. */
+#ii-settings-dialog{color-scheme:dark}
+#ii-settings-dialog .ii-settings-body button{
+ background:#414141;color:#eee;border:1px solid #666;border-radius:4px;
+ min-height:31px;padding:6px 10px;
+}
+#ii-settings-dialog .ii-settings-body nav button{text-align:left;padding:8px}
+#ii-settings-dialog .ii-settings-body button:hover:not(:disabled){background:#505050}
+#ii-settings-dialog .ii-settings-body nav button[aria-current=true]{
+ background:#34567a;color:#fff;border-color:#7397ba;
+}
+#ii-settings-dialog .ii-settings-body button:disabled{background:#383838;color:#a9a9a9;cursor:default}
+#ii-settings-dialog .ii-settings-panel input,
+#ii-settings-dialog .ii-settings-panel select,
+#ii-settings-dialog .ii-settings-panel textarea{
+ width:100%;min-width:0;min-height:31px;box-sizing:border-box;
+ background:#363636;color:#eee;border:1px solid #666;border-radius:4px;padding:6px 9px;
+}
+#ii-settings-dialog .ii-settings-panel input::placeholder,
+#ii-settings-dialog .ii-settings-panel textarea::placeholder{color:#b5b5b5;opacity:1}
+#ii-settings-dialog .ii-settings-panel select option{background:#363636;color:#eee}
+#ii-settings-dialog .ii-settings-body :is(button,input,select,textarea):focus-visible{
+ outline:2px solid #73abe4;outline-offset:1px;
+}
