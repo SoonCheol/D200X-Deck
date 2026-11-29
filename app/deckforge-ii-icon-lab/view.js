@@ -13,7 +13,7 @@ const dataFor=async v=>{
  ctx.fillText(v?.icon?.glyph||'◆',98,91);return c.toDataURL('image/png');
 };
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
-window.d200xActionStatus=message=>{const n=document.querySelector('.prototype-note');if(n)n.textContent=message;log({event:'status',message:String(message)});};
+window.d200xActionStatus=message=>{const n=document.getElementById('ii-device-message');if(n)n.textContent=message;log({event:'status',message:String(message)});};
 function makeLayer(host){
  let layer=host.querySelector(':scope > .ii-visual');if(layer)return layer;
  for(const el of Array.from(host.childNodes))if(!(el.nodeType===1&&el.matches('.key-background-trigger,.press-image-number,.deck-key-press-number')))el.remove();
@@ -92,8 +92,8 @@ window.iconLabPaint=async(host,v,slot,send)=>{
 };
 window.iconLabReady=()=>{
  document.getElementById('ii-log').addEventListener('click',()=>window.deckBridge.labExport());
- const status=document.getElementById('deck-status');status.title='USB 미연결 · 화면 시험';status.setAttribute('aria-label','USB 미연결');
- window.d200xActionStatus('전체 화면 시험 준비 · USB 미연결 · 로그 저장 가능');
+ const status=document.getElementById('deck-status');status.title='USB 미연결 · 실기 연결 버튼으로 연결';status.setAttribute('aria-label','USB 미연결');
+ window.d200xActionStatus('USB 미연결 · 실기 연결 버튼을 누르세요');
  document.addEventListener('input',e=>{if(e.target.closest('#inspector'))log({event:'edit',slot:state.selected,control:e.target.id||e.target.className});},true);
 };
 })();

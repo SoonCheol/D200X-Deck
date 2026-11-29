@@ -4,12 +4,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
 const {gif}=require('./fixture.cjs');
+const {createDeviceHost,TestDeck}=require('./device-host.cjs');
 const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages}=require('./editor/icon-pack.cjs');
 app.setName('DeckForge II Icon Lab');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
 const selfTest=process.argv.includes('--self-test');
+if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-test-')));
-let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath;
+let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost;
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
@@ -113,13 +115,23 @@ async function pick(filters,properties=['openFile']){const r=await dialog.showOp
 async function register(file,folder){const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await registerPack(packFile,pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');
- log('start',{version:'0.2.4',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.2.5',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  handler('output',output);
  handler('run',runSDK);
  handler('press',pressSDK);
+ const sendUSB=(event,value)=>{if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);};
+ deviceHost=createDeviceHost({send:sendUSB,log});
+ handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
+ handler('device-disconnect',()=>deviceHost.detach());
+ handler('device-status',()=>deviceHost.status());
+ handler('device-ready',()=>sendUSB('status',deviceHost.status()));
+ handler('device-sync',(...args)=>deviceHost.sync(...args));
+ handler('device-sleep',()=>deviceHost.sleep());
+ handler('device-brightness',value=>deviceHost.brightness(value));
+ handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
  handler('choose-path',async kind=>{
   if(selfTest&&kind==='app'&&selfTestProgramPath)return selfTestProgramPath;
   const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
@@ -345,8 +357,29 @@ app.whenReady().then(async()=>{
   assert.deepEqual(await pressSDK(4,true),{slot:4,pressed:true});
   assert.deepEqual(await pressSDK(4,false),{slot:4,pressed:false});
   console.log('SDK_PRESS_EVENTS_OK: original keydown and keyup callbacks');
+  const fake=new TestDeck();
+  await deviceHost.attach(fake);
+  await until("!window.D200XPageEntryPending()");
+  assert(fake.pages.length>0,'complete USB page was not written');
+  const zip=await require('jszip').loadAsync(fake.pages.at(-1));
+  const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
+  assert.equal(Object.keys(manifest).length,14);
+  let hits=0;const usbHTTP=http.createServer((_req,res)=>{hits++;res.end('ok');});
+  await new Promise(ok=>usbHTTP.listen(0,'127.0.0.1',ok));
+  try{
+   await run("(()=>{inspectorSession=null;state.selected=4;const item=newAction('website');item.settings.url='http://127.0.0.1:"+usbHTTP.address().port+"/';item.settings.open='get';currentPage()[5]=item;persist(false);render();})()");
+   const before=fake.pages.length;await until("!window.D200XPageEntryPending()");
+   for(let i=0;i<100&&fake.pages.length===before;i++)await new Promise(r=>setTimeout(r,100));
+   assert(fake.pages.length>before,'updated page missing');
+   fake.emit('key',{kind:1,index:5,state:1,pressed:true});
+   fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+   for(let i=0;i<100&&!hits;i++)await new Promise(r=>setTimeout(r,100));
+   assert.equal(hits,1,'unselected physical key should execute once through SDK');
+   assert.equal(await run("state.selected"),4);
+  }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
+  console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+app.on('before-quit',()=>{deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});

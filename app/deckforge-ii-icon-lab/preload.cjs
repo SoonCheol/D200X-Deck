@@ -1,6 +1,7 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 const invoke=(name,...args)=>ipcRenderer.invoke('ii:'+name,...args);
+const listen=(event,fn)=>ipcRenderer.on('ii:usb-'+event,(_e,value)=>fn(value));
 contextBridge.exposeInMainWorld('deckBridge',{
  fixtureGif:ipcRenderer.sendSync('ii:fixture'),labSelfTest:ipcRenderer.sendSync('ii:self-test'),
  chooseImportFile:()=>invoke('file'),readClipboardImage:()=>invoke('clipboard'),
@@ -23,6 +24,10 @@ contextBridge.exposeInMainWorld('deckBridge',{
  switchWindows:(target,direction,count)=>invoke('action','switch-windows',{target,direction,count}),
  editHistory:(operation,count)=>invoke('action','edit-history',{operation,count}),
  systemShortcut:(target,operation)=>invoke('action','system-shortcut',{target,operation}),
- appVersion:async()=> '0.2.4',
+ deviceConnect:()=>invoke('device-connect'),deviceDisconnect:()=>invoke('device-disconnect'),deviceStatus:()=>invoke('device-status'),
+ onStatus:fn=>listen('status',fn),onKey:fn=>listen('key',fn),onSynced:fn=>listen('synced',fn),onError:fn=>listen('error-message',fn),
+ syncPage:(images,mode,live,token)=>invoke('device-sync',images,mode,live,token).catch(e=>console.error(e)),ready:()=>invoke('device-ready'),
+ sleepDisplay:()=>invoke('device-sleep'),setDeviceBrightness:value=>invoke('device-brightness',value),adjustDeviceBrightness:(direction,count)=>invoke('device-adjust',direction,count),
+ appVersion:async()=> '0.2.5',
  labPress:(slot,pressed)=>invoke('press',slot,pressed),labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });
