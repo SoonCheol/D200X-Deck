@@ -734,6 +734,21 @@ app.whenReady().then(async()=>{
    assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');
    assert.equal(await run("typeof window.deckBridge.adjustBrightness"),'function');
    console.log('CONTROL_ASSIGN_OK: knob volume binding and native brightness IPC');
+   // Verify a real HA compositor GIF and an independent frame-by-frame decode
+   // of a complex stationary background with a moving strip.
+   const haMoving=await run(`(async()=>{const a={type:'ha-toggle',title:'화장실 환풍기 동작 확인',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'},haState:'on'};return await window.iiTestDeviceImage(a,9);})()`);
+   assert.equal(haMoving.format,'gif');
+   const fullEncoder=createMarqueeEncoder(),deltaEncoder=createMarqueeEncoder();
+   const base=new Uint8Array(196*196*4);
+   for(let y=0;y<196;y++)for(let x=0;x<196;x++){const i=(y*196+x)*4;base[i]=(x*19+y*7)%256;base[i+1]=(x*3+y*13)%256;base[i+2]=(x*11+y*17)%256;base[i+3]=255;}
+   const frames=Array.from({length:12},(_,k)=>{const a=base.slice();for(let y=151;y<172;y++)for(let x=8+k*5;x<38+k*5;x++){const i=(y*196+x)*4;a[i]=a[i+1]=a[i+2]=255;}return a;});
+   const fullId=fullEncoder.start(base,frames[3],frames.length,{type:'website'}),deltaId=deltaEncoder.start(base,frames[3],frames.length,{type:'ha-toggle',slot:10,haState:'on'});
+   for(let i=0;i<frames.length;i+=8){fullEncoder.append(fullId,frames.slice(i,i+8));deltaEncoder.append(deltaId,frames.slice(i,i+8));}
+   const fullGif=fullEncoder.finish(fullId),deltaGif=deltaEncoder.finish(deltaId);
+   const fullBytes=Buffer.from(fullGif,'base64').length,deltaBytes=Buffer.from(deltaGif,'base64').length;
+   assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
+   const decode=await run(`(async()=>{const make=s=>new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(s),x=>x.charCodeAt(0))});const a=make(${JSON.stringify(fullGif)}),b=make(${JSON.stringify(deltaGif)});const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d',{willReadFrequently:true});try{await Promise.all([a.tracks.ready,b.tracks.ready]);const count=a.tracks.selectedTrack.frameCount;if(count!==12||b.tracks.selectedTrack.frameCount!==count)return {ok:false,count};for(let i=0;i<count;i++){const [x,y]=await Promise.all([a.decode({frameIndex:i}),b.decode({frameIndex:i})]);try{if(x.image.duration!==100000||x.image.duration!==y.image.duration)return {ok:false,frame:i,reason:'duration'};ctx.clearRect(0,0,196,196);ctx.drawImage(x.image,0,0);const p=ctx.getImageData(0,0,196,196).data;ctx.clearRect(0,0,196,196);ctx.drawImage(y.image,0,0);const q=ctx.getImageData(0,0,196,196).data;if(p.some((v,j)=>v!==q[j]))return {ok:false,frame:i,reason:'pixels'};}finally{x.image.close();y.image.close();}}return {ok:true,count};}finally{a.close();b.close();}})()`);
+   assert(decode.ok,JSON.stringify(decode));console.log('HA_MARQUEE_DELTA_OK: '+fullBytes+' -> '+deltaBytes+' bytes, '+decode.count+' frames decoded with identical pixels/durations');
    const moving=await run(`(async()=>{const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};const a=await window.iiTestDeviceImage(item,0),b=await window.iiTestDeviceImage(item,0),c=await window.iiTestDeviceImage({...item,title:'short',titleStyle:{...item.titleStyle,marquee:false}},0);return {a,same:a.png===b.png,staticFormat:c.format};})()`);
    assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');
    const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);

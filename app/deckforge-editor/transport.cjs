@@ -236,7 +236,7 @@ class D200XTransport extends EventEmitter {
         if(this.pending||this.closed||!this.deck.connected||generation!==this.session||this.directBase!==base)return true;
         if(this.sleeping){this.pending=this.currentImages;return true;}
         this.deck.pushKey(keyZip);slots[index]=next[index];base.slots=slots.slice();this.lastWriteAt=this.now();
-        this.log('key-sent','slot '+(index+1)+' · '+keyZip.length+' ZIP bytes',{slot:index,slots:1,zipBytes:keyZip.length,format:image.format||'png',wideMode:mode,incremental:true});
+        this.log('key-sent','slot '+(index+1)+' · '+keyZip.length+' ZIP bytes',{slot:index,slots:1,zipBytes:keyZip.length,format:image.format||'png',imageBytes:image.png.length,wideMode:mode,incremental:true});
       }
       this.emit('synced',{slots:changed.length,kind:'key',...(pageToken?{pageToken}:{})});return true;
     }catch(error){
@@ -314,7 +314,7 @@ class D200XTransport extends EventEmitter {
           this.appliedWideMode=this.wideMode;
           if(this.directImages)this.directBase=signature?{token:pageToken,mode,slots:JSON.parse(signature)[1]}:null;
           this.lastWriteAt = this.now();
-          this.log('page-sent', String(images.length)+' slots · '+zip.length+' ZIP bytes'+(cached?' · cached ZIP':''),{slots:images.length,zipBytes:zip.length,wideMode:mode,cached:!!cached,incremental:false});
+          this.log('page-sent', String(images.length)+' slots · '+zip.length+' ZIP bytes'+(cached?' · cached ZIP':''),{slots:images.length,zipBytes:zip.length,wideMode:mode,cached:!!cached,incremental:false,...(this.directImages?{gifImages:images.filter(item=>item.format==='gif').map(item=>({slot:item.index+1,imageBytes:item.png.length}))}:{})});
           this.emit('synced', { slots: images.length,...(pageToken?{pageToken}:{}) });
         } catch (error) {
           this.pageZipCache=null;this.directBase=null;

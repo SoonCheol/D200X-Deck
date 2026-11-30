@@ -370,19 +370,19 @@
         // Cosmetic short press shrink would restart animation; alternate Down
         // artwork still changes the descriptor and is transmitted.
         descriptor.pressed=false;
-        const png=await animationCache.get(JSON.stringify(['gif-marquee-v1',descriptor]),()=>{
-          const task=animationQueue.then(()=>composeMarquee(descriptor,plan));animationQueue=task.catch(()=>{});return task;
+        const png=await animationCache.get(JSON.stringify(['gif-marquee-v2',descriptor]),()=>{
+          const task=animationQueue.then(()=>composeMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
         });
         return {index,png,format:'gif'};
       }
     }
     return {index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
   }
-  async function composeMarquee(descriptor,plan){
+  async function composeMarquee(descriptor,plan,index){
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
-    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(180),plan.count);
+    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(180),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState});
     try{
       for(let i=0;i<plan.count;){const frames=[];for(let j=0;j<8&&i<plan.count;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
       return await bridge.marqueeFinish(id);

@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  systemShortcut:(target,operation)=>invoke('action','system-shortcut',{target,operation}),
  deviceConnect:()=>invoke('device-connect'),deviceDisconnect:()=>invoke('device-disconnect'),deviceStatus:()=>invoke('device-status'),
  onStatus:fn=>listen('status',fn),onKey:fn=>listen('key',fn),onSynced:fn=>listen('synced',fn),onError:fn=>listen('error-message',fn),
- marqueeStart:(base,sample,count)=>invoke('marquee-start',base,sample,count),marqueeAppend:(id,frames)=>invoke('marquee-append',id,frames),marqueeFinish:id=>invoke('marquee-finish',id),marqueeAbort:id=>invoke('marquee-abort',id),
+ marqueeStart:(base,sample,count,meta)=>invoke('marquee-start',base,sample,count,meta),marqueeAppend:(id,frames)=>invoke('marquee-append',id,frames),marqueeFinish:id=>invoke('marquee-finish',id),marqueeAbort:id=>invoke('marquee-abort',id),
  syncPage:(images,mode,live,token)=>invoke('device-sync',images,mode,live,token).catch(e=>console.error(e)),ready:()=>invoke('device-ready'),
  sleepDisplay:()=>invoke('device-sleep'),setBrightness:value=>invoke('device-brightness',value),adjustBrightness:(direction,count)=>invoke('device-adjust',direction,count),setDeviceBrightness:value=>invoke('device-brightness',value),adjustDeviceBrightness:(direction,count)=>invoke('device-adjust',direction,count),
  fusionArtworkInfo:()=>invoke('fusion-artwork-info'),fusionArtworkMode:mode=>invoke('fusion-artwork-mode',mode),fusionArtworkImport:()=>invoke('fusion-artwork-import'),fusionBuildPack:()=>invoke('fusion-build-pack'),fusionExportPack:()=>invoke('fusion-export-pack'),onFusionArtworkChanged:fn=>ipcRenderer.on('ii:fusion-artwork-changed',()=>fn()),
