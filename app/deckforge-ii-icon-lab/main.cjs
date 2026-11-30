@@ -135,7 +135,7 @@ async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icon
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
- log('start',{version:'0.3.7',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:app.getVersion(),gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -485,6 +485,8 @@ app.whenReady().then(async()=>{
   const bundledLine=await artwork.icon('DrawPolyline');
   console.log('FUSION_BUNDLED_MENU_OK: 321/326 menu IDs, 144x144 PNG, no external pack');
   const baseline=await artwork.icon('Extrude');assert(baseline.startsWith('data:image/png;'));
+   const layoutTest=await run(`(async()=>{const icon={kind:'file',value:${JSON.stringify(baseline)}},item={type:'fusion-command',fusionCommandArtwork:true,icon,title:'돌출',titleStyle:{visible:true,align:'bottom'}},host=document.createElement('div');host.style.cssText='position:fixed;width:196px;height:196px;left:0;top:0;z-index:-1';document.body.append(host);try{await window.iconLabPaint(host,item,0,false);const img=host.querySelector('.ii-image'),rect=img.getBoundingClientRect(),origin=host.getBoundingClientRect();const geometry=window.iiFusionArtworkLayout(item);const custom=window.iiFusionArtworkLayout({...item,settings:{keyPressIcons:{up:icon}}});await window.iconLabPaint(host,{...item,fusionCommandArtwork:false},0,false);return {geometry,custom,width:rect.width,top:rect.top-origin.top,reset:host.querySelector('.ii-image').getBoundingClientRect().width};}finally{host.remove();}})()`);
+   assert.deepEqual(layoutTest.geometry,{scale:.85,offset:-.04});assert.deepEqual(layoutTest.custom,{scale:1,offset:0});assert(Math.abs(layoutTest.width-166.6)<1&&Math.abs(layoutTest.top-6.86)<1&&Math.abs(layoutTest.reset-196)<1,JSON.stringify(layoutTest));console.log('FUSION_ARTWORK_LAYOUT_OK: automatic artwork reduced, user art unchanged');
   assert.equal((await artwork.importPack(fixtureFile)).count,1);assert.equal(await artwork.icon('Extrude'),baseline);
   await artwork.setMode('original');assert((await artwork.icon('Extrude')).startsWith('data:image/png;'));
   const artRoot=path.join(app.getPath('userData'),'FusionArtwork'),selected=JSON.parse(fs.readFileSync(path.join(artRoot,'selection.json'),'utf8'));

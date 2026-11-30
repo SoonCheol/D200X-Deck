@@ -13,6 +13,14 @@ function haSensorLayout(count,title,style){
  return {top,bottom,step,nameSize:Math.min(.143,step*.42),valueSize:Math.min(.173,step*.45)};
 }
 window.iiHASensorLayout=haSensorLayout;
+// Shared geometry: automatically resolved Fusion artwork only; preserve explicit user images.
+window.iiFusionArtworkLayout=item=>{
+ if(item?.fusionCommandArtwork!==true||item.icon?.kind!=='file')return {scale:1,offset:0};
+ const custom=[...Object.values(item.settings?.keyPressIcons||{}),...Object.values(item.settings?.sdkStateIcons||{})];
+ if(custom.some(icon=>icon?.kind==='file'&&icon.value===item.icon.value))return {scale:1,offset:0};
+ const style=item.titleStyle||{},visible=style.visible!==false&&!!String(item.title||'').trim();
+ return {scale:.85,offset:visible?(style.align==='top'?.04:style.align==='middle'?0:-.04):0};
+};
 const dataFor=async v=>{
  if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
  const art=!v?.icon?.glyph&&window.D200XPanelIcons?.keyArtwork(v?.type);
@@ -39,6 +47,9 @@ function paint(host,layer,p,data,text,type,started){
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
   img.src=data;
  }
+ const geometry=p.artworkLayout||{scale:1,offset:0};
+ img.style.inset='auto';img.style.width=img.style.height=(geometry.scale*100)+'%';
+ img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
  layer.style.backgroundColor=p.background?.enabled?p.background.color:'#08090c';
  const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
  const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style);
@@ -92,7 +103,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
  const layer=makeLayer(host),style=v.titleStyle||{},data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}
