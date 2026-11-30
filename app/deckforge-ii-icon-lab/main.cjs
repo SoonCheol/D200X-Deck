@@ -135,7 +135,7 @@ async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icon
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
- log('start',{version:'0.3.4',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.3.5',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -165,7 +165,7 @@ app.whenReady().then(async()=>{
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
- handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.5'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.6'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
  handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
  handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
   const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
@@ -514,7 +514,7 @@ app.whenReady().then(async()=>{
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=update]').click()");
-  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.5')");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.6')");
   assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
   console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");
