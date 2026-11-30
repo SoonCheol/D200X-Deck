@@ -4,20 +4,38 @@ const {readDiscovery}=require('./editor/fusion-state-client.cjs');
 const {safeId,projectCommands,normaliseCatalog,search,mergeTooltips}=require('./editor/ai/fusion-commands.cjs');
 const Language=require('./fusion-manager/fusion-language-catalog.cjs');
 const {installFusionAddin}=require('./editor/bundled-integration.cjs');
-function createFusion({discoveryFile,catalogFile,englishFile,dataDir,bundled,appData,fetcher=fetch,discover=readDiscovery,notify=()=>{}}){
+const FusionSetup=require('./editor/ai/fusion-setup.js');
+const DesktopMcp=require('./editor/ai/fusion-desktop-mcp.cjs');
+const {runAppFocus}=require('./editor/app-focus.cjs');
+function createFusion({discoveryFile,catalogFile,englishFile,dataDir,bundled,appData,fetcher=fetch,discover=readDiscovery,notify=()=>{},setupDeps=null}){
  const marker=path.join(dataDir,'fusion-connection.json'),icons=path.join(dataDir,'Cache','Fusion','original');
  const cacheDir=path.join(dataDir,'Cache','Fusion'),snapshotFile=path.join(cacheDir,'commands-v1.json'),tooltipFile=path.join(cacheDir,'descriptions','catalog-v1.json');
- let configured=false,online=false,names=null,offline=null,rows=[],updated=0,pending=null,identity=null,liveIds=new Set(),stored=new Map(),tips=Object.create(null),collection=null;
+ let configured=false,online=false,names=null,offline=null,rows=[],updated=0,pending=null,identity=null,liveIds=new Set(),stored=new Map(),tips=Object.create(null),collection=null,initializing=null,connectionError='',fusionVersion='',addinVersion='';
  async function readJSON(file,max=48*1024*1024){const st=await fs.stat(file);if(!st.isFile()||st.size>max)throw Error('Fusion 데이터 파일 크기 오류');return JSON.parse(await fs.readFile(file,'utf8'));}
  async function writeJSON(file,value){await fs.mkdir(path.dirname(file),{recursive:true});const tmp=file+'.'+require('node:crypto').randomUUID()+'.tmp';try{await fs.writeFile(tmp,JSON.stringify(value),{flag:'wx'});await fs.rename(tmp,file);}finally{await fs.rm(tmp,{force:true}).catch(()=>{});}}
  async function init(){try{configured=(await readJSON(marker,8192)).enabled===true;}catch{}try{const saved=await readJSON(snapshotFile);for(const row of projectCommands({ok:true,commands:saved.commands},new Map(),1000))stored.set(row.id,row);}catch{}try{tips=mergeTooltips((await readJSON(tooltipFile)).tooltips,[]).data;}catch{} }
  async function endpoint(){const d=await discover(discoveryFile);if(!d)throw Error('Fusion 애드인을 실행하세요.');return d;}
  async function call(d,route,options={},timeout=7000){return fetcher('http://127.0.0.1:'+d.port+route,{...options,redirect:'error',signal:AbortSignal.timeout(timeout)});}
  async function json(d,route,options={},timeout){const res=await call(d,route,options,timeout);if(!res.ok)throw Error('Fusion HTTP '+res.status);const raw=await res.json();if(raw?.ok!==true)throw Error('Fusion 응답 오류');return raw;}
- async function check(){try{const d=await endpoint();const raw=await json(d,'/health',{},2500);const after=await endpoint();if(d.pid!==after.pid||d.port!==after.port)throw Error('Fusion 연결 변경');identity=d;online=true;return {...info(),version:String(raw.fusionVersion||'')};}catch{online=false;identity=null;liveIds.clear();return info();}}
- function info(){return {configured,online};}
+ async function check(){try{const d=await endpoint();const raw=await json(d,'/health',{},2500);const after=await endpoint();if(d.pid!==after.pid||d.port!==after.port)throw Error('Fusion 연결 변경');identity=d;online=true;connectionError='';fusionVersion=String(raw.fusionVersion||'');return info();}catch(e){online=false;identity=null;liveIds.clear();connectionError=e.message==='Fusion 애드인을 실행하세요.'?e.message:'Fusion 애드인 응답 없음';return info();}}
+ function info(){return {configured,online,version:fusionVersion,addinVersion,connectionError};}
  async function enable(){const s=await check();if(!s.online)throw Error('Fusion 애드인 연결을 확인하세요.');await fs.writeFile(marker,JSON.stringify({enabled:true}));configured=true;return info();}
- async function install(){return installFusionAddin(bundled,{appData,configureStartup:false});}
+ async function install(){return installFusionAddin(bundled,{appData,configureStartup:true});}
+ async function initialConnection(){
+  if(initializing)return initializing;
+  initializing=(async()=>{
+   if((await check()).online){await install().catch(()=>{});return enable();}
+   const signal=AbortSignal.timeout(150000);
+   const mcp=DesktopMcp.createClient(fetcher,()=>DesktopMcp.DEFAULT_ENDPOINT);
+   const readApps=async()=>{const {stdout}=await require('node:util').promisify(require('node:child_process').execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress'],{windowsHide:true,encoding:'utf8',timeout:15000,maxBuffer:2097152,signal});const rows=JSON.parse(stdout||'[]');return (Array.isArray(rows)?rows:[rows]).map(r=>({name:r.Name,appId:r.AppID}));};
+   const validAppId=id=>typeof id==='string'&&id.trim()&&id.length<=512&&!/[\x00-\x1f\x7f\\/:"]/.test(id)&&id!=='.'&&id!=='..';
+   const deps={apps:readApps,addin:install,health:async()=>(await check()).online,ensure:(target,s)=>mcp.ensureAddin(target,s),probe:async id=>{if(!validAppId(id))throw Error('Fusion AppID 오류');return (await runAppFocus(path.join(__dirname,'editor'),{kind:'AppID',target:id},'Probe')).status;},launch:async id=>{if(!validAppId(id))throw Error('Fusion AppID 오류');const child=require('node:child_process').spawn(path.win32.join(process.env.SystemRoot||'C:\\Windows','explorer.exe'),['shell:AppsFolder\\'+id],{detached:true,stdio:'ignore',shell:false});await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});child.unref();},sleep:(ms,s)=>require('node:timers/promises').setTimeout(ms,undefined,{signal:s}),...setupDeps};
+   let result;
+   try{result=await FusionSetup.run(deps,signal);}catch(e){return {...info(),setupMessage:'초기 연결 실패: '+String(e.message||e)};}
+   if(result.ready&&(await check()).online)return {...await enable(),setupMessage:'애드인 연결 완료'};
+   return {...info(),setupMessage:result.rows.filter(r=>r.status==='확인 필요').map(r=>r.detail).join(' · ')||'Fusion 애드인 연결을 확인하세요.'};
+  })().finally(()=>{initializing=null;});return initializing;
+ }
  async function loadCatalog(){if(offline)return offline;let raw={},english={};try{raw=await readJSON(catalogFile);}catch{}try{english=(await Language.loadEnglish(path.dirname(englishFile),dataDir)).commands||{};}catch{try{english=(await readJSON(englishFile)).commands||{};}catch{}}names=normaliseCatalog(raw);for(const [id,en] of Object.entries(english))if(safeId(id)&&typeof en==='string')names.set(id,{...names.get(id),en});offline=[...names].map(([id,v])=>({id,name:v.ko||v.en||id,ko:v.ko||'',en:v.en||'',category:v.category||'',tooltip:''}));return offline;}
  function merged(){const all=new Map(offline.map(row=>[row.id,row]));for(const row of stored.values()){const prior=all.get(row.id)||{};all.set(row.id,{...prior,...row,ko:prior.ko||row.ko||'',en:prior.en||row.en||'',tooltip:tips[row.id]||row.tooltip||''});}for(const row of rows){const prior=all.get(row.id)||{};all.set(row.id,{...prior,...row,tooltip:row.tooltip||tips[row.id]||prior.tooltip||''});}const first=new Set(rows.map(row=>row.id));return [...rows.map(row=>all.get(row.id)),...Array.from(all.values()).filter(row=>!first.has(row.id))];}
  async function liveList(force=false){await loadCatalog();if(!configured)throw Error('Fusion 연결을 설정하세요.');if(!force&&Date.now()-updated<10000&&rows.length&&online)return rows;if(pending)return pending;const task=(async()=>{try{const d=await endpoint();const data=await json(d,'/commands?refresh=1',{},11000),after=await endpoint();if(d.pid!==after.pid||d.port!==after.port)throw Error('Fusion 연결 변경');rows=projectCommands(data,names,1000);liveIds=new Set(rows.map(x=>x.id));updated=Date.now();online=true;return rows;}catch(e){online=false;liveIds.clear();throw e;}})();pending=task;try{return await task;}finally{if(pending===task)pending=null;}}
@@ -32,6 +50,6 @@ function createFusion({discoveryFile,catalogFile,englishFile,dataDir,bundled,app
  function cancel(){if(collection)collection.cancelled=true;return !!collection;}
  async function run(id){if(!configured||!safeId(id))throw Error('Fusion 연결 및 명령을 설정하세요.');if(!(await check()).online)throw Error('Fusion 연결 안 됨');const d=identity,raw=await json(d,'/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({commandId:id})},11000);if(raw.executed!==id)throw Error('Fusion 실행 응답 불일치');return true;}
  async function cachedArtwork(){await loadCatalog();const catalog=new Map(merged().map(row=>[row.id,row]));let files=[];try{files=await fs.readdir(icons,{withFileTypes:true});}catch(e){if(e.code!=='ENOENT')throw e;}const entries=[];for(const file of files){if(!file.isFile()||!/\.(png|svg)$/i.test(file.name))continue;const id=file.name.replace(/\.(png|svg)$/i,'');if(!safeId(id))continue;const full=path.join(icons,file.name),stat=await fs.stat(full);if(stat.size>768*1024)continue;const data=await fs.readFile(full),row=catalog.get(id)||{};entries.push({id,ext:path.extname(file.name).slice(1).toLowerCase(),data,name:row.ko||row.name||row.en||id,tags:[id,row.ko,row.en,row.category,'Fusion'].filter(Boolean)});}return entries;}
- return {init,info,check,enable,install,query,tooltip,icon,run,list,collect,collectMetadata,cancel,reloadLanguage,cachedArtwork};
+ return {init,info,check,enable,initialConnection,install,query,tooltip,icon,run,list,collect,collectMetadata,cancel,reloadLanguage,cachedArtwork};
 }
 module.exports={createFusion};

@@ -16,6 +16,12 @@ for(const n of ['main.cjs','preload.cjs','index.html','renderer.js','menu-tree.c
 for(const n of ['fusion-command-catalog-final.json','fusion-menu-catalog.json','fusion-ui-inventory.py'])fs.copyFileSync(path.join(root,'tools/fusion-mcp',n),path.join(manager,n));
 fs.copyFileSync(path.join(src,'fusion-drag.cjs'),path.join(manager,'fusion-drag.cjs'));
 for(const n of ['fusion-state-client.cjs','bundled-integration.cjs'])fs.copyFileSync(path.join(src,n),path.join(ed,n));
+// Reuse the original initial-connection orchestration; II executes commands directly, without the legacy SDK plugin.
+const setupFile=path.join(ed,'ai','fusion-setup.js');let setupSource=fs.readFileSync(setupFile,'utf8');
+setupSource=replace(setupSource,"const plugin=await attempt(deps.plugin,'failed');","const plugin=deps.plugin?await attempt(deps.plugin,'failed'):'not-required';");
+setupSource=replace(setupSource," add('SDK 플러그인',"," if(deps.plugin)add('SDK 플러그인',");
+setupSource=setupSource.replaceAll("['existing','installed'].includes(plugin)","['existing','installed','not-required'].includes(plugin)").replaceAll("['installed','existing'].includes(plugin)","['installed','existing','not-required'].includes(plugin)");
+fs.writeFileSync(setupFile,setupSource);
 // Keep original manager and all its writes inside II; old generated cache remains read-only.
 const mm=path.join(manager,'main.cjs');fs.writeFileSync(mm,fs.readFileSync(mm,'utf8').replace("const ownIconDir=()=>path.join(app.getPath('appData'),'DeckForge','Cache','Fusion','original');","const ownIconDir=()=>path.join(app.getPath('userData'),'Cache','Fusion','original');"));
 // II manager uses the same artwork resolver as buttons; explicit updates only.
