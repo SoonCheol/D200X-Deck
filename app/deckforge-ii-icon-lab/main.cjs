@@ -333,17 +333,6 @@ app.whenReady().then(async()=>{
   await chooseTestColor('#title-color','cancel','#abcdef');
   for(const n of ['DeckForgeColor.exe','deckforgecolor.EXE','DeckForge II.exe','Electron.exe'])assert(!isConflictingApp(n),n);
   for(const n of ['DeckForge.exe','UlanziDeck.exe','D200X Animation Test.exe'])assert(isConflictingApp(n),n);
-  win.show();
-  try{
-   colorTestChoice='#13579b';
-   const visibleColor=colorDialog.select('#abcdef',[]);assert(win.isEnabled(),'editor must remain enabled while Qt is open');
-   assert.equal((await visibleColor).color,'#13579b');assert(win.isEnabled());
-   colorTestChoice='cancel';
-   const terminated=colorDialog.select('#abcdef',[]);assert(win.isEnabled());
-   colorDialog.close();await assert.rejects(terminated);assert(win.isEnabled(),'editor must remain enabled after child termination');
-   await chooseTestColor('#title-color','cancel','#abcdef');
-  }finally{win.hide();colorTestChoice='cancel';}
-  console.log('QT_COLOR_DIALOG_OK: visible Qt, editor enabled, killed child recovery, helper excluded from USB conflict check');
   assert.equal(await run("document.querySelectorAll('#title-style-popover [data-style]:disabled,#title-style-popover #outline-width:disabled,#title-style-popover #title-background-enabled:disabled').length"),0);
   await run("document.querySelector('#title-style-popover [data-style=italic]').click();document.querySelector('#title-style-popover [data-style=underline]').click()");
   await computed(text,'fontStyle','italic');
@@ -786,6 +775,19 @@ app.whenReady().then(async()=>{
    }finally{h2.detach();}
   }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
   console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');
+  // Run visible-window tests last: do not hide a previously visible Electron
+  // renderer mid-suite, which can defer HTML dialog close events in Chromium.
+  win.show();
+  try{
+   colorTestChoice='#13579b';
+   const visibleColor=colorDialog.select('#abcdef',[]);assert(win.isEnabled(),'editor must remain enabled while Qt is open');
+   assert.equal((await visibleColor).color,'#13579b');assert(win.isEnabled());
+   colorTestChoice='cancel';
+   const terminated=colorDialog.select('#abcdef',[]);assert(win.isEnabled());
+   colorDialog.close();await assert.rejects(terminated);assert(win.isEnabled(),'editor must remain enabled after child termination');
+   assert.equal(await colorDialog.select('#abcdef',[]),null,'color dialog can reopen after child termination');
+  }finally{colorTestChoice='cancel';}
+  console.log('QT_COLOR_DIALOG_OK: visible Qt, editor enabled, killed child recovery, helper excluded from USB conflict check');
   log('self-test-pass');app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
