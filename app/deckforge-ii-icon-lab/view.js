@@ -5,6 +5,24 @@
 const cache=new WeakMap();
 const artworkCache=new Map();
 let githubTextMeasure;
+window.iiMarqueeGeometry=(width,fontSize,textWidth)=>{
+ if(!Number.isFinite(width)||!Number.isFinite(fontSize)||!Number.isFinite(textWidth)||width<=0||fontSize<=0||textWidth<=width)return null;
+ const gap=Math.max(width*.45,Math.min(width*.85,width-fontSize*1.5));
+ return {gap,distance:textWidth+gap};
+};
+function updateMarquee(label){
+ const txt=label.querySelector('.ii-text');if(!txt)return;
+ txt.getAnimations().forEach(a=>a.cancel());label.classList.remove('ii-marquee-running');delete txt.dataset.repeat;
+ if(!label.classList.contains('ii-marquee')||label.hidden||!label.isConnected)return;
+ const width=label.clientWidth,geometry=window.iiMarqueeGeometry(width,parseFloat(getComputedStyle(txt).fontSize),txt.getBoundingClientRect().width);
+ if(!geometry)return;
+ const speed=({1000:48,2000:32,3000:16}[label.dataset.speed]||48)*width/180;
+ label.classList.add('ii-marquee-running');txt.dataset.repeat=txt.textContent;txt.style.setProperty('--ii-marquee-gap',geometry.gap+'px');
+ txt.animate([{transform:'translateX(0px)'},{transform:'translateX(-'+geometry.distance+'px)'}],{duration:geometry.distance/speed*1000,iterations:Infinity,easing:'linear'});
+}
+function refreshMarquees(){document.querySelectorAll('.ii-label.ii-marquee').forEach(updateMarquee);}
+window.addEventListener('resize',refreshMarquees);
+document.fonts?.addEventListener?.('loadingdone',refreshMarquees);
 function fitGitHubText(text,size){githubTextMeasure??=document.createElement('canvas').getContext('2d');githubTextMeasure.font='bold '+size+'px "Malgun Gothic",sans-serif';const width=githubTextMeasure.measureText(String(text||'')).width;return (size*Math.min(1,184/Math.max(1,width))/196*100)+'cqw';}
 // Shared proportions for screen and physical key composition.
 function haSensorLayout(count,title,style){
@@ -81,18 +99,13 @@ function paint(host,layer,p,data,text,type,started){
  label.style.setProperty('--ii-title-bg',bg);
  label.dataset.align=style.align||'bottom';label.hidden=!text;
  const normalized=String(text||'').replace(/<br\s*\/?>/gi,'\n');
+ const displayed=style.marquee===true?normalized.replace(/\r?\n/g,' '):normalized;
  const labelKey=JSON.stringify([normalized,style.family,style.size,style.bold,style.italic,style.marquee,style.marqueeSpeed]);
  if(label.dataset.signature!==labelKey){
-  label.dataset.signature=labelKey;txt.getAnimations().forEach(a=>a.cancel());txt.textContent=normalized;
-  label.classList.toggle('ii-marquee',style.marquee===true);
-  if(style.marquee===true)requestAnimationFrame(()=>{
-   if(!txt.isConnected||label.dataset.signature!==labelKey)return;
-   const distance=txt.scrollWidth+label.clientWidth;
-   if(txt.scrollWidth>label.clientWidth&&label.clientWidth>0){
-    const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48;
-    txt.animate([{transform:'translateX('+label.clientWidth+'px)'},{transform:'translateX(-'+txt.scrollWidth+'px)'}],{duration:distance/pxPerSec*1000,iterations:Infinity,easing:'linear'});
-   }
-  });
+  label.dataset.signature=labelKey;txt.textContent=displayed;
+  label.classList.toggle('ii-marquee',style.marquee===true);label.dataset.speed=String(style.marqueeSpeed||1000);
+  updateMarquee(label);
+  if(style.marquee===true)requestAnimationFrame(()=>{if(txt.isConnected&&label.dataset.signature===labelKey&&!label.classList.contains('ii-marquee-running'))updateMarquee(label);});
  }
  if(type!==undefined){layer.dataset.sdkType=String(type);requestAnimationFrame(()=>{if(layer.isConnected)log({event:'screen-commit',slot:p.slot,type,ms:performance.now()-started});});}
 }

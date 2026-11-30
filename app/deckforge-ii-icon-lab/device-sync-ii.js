@@ -137,17 +137,19 @@
     marqueeMeasureContext??=document.createElement('canvas').getContext('2d');
     applyTitleFont(marqueeMeasureContext,196,style);
     const textWidth=marqueeMeasureContext.measureText(title).width;
-    if(textWidth<=180)return null;
-    const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48,distance=textWidth+180;
-    return {title,textWidth,distance,count:Math.ceil(distance/pxPerSec*10)};
+    const geometry=window.iiMarqueeGeometry(180,Math.max(8,Math.min(48,Number(style.size)||12))*196/72,textWidth);
+    if(!geometry)return null;
+    const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48;
+    return {title,textWidth,...geometry,count:Math.ceil(geometry.distance/pxPerSec*10)};
   }
   function drawMarqueeText(ctx,plan,style,offset){
     const fontSize=applyTitleFont(ctx,196,style),lineHeight=fontSize*1.13;
     const align=({left:'bottom',center:'middle',right:'top'})[style.align]||style.align;
     const top=align==='top'?6:align==='middle'?(196-lineHeight)/2:196-lineHeight-6;
-    const y=top+lineHeight/2,x=188-offset;
+    const y=top+lineHeight/2;
     ctx.save();ctx.beginPath();ctx.rect(8,0,180,196);ctx.clip();
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
+    for(const x of [8-offset,8-offset+plan.distance]){
     if(style.backgroundEnabled===true){
       const padX=6*196/144,padY=3*196/144,w=plan.textWidth+2*padX,h=lineHeight+2*padY;
       ctx.save();ctx.globalAlpha=Number.isFinite(style.backgroundOpacity)?Math.max(0,Math.min(100,style.backgroundOpacity))/100:.65;
@@ -157,7 +159,9 @@
     ctx.fillStyle=style.color||'#ffffff';
     const outline={none:0,thin:fontSize/16,medium:fontSize/10,thick:fontSize/6}[style.outlineWidth||'thin']??fontSize/16;
     if(outline>0){ctx.strokeStyle=/^#[0-9a-f]{6}$/i.test(style.outlineColor)?style.outlineColor:'#000000';ctx.lineWidth=Math.max(1,outline);ctx.strokeText(plan.title,x,y);}
-    ctx.fillText(plan.title,x,y);if(style.underline)ctx.fillRect(x,y+fontSize*.48,plan.textWidth,Math.max(1,fontSize/15));ctx.restore();
+    ctx.fillText(plan.title,x,y);if(style.underline)ctx.fillRect(x,y+fontSize*.48,plan.textWidth,Math.max(1,fontSize/15));
+    }
+    ctx.restore();
   }
   function drawText(ctx, title, width, height, style) {
     if (!title || style?.visible === false) return;
@@ -370,7 +374,7 @@
         // Cosmetic short press shrink would restart animation; alternate Down
         // artwork still changes the descriptor and is transmitted.
         descriptor.pressed=false;
-        const png=await animationCache.get(JSON.stringify(['gif-marquee-v2',descriptor]),()=>{
+        const png=await animationCache.get(JSON.stringify(['gif-marquee-v3',descriptor]),()=>{
           const task=animationQueue.then(()=>composeMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
         });
         return {index,png,format:'gif'};
@@ -382,7 +386,7 @@
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
-    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(180),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState});
+    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState});
     try{
       for(let i=0;i<plan.count;){const frames=[];for(let j=0;j<8&&i<plan.count;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
       return await bridge.marqueeFinish(id);

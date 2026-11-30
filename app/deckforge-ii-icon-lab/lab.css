@@ -13,6 +13,8 @@
 .ii-label[data-align=top]{top:5%}.ii-label[data-align=middle]{top:50%;transform:translateY(-50%)}.ii-label[data-align=bottom]{bottom:5%}
 .ii-text{display:block;overflow-wrap:anywhere}
 .ii-marquee{white-space:nowrap}.ii-marquee .ii-text{display:inline-block;overflow-wrap:normal;min-width:max-content}
+.ii-marquee-running{text-align:left}.ii-marquee-running .ii-text{position:relative}
+.ii-marquee-running .ii-text::after{content:attr(data-repeat);position:absolute;left:calc(100% + var(--ii-marquee-gap));top:0;white-space:nowrap;text-decoration:inherit}
 #icon-preview-content{position:absolute;inset:0}
 .sdk-state-preview{overflow:hidden}
 .sdk-state-preview .key-background-trigger{z-index:5}
@@ -304,3 +306,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .key-background-control .key-background-toggle{width:19px;height:20px;min-height:0;min-width:0;padding:0;margin:0;border:1px solid #777;border-radius:3px;background:#292929;color:#aaa;font-size:12px;line-height:1;cursor:pointer}
 .key-background-toggle[aria-pressed=true]{color:#8ee5ad;background:#25443a}
 #icon-preview:has(.key-background-control) .icon-preview-menu{right:47px}
+
+#icon-library .icon-group-title{gap:7px;padding:9px 10px;flex-wrap:nowrap}
+#icon-library .icon-group-arrow{flex:none}
+#icon-library .ii-icon-group-name{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+#icon-library .icon-group-count{flex:none;white-space:nowrap;font-size:11px}
+#icon-library .icon-group-heading .icon-pack-remove{margin:0 4px;flex:none;padding:4px 6px}

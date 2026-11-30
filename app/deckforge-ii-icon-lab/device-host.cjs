@@ -4,11 +4,15 @@ const {D200XTransport}=require('./editor/transport.cjs');
 const {Deck}=require('./lib/deck.js');
 const {EventEmitter}=require('node:events');
 const {buildPage,buildKeyUpdate}=require('./page-ii.cjs');
+// Exempt only the known non-USB color helper.
+function isConflictingApp(n){
+ return typeof n==='string'&&!/^DeckForgeColor\.exe$/i.test(n)&&/^(?:(?:ulanzi|deckforge)(?![ _-]*ii(?:[ _.-]|$))|D200X Animation Test)/i.test(n);
+}
 function conflictingApps(){
  if(process.platform!=='win32')return Promise.resolve([]);
  return new Promise((resolve,reject)=>execFile('tasklist.exe',['/FO','CSV','/NH'],{windowsHide:true,timeout:5000,maxBuffer:2*1024*1024},(err,out)=>{
   if(err)return reject(err);
-  resolve(out.split(/\r?\n/).map(s=>/^"([^"]+)"/.exec(s)?.[1]).filter(n=>n&&/^(?:(?:ulanzi|deckforge)(?![ _-]*ii(?:[ _.-]|$))|D200X Animation Test)/i.test(n)));
+  resolve(out.split(/\r?\n/).map(s=>/^"([^"]+)"/.exec(s)?.[1]).filter(isConflictingApp));
  }));
 }
 function createDeviceHost({send,log,check=conflictingApps}){
@@ -16,7 +20,7 @@ function createDeviceHost({send,log,check=conflictingApps}){
  const status=()=>transport?{...transport.deck.status(),enabled:true,paused,brightness:transport.brightness}:{connected:false,message:attaching?'연결 준비 중':'연결 버튼을 누르세요.',enabled:attaching,paused:false};
  function detach(message='연결 해제'){
   ++generation;attaching=false;paused=false;clearInterval(monitor);monitor=null;
-  const old=transport;transport=null;old?.stop();send('status',{connected:false,message,enabled:false});
+  const old=transport;transport=null;old?.stop();log('usb-detach',{message});send('status',{connected:false,message,enabled:false});
  }
  async function attach(fakeDeck=null){
   if(transport||attaching)return status();
@@ -28,7 +32,7 @@ function createDeviceHost({send,log,check=conflictingApps}){
   const t=new D200XTransport({deck,directImages:true,buildPage,buildKeyUpdate});transport=t;
   for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused}:value);});
   t.on('diagnostic',value=>log('usb-diagnostic',value));
-  if(!fakeDeck)monitor=setInterval(async()=>{if(checking||transport!==t)return;checking=true;try{const conflicts=await check();if(transport===t&&conflicts.length)detach('다른 편집기 실행 감지 · USB 연결 해제');}catch(e){if(transport===t)detach('다른 편집기 실행 여부 확인 실패 · USB 연결 해제');}finally{checking=false;}},3000);
+  if(!fakeDeck)monitor=setInterval(async()=>{if(checking||transport!==t)return;checking=true;try{const conflicts=await check();if(transport===t&&conflicts.length){log('usb-conflict',{processes:conflicts});detach('다른 편집기 실행 감지 · USB 연결 해제: '+conflicts.join(', '));}}catch(e){if(transport===t){log('usb-conflict-check-error',{message:String(e.message||e)});detach('다른 편집기 실행 여부 확인 실패 · USB 연결 해제');}}finally{checking=false;}},3000);
   try{await t.start();}catch(e){if(transport===t)detach(String(e.message||e));throw e;}return status();
  }
  function sync(images,mode,live,token){
@@ -56,4 +60,4 @@ class TestDeck extends EventEmitter{
  pushPage(zip){this.pages.push(zip);}
  pushKey(zip){this.keys.push(zip);}
 }
-module.exports={createDeviceHost,TestDeck};
+module.exports={createDeviceHost,TestDeck,isConflictingApp};

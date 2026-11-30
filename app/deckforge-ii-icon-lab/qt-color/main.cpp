@@ -4,6 +4,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPalette>
+#include <QScreen>
+#include <QCursor>
 #include <QTimer>
 #include <QTranslator>
 #include <QStringList>
@@ -51,26 +53,29 @@ int main(int argc, char **argv)
     dialog.setWindowTitle(QStringLiteral("색 선택 - DeckForge II"));
     dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
 
-    const HWND owner = reinterpret_cast<HWND>(static_cast<quintptr>(handle));
-    const HWND hwnd = reinterpret_cast<HWND>(dialog.winId());
-    if (owner && IsWindow(owner)) {
-        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(owner));
-        QTimer::singleShot(0, &dialog, [owner, hwnd] {
-            RECT parent{}, child{};
-            if (GetWindowRect(owner, &parent) && GetWindowRect(hwnd, &child)) {
-                SetWindowPos(hwnd, HWND_TOP,
-                    parent.left + ((parent.right-parent.left)-(child.right-child.left))/2,
-                    parent.top + ((parent.bottom-parent.top)-(child.bottom-child.top))/2,
-                    0, 0, SWP_NOSIZE);
-            }
-            SetForegroundWindow(hwnd);
-        });
-    }
+    // Independent top-level window; avoid cross-process modality.
+    dialog.setWindowFlag(Qt::WindowStaysOnTopHint, true);
+    dialog.adjustSize();
+    QScreen *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    const QRect available = screen ? screen->availableGeometry() : QRect();
+    if (available.isValid())
+        dialog.move(qMax(available.left(), available.center().x()-dialog.width()/2),
+                    qMax(available.top(), available.center().y()-dialog.height()/2));
+    dialog.show();
+    QTimer::singleShot(0, &dialog, [&dialog] {
+        dialog.raise(); dialog.activateWindow();
+        SetForegroundWindow(reinterpret_cast<HWND>(dialog.winId()));
+    });
+    bool visibilityOk = true;
     // CI uses the same actual dialog; no synthetic renderer-side color result.
     if (args.size() == 5) {
         const QString choice = args.at(4);
         if (choice != QStringLiteral("cancel") && !QColor(choice).isValid()) return 2;
-        QTimer::singleShot(50, &dialog, [&dialog, choice] {
+        QTimer::singleShot(150, &dialog, [&dialog, choice, &visibilityOk, available] {
+            const HWND hwnd = reinterpret_cast<HWND>(dialog.winId());
+            visibilityOk = dialog.isVisible() && IsWindowVisible(hwnd) && !IsIconic(hwnd) && (!available.isValid() || available.intersects(dialog.frameGeometry()));
+            if (!visibilityOk) { dialog.reject(); return; }
             if (choice == QStringLiteral("cancel")) dialog.reject();
             else { dialog.setCurrentColor(QColor(choice)); dialog.accept(); }
         });
@@ -80,6 +85,7 @@ int main(int argc, char **argv)
         result.insert(QStringLiteral("color"), dialog.selectedColor().name(QColor::HexRgb));
     else
         result.insert(QStringLiteral("color"), QJsonValue(QJsonValue::Null));
+    if (!visibilityOk) return 3;
     QJsonArray saved;
     for (int i = 0; i < QColorDialog::customCount(); ++i)
         saved.append(QColorDialog::customColor(i).name(QColor::HexRgb));

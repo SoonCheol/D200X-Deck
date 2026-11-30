@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
 const {gif}=require('./fixture.cjs');
-const {createDeviceHost,TestDeck}=require('./device-host.cjs');
+const {createDeviceHost,TestDeck,isConflictingApp}=require('./device-host.cjs');
 const {createMarqueeEncoder}=require('./marquee-gif.cjs');
 const marqueeEncoder=createMarqueeEncoder((event,value)=>log(event,value));
 const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages}=require('./editor/icon-pack.cjs');
@@ -300,6 +300,10 @@ app.whenReady().then(async()=>{
   await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
   await run("document.querySelector('#inspector .sdk-state-buttons button').click()");
   await until("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).some(x=>x.textContent.includes('GIF 시험'))");
+  assert.equal(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-heading button')).filter(x=>['아이콘팩','ZIP','폴더'].includes(x.textContent.trim())).length"),0);
+  assert.equal(await run("document.querySelectorAll('#icon-library .ii-icon-group-name').length>0"),true);
+  const cycle=await run("window.iiMarqueeGeometry(180,32,310)");assert(cycle.gap>80&&cycle.gap<180&&cycle.distance===310+cycle.gap);assert.equal(await run("window.iiMarqueeGeometry(180,32,100)"),null);
+  console.log('II_LIBRARY_AND_MARQUEE_OK: export controls removed, shared gap shorter than viewport');
   await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch').click()");
   await until("document.querySelector('#key-grid .deck-key .ii-visual')?.dataset.sdkType==='3'");
   // Exercise the original UI controls, not direct mutation of the renderer model.
@@ -327,7 +331,19 @@ app.whenReady().then(async()=>{
   await until("!document.querySelector('#title-style-popover').hidden");
   await chooseTestColor('#title-color','#abcdef','#abcdef');
   await chooseTestColor('#title-color','cancel','#abcdef');
-  console.log('QT_COLOR_DIALOG_OK: actual Qt dialog, two key backgrounds, font color, confirm and cancel, no legacy picker');
+  for(const n of ['DeckForgeColor.exe','deckforgecolor.EXE','DeckForge II.exe','Electron.exe'])assert(!isConflictingApp(n),n);
+  for(const n of ['DeckForge.exe','UlanziDeck.exe','D200X Animation Test.exe'])assert(isConflictingApp(n),n);
+  win.show();
+  try{
+   colorTestChoice='#13579b';
+   const visibleColor=colorDialog.select('#abcdef',[]);assert(win.isEnabled(),'editor must remain enabled while Qt is open');
+   assert.equal((await visibleColor).color,'#13579b');assert(win.isEnabled());
+   colorTestChoice='cancel';
+   const terminated=colorDialog.select('#abcdef',[]);assert(win.isEnabled());
+   colorDialog.close();await assert.rejects(terminated);assert(win.isEnabled(),'editor must remain enabled after child termination');
+   await chooseTestColor('#title-color','cancel','#abcdef');
+  }finally{win.hide();colorTestChoice='cancel';}
+  console.log('QT_COLOR_DIALOG_OK: visible Qt, editor enabled, killed child recovery, helper excluded from USB conflict check');
   assert.equal(await run("document.querySelectorAll('#title-style-popover [data-style]:disabled,#title-style-popover #outline-width:disabled,#title-style-popover #title-background-enabled:disabled').length"),0);
   await run("document.querySelector('#title-style-popover [data-style=italic]').click();document.querySelector('#title-style-popover [data-style=underline]').click()");
   await computed(text,'fontStyle','italic');

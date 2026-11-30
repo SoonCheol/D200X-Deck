@@ -13,11 +13,10 @@ function createColorDialog({getWindow,getTestChoice=()=>undefined,onError=()=>{}
    if(!fs.existsSync(executable))throw Error('Qt 색상 선택 모듈이 설치되지 않았습니다.');
    const parent=getWindow(),visible=parent&&!parent.isDestroyed()&&parent.isVisible();
    const owner=visible?parent.getNativeWindowHandle().readBigUInt64LE(0).toString(16):'0';
-   const wasEnabled=visible&&parent.isEnabled();
    const args=[initial,owner,custom.join(',')],test=getTestChoice();
    if(test!==undefined)args.push(test);
    const env={...process.env};for(const key of ['QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','QT_QPA_PLATFORM','QT_STYLE_OVERRIDE'])delete env[key];
-   if(wasEnabled)parent.setEnabled(false);
+   // Never disable the editor while an external GUI process is open.
    try{
      const result=await new Promise((resolve,reject)=>{
        active=execFile(executable,args,{cwd:path.dirname(executable),env,windowsHide:true,maxBuffer:16384},(err,stdout)=>{
@@ -32,7 +31,7 @@ function createColorDialog({getWindow,getTestChoice=()=>undefined,onError=()=>{}
      });
      return result;
    }catch(error){onError(error);throw error;}
-   finally{active=null;if(wasEnabled&&!parent.isDestroyed()){parent.setEnabled(true);parent.focus();}}
+   finally{active=null;}
  }
  return {select,close(){active?.kill();}};
 }
