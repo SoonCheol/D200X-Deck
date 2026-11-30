@@ -64,7 +64,8 @@ async function send(req){
 function handle(name,fn){ipcMain.handle('test:'+name,(event,...args)=>{if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('invalid sender');return fn(...args);});}
 async function selfTest(){
  const run=js=>win.webContents.executeJavaScript(js);
- await run('window.animationSelfTest()');
+ const result=await run(`(async()=>{try{if(typeof window.animationSelfTest!=='function')throw Error('UI initialization failed: self-test function missing; cards='+document.querySelectorAll('.card').length);await window.animationSelfTest();return {ok:true};}catch(e){return {ok:false,message:String(e?.stack||e)};}})()`);
+ assert.equal(result.ok,true,result.message);
  assert(packets.some(x=>x.kind==='page'&&x.formats.includes('gif')));
  assert(packets.some(x=>x.kind==='key'&&x.slots[0]===3&&x.formats[0]==='gif'));
  assert(packets.some(x=>x.kind==='key'&&x.slots[0]===5&&x.formats[0]==='gif'));
@@ -75,7 +76,9 @@ async function selfTest(){
  app.exit(0);
 }
 if(!mock&&!app.requestSingleInstanceLock()){app.quit();}else app.whenReady().then(async()=>{
- win=new BrowserWindow({width:1180,height:860,minWidth:840,minHeight:650,show:!mock,title:'D200X Animation Test 0.1.0',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win=new BrowserWindow({width:1180,height:860,minWidth:840,minHeight:650,show:!mock,title:'D200X Animation Test 0.1.0',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+ win.webContents.on('console-message',(_event,details)=>{if(mock||details.level==='error')console.log('RENDERER:',details.message,details.sourceId,details.lineNumber);});
+ win.webContents.on('preload-error',(_event,filename,error)=>console.error('PRELOAD:',filename,error));
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',e=>e.preventDefault());
  handle('connect',connect);handle('disconnect',()=>disconnect());handle('send',send);

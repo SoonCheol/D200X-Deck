@@ -1,4 +1,5 @@
 'use strict';
+(()=>{
 const specs=[
  ['정적 PNG','static',0,6],
  ['GIF 전체 페이지','gif-page',0,6],
@@ -80,7 +81,7 @@ const wide=document.createElement('section');wide.className='card wide';wide.inn
 function stateUI(){
  $('connect').disabled=connected;$('disconnect').disabled=!connected;$('freeze').disabled=!connected||frozen;$('resume').disabled=!connected||!frozen;
 }
-function history(result,renderMs){
+function recordWrite(result,renderMs){
  const row={...result,renderMs,at:performance.now()};writes.push(row);writes=writes.filter(x=>row.at-x.at<=5000);total++;
  for(const slot of row.slots){const i=slot-1;if(i===13)continue;const stat=lastStats.get(i)||[];stat.push(row);lastStats.set(i,stat.filter(x=>row.at-x.at<=5000));}
  const line=row.proto+' · '+row.slots.join(',')+' · '+row.zipBytes+' B · ZIP '+row.zipMs.toFixed(1)+'ms · USB '+row.writeMs.toFixed(1)+'ms';
@@ -96,7 +97,7 @@ function updateStats(){
 function kick(){if(timer!==null||busy||!connected||frozen)return;timer=setTimeout(()=>{timer=null;void tick();},8);}
 async function send(items,kind,level,renderMs){
  if(!connected||frozen)return false;
- const result=await lab.send({items,kind,level,naming:$('naming').value});history(result,renderMs);return true;
+ const result=await lab.send({items,kind,level,naming:$('naming').value});recordWrite(result,renderMs);return true;
 }
 async function page(snapshot,t,initial){
  const start=performance.now(),items=[];
@@ -159,3 +160,4 @@ window.animationSelfTest=async()=>{
  $('freeze').click();await wait(()=>!busy);
  return true;
 };
+})();

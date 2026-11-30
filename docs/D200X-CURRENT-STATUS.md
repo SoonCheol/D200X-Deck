@@ -29,4 +29,4 @@
 - #46(0.3.10) Windows CI/설치본 게시 성공. 0.3.10: statelist 0~4 파서, UUID/key/actionid 라우팅, GIF Base64/URL, 동일 내부 SDK 응답 재사용·동시 요청 병합. CI 추가. 외부 실행/파일·manifest 연결/USB 부분 갱신/실기 마퀴 미검증. UI·USB 유지.
 - 0.3.11: 색상 견본 직접 클릭 → 실제 Qt QColorDialog(한글·다크, RGB/HSV/HEX/스포이드), 기존 팔레트/Chromium 피커 제거, 배경색 토글 유지, 확인/취소·사용자 색상 보존. Qt 공유 DLL/라이선스 배포 및 Windows CI 검증 추가. 실제 화면·스포이드 미검증.
 - #47 실패: Qt 컴파일·개발 실행 성공, 포터블 app.asar 내부 Qt EXE 실행 ENOENT. 0.3.11 유지, 실제 경로 app.asar.unpacked/qt-color 배치·전체 파일 해시·실행 검증 추가. NSIS Qt 테스트 표시 확인 추가. 재빌드 미확인.
-- #48(0.3.11) Windows CI 및 설치본 게시 성공. 별도 D200X Animation Test 0.1.0 승인: 13개 ON/OFF, GIF PAGE/KEY, Text/Font, PNG 주사율/압축/파일명, USB 정지, 관찰·로그. 본체/SDK 미변경; 가상 HID CI 및 실기 미확인.
+- #48(0.3.11) Windows CI 및 설치본 게시 성공. 별도 D200X Animation Test 0.1.0 승인: 13개 ON/OFF, GIF PAGE/KEY, Text/Font, PNG 주사율/압축/파일명, USB 정지, 관찰·로그. 본체/SDK 미변경; #1 GIF/ZIP 단위시험 성공, GUI 초기 실행 오류(상세 스택 미기록)로 실패. 브라우저 전역 이름 격리·IPC 이벤트 반환 제거·렌더러 오류 출력 추가; 재빌드/실기 미확인.
