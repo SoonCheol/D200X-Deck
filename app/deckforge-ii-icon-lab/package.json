@@ -1,12 +1,13 @@
 {
   "name": "deckforge-ii",
   "productName": "DeckForge II",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "private": true,
   "main": "main.cjs",
   "dependencies": {
     "ws": "8.22.1",
     "jszip": "3.10.1",
-    "node-hid": "3.4.0"
+    "node-hid": "3.4.0",
+    "gifenc": "1.0.3"
   }
 }

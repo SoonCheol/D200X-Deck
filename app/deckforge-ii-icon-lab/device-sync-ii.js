@@ -1,6 +1,6 @@
 'use strict';
 /* Display synchronization only. Do not execute action handlers in this stage.
- * Render each edited slot as PNG and let the isolated main process send a page.
+ * Render each edited slot as PNG or a device-side looping GIF.
  */
 (() => {
   const bridge = window.deckBridge;
@@ -129,23 +129,35 @@
       (style?.bold ? 'bold ' : '') + fontSize + 'px ' + family + ',sans-serif';
     return fontSize;
   }
-  let marqueeMeasureContext=null,marqueePhaseScope=null;
-  const marqueeStarts=new Map();
-  let marqueeClock=Date.now();
-  function titleFrame(item,index,now=marqueeClock){
-    if(!item?.title||item.titleStyle?.marquee!==true||item.titleStyle?.visible===false||item.type==='wide-display')return null;
+  let marqueeMeasureContext=null;
+  function marqueePlan(descriptor){
+    const item=descriptor.visual,style=item?.titleStyle;
+    if(descriptor.wide||!item?.title||style?.marquee!==true||style.visible===false)return null;
+    const title=String(item.title).replace(/\r?\n|<br\s*\/?>/gi,' ');
     marqueeMeasureContext??=document.createElement('canvas').getContext('2d');
-    applyTitleFont(marqueeMeasureContext,196,item.titleStyle);
-    const scope=pageStamp();
-    if(scope!==marqueePhaseScope){marqueePhaseScope=scope;marqueeStarts.clear();}
-    const width=(index===13?392:196)-16,measure=text=>marqueeMeasureContext.measureText(text).width;
-    const key=JSON.stringify([index,item.title,item.titleStyle.family,item.titleStyle.size,item.titleStyle.bold,item.titleStyle.italic,item.titleStyle.marqueeSpeed]);
-    const start=marqueeStarts.get(key)??now;
-    const frame=DeckCore.titleMarqueeFrame(item.title,item.titleStyle,width,measure,Math.max(0,now-start));
-    if(frame===null){marqueeStarts.delete(key);return null;}
-    marqueeStarts.delete(key);marqueeStarts.set(key,start);
-    if(marqueeStarts.size>64)marqueeStarts.delete(marqueeStarts.keys().next().value);
-    return frame;
+    applyTitleFont(marqueeMeasureContext,196,style);
+    const textWidth=marqueeMeasureContext.measureText(title).width;
+    if(textWidth<=180)return null;
+    const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48,distance=textWidth+180;
+    return {title,textWidth,distance,count:Math.ceil(distance/pxPerSec*10)};
+  }
+  function drawMarqueeText(ctx,plan,style,offset){
+    const fontSize=applyTitleFont(ctx,196,style),lineHeight=fontSize*1.13;
+    const align=({left:'bottom',center:'middle',right:'top'})[style.align]||style.align;
+    const top=align==='top'?6:align==='middle'?(196-lineHeight)/2:196-lineHeight-6;
+    const y=top+lineHeight/2,x=188-offset;
+    ctx.save();ctx.beginPath();ctx.rect(8,0,180,196);ctx.clip();
+    ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
+    if(style.backgroundEnabled===true){
+      const padX=6*196/144,padY=3*196/144,w=plan.textWidth+2*padX,h=lineHeight+2*padY;
+      ctx.save();ctx.globalAlpha=Number.isFinite(style.backgroundOpacity)?Math.max(0,Math.min(100,style.backgroundOpacity))/100:.65;
+      ctx.fillStyle=/^#[0-9a-f]{6}$/i.test(style.backgroundColor)?style.backgroundColor:'#000000';
+      ctx.beginPath();ctx.roundRect(x-padX,top-padY,w,h,Math.min(8*196/144,w/2,h/2));ctx.fill();ctx.restore();
+    }
+    ctx.fillStyle=style.color||'#ffffff';
+    const outline={none:0,thin:fontSize/16,medium:fontSize/10,thick:fontSize/6}[style.outlineWidth||'thin']??fontSize/16;
+    if(outline>0){ctx.strokeStyle=/^#[0-9a-f]{6}$/i.test(style.outlineColor)?style.outlineColor:'#000000';ctx.lineWidth=Math.max(1,outline);ctx.strokeText(plan.title,x,y);}
+    ctx.fillText(plan.title,x,y);if(style.underline)ctx.fillRect(x,y+fontSize*.48,plan.textWidth,Math.max(1,fontSize/15));ctx.restore();
   }
   function drawText(ctx, title, width, height, style) {
     if (!title || style?.visible === false) return;
@@ -328,8 +340,7 @@
     const wideMode=item?.type==='wide-display'?(item.wideNotice?'unsaved':window.D200XWideModeName?.()||'clock'):null;
     const panelArtwork=item&&!item.icon?.glyph&&item.icon?.kind!=='file'?window.D200XPanelIcons?.keyArtwork?.(item.type)||null:null;
     const background=item?.keyBackground||item?.settings?.keyBackgrounds?.default;
-    const frame=item?.titleStyle?.marquee===true?titleFrame(item,index):null;
-    const visual=item?{type:item.type,title:frame??(item.title||''),titleStyle:visualStyle(item.titleStyle),
+    const visual=item?{type:item.type,title:item.title||'',titleStyle:visualStyle(item.titleStyle),
       icon:item.icon?{kind:item.icon.kind,value:item.icon.value,glyph:item.icon.glyph}:undefined,
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
       haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
@@ -349,10 +360,35 @@
       return bitmapCache.get(JSON.stringify(ready),()=>composeSlot(ready));
     }};
   }
-  async function drawSlot(item,index,previewPressed=false){
-    return {index,png:await prepareDeckKeyImage(item,index,previewPressed).render()};
+  const animationCache=DeckCore.createBitmapCache({maxEntries:192,maxBytes:48*1024*1024});
+  let animationQueue=Promise.resolve();
+  async function drawSlot(item,index,previewPressed=false,device=false){
+    if(device){
+      await document.fonts?.ready;
+      const descriptor=keyDescriptor(item,index,previewPressed),plan=marqueePlan(descriptor);
+      if(plan){
+        // Cosmetic short press shrink would restart animation; alternate Down
+        // artwork still changes the descriptor and is transmitted.
+        descriptor.pressed=false;
+        const png=await animationCache.get(JSON.stringify(['gif-marquee-v1',descriptor]),()=>{
+          const task=animationQueue.then(()=>composeMarquee(descriptor,plan));animationQueue=task.catch(()=>{});return task;
+        });
+        return {index,png,format:'gif'};
+      }
+    }
+    return {index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
   }
-  async function composeSlot(descriptor){
+  async function composeMarquee(descriptor,plan){
+    const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
+    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(180),plan.count);
+    try{
+      for(let i=0;i<plan.count;){const frames=[];for(let j=0;j<8&&i<plan.count;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
+      return await bridge.marqueeFinish(id);
+    }catch(e){await bridge.marqueeAbort(id).catch(()=>{});throw e;}
+  }
+  async function composeSlot(descriptor,baseOnly=false){
     const {visual:item,wide,pressed,panelArtwork,fallback,wideMode,time,knobs}=descriptor;
     const width = wide ? 392 : 196;
     const height = 196;
@@ -456,8 +492,17 @@
       }
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
       if(item.ghDisplay&&!wide){const d=item.ghDisplay;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 35px "Malgun Gothic",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,100,width-12);ctx.font='bold 32px "Malgun Gothic",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,160,width-12);}
+      if(baseOnly)return canvas;
       drawText(ctx, item.title || '', width, height, item.titleStyle);
-      // Offline indicator is an overlay; never alter the original cached PNG.
+      drawFinalOverlay(ctx,canvas,descriptor);
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+  function drawFinalOverlay(ctx,canvas,descriptor){
+    const {visual:item,wide,pressed}=descriptor,width=canvas.width,height=canvas.height;
+    const background=item?.keyBackground;
+    const baseColor=!wide&&background?.enabled===true&&/^#[0-9a-fA-F]{6}$/.test(background.color)?background.color:'#08090c';
+    // Offline indicator overlay.
       if(item.fusionOffline){
         const r=Math.max(11,Math.round(Math.min(width,height)*0.095));
         const x=width-r-8,y=r+8;
@@ -475,13 +520,12 @@
         const inset=Math.round(Math.min(width,height)*0.05);
         ctx.drawImage(snapshot,inset,inset,width-inset*2,height-inset*2);
       }
-    }
-    return canvas.toDataURL('image/png').split(',')[1];
   }
 
   // Same compositor feeds the inspector preview and the D200X transfer.
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
+  if(bridge.labSelfTest)window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();
@@ -537,7 +581,7 @@
         return {index,visual};
       });
       const results=await Promise.allSettled(jobs.map(async({visual,index})=>{
-        images[index]=await drawSlot(visual,index);
+        images[index]=await drawSlot(visual,index,false,true);
       }));
       // A newer full page request supersedes all older page bitmaps.
       if(serial!==renderSerial||stamp!==warningPageStamp()||mode!==(window.getD200XWideMode?.()||'blank')){
@@ -622,26 +666,7 @@
   window.scheduleD200XWideSync=()=>requestSlots([13]);
   bridge.ready();
   schedule();
-  // At most one animation sweep per second, and only visible overflowing titles.
-  // Reuse the existing dirty-slot scheduler; do not enqueue a full-page repaint
-  // from each title. Hidden/offline device state never creates a send backlog.
-  const marqueeFrames=new Map();let marqueeScope=null;
-  setInterval(()=>{
-    if(rendering||pageEntry?.collecting)return;
-    const scope=pageStamp();if(scope!==marqueeScope){marqueeScope=scope;marqueeFrames.clear();}
-    const slots=[];const now=marqueeClock=Date.now();
-    DeckCore.visibleActions(state).slice(0,13).forEach((raw,index)=>{
-      if(!raw){marqueeFrames.delete(index);return;}
-      const item=window.getD200XDisplayItem?.(raw,index)||raw;
-      const frame=titleFrame(item,index,now);
-      if(frame===null){marqueeFrames.delete(index);return;}
-      if(marqueeFrames.get(index)!==frame){marqueeFrames.set(index,frame);slots.push(index);}
-    });
-    if(!slots.length)return;
-    renderGrid(slots);
-    if(slots.includes(state.selected))void window.refreshSelectedVisual?.();
-    if(online)requestSlots(slots);
-  },1000);
+  // CSS preview and the firmware GIF loop require no recurring image transfer.
   // Refresh the date/time image without polling or overwriting unrelated keys.
   setInterval(()=>{
     if(window.getD200XWideMode?.()==='blank'&&window.D200XWideModeName?.()==='datetime'){

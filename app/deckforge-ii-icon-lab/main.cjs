@@ -5,6 +5,8 @@ const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
 const {gif}=require('./fixture.cjs');
 const {createDeviceHost,TestDeck}=require('./device-host.cjs');
+const {createMarqueeEncoder}=require('./marquee-gif.cjs');
+const marqueeEncoder=createMarqueeEncoder((event,value)=>log(event,value));
 const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages}=require('./editor/icon-pack.cjs');
 app.setName('DeckForge II');
 app.setAppUserModelId('net.homedisk.deckforge.ii');
@@ -213,6 +215,7 @@ app.whenReady().then(async()=>{
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
  handler('device-sync',(...args)=>deviceHost.sync(...args));
+ handler('marquee-start',(...args)=>marqueeEncoder.start(...args));handler('marquee-append',(...args)=>marqueeEncoder.append(...args));handler('marquee-finish',id=>marqueeEncoder.finish(id));handler('marquee-abort',id=>marqueeEncoder.abort(id));
  handler('device-sleep',()=>deviceHost.sleep());
  handler('device-brightness',value=>deviceHost.brightness(value));
  handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
@@ -697,9 +700,9 @@ app.whenReady().then(async()=>{
   await new Promise(ok=>usbHTTP.listen(0,'127.0.0.1',ok));
   try{
    await run("(()=>{inspectorSession=null;state.selected=4;const item=newAction('website');item.settings.url='http://127.0.0.1:"+usbHTTP.address().port+"/';item.settings.open='get';currentPage()[5]=item;persist(false);render();})()");
-   const before=fake.pages.length;await until("!window.D200XPageEntryPending()");
-   for(let i=0;i<100&&fake.pages.length===before;i++)await new Promise(r=>setTimeout(r,100));
-   assert(fake.pages.length>before,'updated page missing');
+   const before=fake.pages.length+fake.keys.length;await until("!window.D200XPageEntryPending()");
+   for(let i=0;i<100&&fake.pages.length+fake.keys.length===before;i++)await new Promise(r=>setTimeout(r,100));
+   assert(fake.pages.length+fake.keys.length>before,'updated key/page missing');
    fake.emit('key',{kind:1,index:5,state:1,pressed:true});
    fake.emit('key',{kind:1,index:5,state:0,pressed:false});
    for(let i=0;i<100&&!hits;i++)await new Promise(r=>setTimeout(r,100));
@@ -731,6 +734,25 @@ app.whenReady().then(async()=>{
    assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');
    assert.equal(await run("typeof window.deckBridge.adjustBrightness"),'function');
    console.log('CONTROL_ASSIGN_OK: knob volume binding and native brightness IPC');
+   const moving=await run(`(async()=>{const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};const a=await window.iiTestDeviceImage(item,0),b=await window.iiTestDeviceImage(item,0),c=await window.iiTestDeviceImage({...item,title:'short',titleStyle:{...item.titleStyle,marquee:false}},0);return {a,same:a.png===b.png,staticFormat:c.format};})()`);
+   assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');
+   const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);
+   const d2=new TestDeck(),h2=createDeviceHost({send:()=>{},log:()=>{}});
+   const png=await run("window.renderDeckKeyImage(null,0,false)"),wide=await run("window.renderDeckKeyImage(null,13,false)");
+   const images=Array.from({length:14},(_,index)=>({index,png:index===13?wide:png,format:'png'}));images[0]=moving.a;
+   const waitFor=async(fn)=>{for(let i=0;i<100&&!fn();i++)await wait(50);assert(fn(),'GIF transport timeout');};
+   try{
+    await h2.attach(d2);h2.sync(images,'blank',false,'marquee-ci');await waitFor(()=>d2.pages.length===1);
+    const page=await require('jszip').loadAsync(d2.pages[0]),manifest=JSON.parse(await page.file('manifest.json').async('string')),icon=manifest['0_0'].ViewParam[0].Icon;
+    assert(icon.endsWith('.gif'));assert.deepEqual(await page.file(icon).async('nodebuffer'),g);
+    h2.sync(images,'blank',false,'marquee-ci');await wait(400);assert.equal(d2.pages.length,1);assert.equal(d2.keys.length,0);
+    const changed=images.slice();changed[1]={...moving.a,index:1};h2.sync(changed,'blank',false,'marquee-ci');await waitFor(()=>d2.keys.length===1);
+    const keyZip=await require('jszip').loadAsync(d2.keys[0]),km=JSON.parse(await keyZip.file('manifest.json').async('string'));
+    assert.deepEqual(Object.keys(km),['1_0']);assert(km['1_0'].ViewParam[0].Icon.endsWith('.gif'));assert.notEqual(km['1_0'].ViewParam[0].Icon,icon);
+    h2.sync(images,'blank',false,'marquee-ci');await waitFor(()=>d2.keys.length===2);assert.equal(d2.pages.length,1);
+    h2.sync(images,'blank',false,'marquee-ci-next');await waitFor(()=>d2.pages.length===2);
+    console.log('NATIVE_MARQUEE_GIF_OK: encoder, cache, static PNG, PAGE GIF, independent KEY, page transition (mock HID)');
+   }finally{h2.detach();}
   }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
   console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');
   log('self-test-pass');app.exit(0);
@@ -738,4 +760,4 @@ app.whenReady().then(async()=>{
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+app.on('before-quit',()=>{marqueeEncoder.clear();quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});

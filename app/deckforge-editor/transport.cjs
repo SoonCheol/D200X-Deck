@@ -46,6 +46,7 @@ class D200XTransport extends EventEmitter {
     this.buildPage = options.buildPage || buildPage;
     this.buildKeyUpdate=options.buildKeyUpdate||buildKeyUpdate;
     this.incrementalKeys=options.incrementalKeys===true;
+    this.directImages=options.directImages===true;this.directBase=null;this.directFault=false;
     this.incrementalFault=false;
     this.incrementalBase=null;
     this.incrementalCount=0;
@@ -74,7 +75,7 @@ class D200XTransport extends EventEmitter {
         if (this.wasConnected) this.log('disconnect', status.message || 'Disconnected');
         this.wasConnected = false;
         this.appliedWideMode = null;
-        this.incrementalBase=null;this.incrementalCount=0;
+        this.incrementalBase=null;this.incrementalCount=0;this.directBase=null;this.directFault=false;
         // A failed large page transfer must not discard the saved page.
         if (this.currentImages) this.pending = this.currentImages;
         return;
@@ -191,7 +192,7 @@ class D200XTransport extends EventEmitter {
     // Native Ulanzi D200X SLEEP protocol; a one-second idle timer.
     this.deck.setSleepTime(1);
     this.sleeping=true;
-    this.incrementalBase=null;this.incrementalCount=0;
+    this.incrementalBase=null;this.incrementalCount=0;this.directBase=null;
     this.lastWriteAt=this.now();
     this.log('display-sleep','Native device sleep requested');
     return true;
@@ -214,6 +215,7 @@ class D200XTransport extends EventEmitter {
     // A full request invalidates eligibility immediately, even if a newer
     // live request supersedes it before compression or transmission.
     if(liveOnly!==true||wideMode!==this.wideMode){this.incrementalBase=null;this.incrementalCount=0;}
+    if(this.directImages&&(pageToken!==this.currentPageToken||wideMode!==this.wideMode))this.directBase=null;
     this.wideMode=wideMode;
     this.currentImages = images;
     this.currentPageToken=pageToken;
@@ -221,6 +223,29 @@ class D200XTransport extends EventEmitter {
     this.flush().catch(error => this.emit('error-message', String(error?.message || error)));
   }
 
+  async flushDirectKeys(images,signature,mode,pageToken,generation){
+    const base=this.directBase;
+    if(!this.directImages||this.directFault||!base||!signature||base.token!==pageToken||base.mode!==mode||this.appliedWideMode!==mode)return false;
+    const [,next]=JSON.parse(signature),slots=base.slots.slice();
+    if(slots[WIDE_INDEX]!==next[WIDE_INDEX])return false;
+    const changed=next.flatMap((hash,index)=>hash!==slots[index]?[index]:[]);
+    if(!changed.length){this.emit('synced',{slots:0,kind:'unchanged',...(pageToken?{pageToken}:{})});return true;}
+    try{
+      for(const index of changed){
+        const image=images.find(item=>item.index===index),keyZip=await this.buildKeyUpdate(image);
+        if(this.pending||this.closed||!this.deck.connected||generation!==this.session||this.directBase!==base)return true;
+        if(this.sleeping){this.pending=this.currentImages;return true;}
+        this.deck.pushKey(keyZip);slots[index]=next[index];base.slots=slots.slice();this.lastWriteAt=this.now();
+        this.log('key-sent','slot '+(index+1)+' · '+keyZip.length+' ZIP bytes',{slot:index,slots:1,zipBytes:keyZip.length,format:image.format||'png',wideMode:mode,incremental:true});
+      }
+      this.emit('synced',{slots:changed.length,kind:'key',...(pageToken?{pageToken}:{})});return true;
+    }catch(error){
+      this.directBase=null;this.directFault=!!this.deck.connected;
+      this.log('key-fallback','KEY failed; complete PAGE required',{message:String(error?.message||error),wideMode:mode});
+      if(this.pending||this.closed||!this.deck.connected||generation!==this.session){if(!this.closed&&!this.pending)this.pending=this.currentImages;return true;}
+      return false;
+    }
+  }
   async flush() {
     if (this.inFlight || !this.deck.connected || !this.pending || this.closed || this.sleeping) return;
     this.inFlight = true;
@@ -233,6 +258,8 @@ class D200XTransport extends EventEmitter {
         let zip;
         try {
           const signature=fullPageSignature(images,mode);
+          if(this.directImages&&await this.flushDirectKeys(images,signature,mode,pageToken,generation))continue;
+          if(this.pending||this.closed||!this.deck.connected||generation!==this.session)continue;
           const base=this.incrementalBase;
           const index=this.incrementalKeys&&!this.incrementalFault&&!this.sleeping&&this.incrementalCount<MAX_INCREMENTAL_WRITES&&this.appliedWideMode===mode
             ?singleChangedKey(base,signature):null;
@@ -262,7 +289,7 @@ class D200XTransport extends EventEmitter {
               }
             }
           }
-          const cached=signature&&this.pageZipCache?.signature===signature?this.pageZipCache:null;
+          const cached=!this.directImages&&signature&&this.pageZipCache?.signature===signature?this.pageZipCache:null;
           zip=cached?cached.zip:await this.buildPage(images,mode);
           if (this.pending || this.closed || !this.deck.connected || generation !== this.session) continue;
           if(this.sleeping){this.pending=this.currentImages;continue;}
@@ -280,16 +307,17 @@ class D200XTransport extends EventEmitter {
             this.deck.sendFrame(0,PROTO.CLOCK,IMAGE_MODE_PAYLOAD);
           // Publish a cache entry only after the entire existing PAGE path
           // completes. Reconnect and wake still send a full PAGE packet.
-          if(signature&&Buffer.isBuffer(zip)&&zip.length<=MAX_PAGE_CACHE_BYTES)
+          if(!this.directImages&&signature&&Buffer.isBuffer(zip)&&zip.length<=MAX_PAGE_CACHE_BYTES)
             this.pageZipCache={signature,zip};
           else this.pageZipCache=null;
           this.incrementalBase=this.sleeping?null:signature;this.incrementalCount=0;
           this.appliedWideMode=this.wideMode;
+          if(this.directImages)this.directBase=signature?{token:pageToken,mode,slots:JSON.parse(signature)[1]}:null;
           this.lastWriteAt = this.now();
           this.log('page-sent', String(images.length)+' slots · '+zip.length+' ZIP bytes'+(cached?' · cached ZIP':''),{slots:images.length,zipBytes:zip.length,wideMode:mode,cached:!!cached,incremental:false});
           this.emit('synced', { slots: images.length,...(pageToken?{pageToken}:{}) });
         } catch (error) {
-          this.pageZipCache=null;
+          this.pageZipCache=null;this.directBase=null;
           this.incrementalBase=null;this.incrementalCount=0;
           if(this.closed)break;
           // A failed obsolete compression must not erase a newer page.
@@ -323,7 +351,7 @@ class D200XTransport extends EventEmitter {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.pending = null;
-    this.pageZipCache=null;this.incrementalBase=null;
+    this.pageZipCache=null;this.incrementalBase=null;this.directBase=null;
     this.deck.disconnect('Editor closed');
   }
 }
