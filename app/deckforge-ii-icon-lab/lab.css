@@ -302,9 +302,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 /* Direct swatches replace all appearance palette buttons and Chromium inputs. */
 .title-format .ii-color-swatch,.outline-settings .ii-color-swatch{flex:none;width:35px;height:30px;min-height:30px;padding:0;border:1px solid #777;border-radius:3px;background:var(--ii-swatch,#08090c)!important;cursor:pointer}
 .key-background-control{position:absolute;top:1px;right:1px;z-index:6;display:flex;align-items:center;gap:2px;pointer-events:auto}
-.sdk-state-preview .key-background-control .key-background-trigger,#icon-preview .key-background-control .key-background-trigger,.key-background-trigger.ii-color-swatch{position:static;width:20px;height:20px;border:1px solid #858585!important;border-radius:3px;background:var(--ii-swatch,#08090c)!important;cursor:pointer}
-.key-background-control .key-background-toggle{width:19px;height:20px;min-height:0;min-width:0;padding:0;margin:0;border:1px solid #777;border-radius:3px;background:#292929;color:#aaa;font-size:12px;line-height:1;cursor:pointer}
-.key-background-toggle[aria-pressed=true]{color:#8ee5ad;background:#25443a}
+ .sdk-state-preview .key-background-control .ii-key-palette,#icon-preview .key-background-control .ii-key-palette{position:static;width:23px;height:23px;flex:none;border:0!important;border-radius:4px;background:#292d34!important;color:#eee;cursor:pointer}
+.key-background-control .ii-key-palette:hover{background:#46566c!important}
+#inspector .key-background-control .key-background-toggle{width:15px!important;height:15px!important;min-width:15px;margin:0!important;padding:0!important;flex:none}
 #icon-preview:has(.key-background-control) .icon-preview-menu{right:47px}
 
 #icon-library .icon-group-title{gap:7px;padding:9px 10px;flex-wrap:nowrap}

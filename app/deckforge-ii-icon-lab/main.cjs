@@ -322,10 +322,13 @@ app.whenReady().then(async()=>{
   for(const [index,selector] of keySelectors.entries()){
    const color=index===0?'#112233':'#445566';
    await chooseTestColor(selector,color,color);
-   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.getAttribute('aria-pressed')"),'true');
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.checked"),true);
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.type"),'checkbox');
+   assert(await run("!!document.querySelector("+JSON.stringify(selector)+").querySelector('svg')"),'original palette SVG missing');
    await chooseTestColor(selector,'cancel',color);
    await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.click()");
-   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.getAttribute('aria-pressed')"),'false');
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.checked"),false);
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").value"),color,'disabled background must retain chosen color');
   }
   await run("document.querySelector('#inspector .state-title-style').click()");
   await until("!document.querySelector('#title-style-popover').hidden");

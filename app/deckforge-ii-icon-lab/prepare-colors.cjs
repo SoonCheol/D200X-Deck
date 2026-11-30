@@ -2,24 +2,27 @@
 module.exports=function patchColors(s){
  function replace(a,b){if(s.split(a).length!==2)throw Error('II color anchor: '+a.slice(0,80));s=s.replace(a,()=>b);}
  function span(a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('II color span: '+a);s=s.slice(0,i)+next+'\n'+s.slice(j);}
- span('const SHARED_COLOR_PALETTE=','// Anchor each state popup',`function validPaletteColor(value){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value);}`);
+ const oldIcon=s.match(/const PALETTE_ICON=('[^'\r\n]+');/);
+ if(!oldIcon)throw Error('Original palette SVG missing');
+ span('const SHARED_COLOR_PALETTE=','// Anchor each state popup','const II_KEY_COLOR_ICON='+oldIcon[1]+';\n'+`function validPaletteColor(value){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value);}`);
  span('function positionAppearancePalette(popup,trigger){','// Prefer the action panel beside',`function bindKeyBackgroundControl(preview,item,key){
   if(!preview||state.selected>=13)return;
   const signal=inspectorListener.signal,control=document.createElement('span');
   control.className='key-background-control';
-  const toggle=document.createElement('button'),trigger=document.createElement('button');
-  toggle.type=trigger.type='button';toggle.className='key-background-toggle';trigger.className='key-background-trigger ii-color-swatch';
+  const toggle=document.createElement('input'),trigger=document.createElement('button');
+  toggle.type='checkbox';trigger.type='button';toggle.className='key-background-toggle';trigger.className='key-background-trigger ii-key-palette';trigger.innerHTML=II_KEY_COLOR_ICON;
   trigger.setAttribute('aria-label','단추 배경색');toggle.setAttribute('aria-label','단추 배경색 사용');
   control.append(toggle,trigger);preview.append(control);
   const get=()=>item.settings?.keyBackgrounds?.[key]||(item.type==='multi-switch'?item.settings?.keyBackgrounds?.default:null)||{enabled:false,color:'#08090c'};
-  const refresh=()=>{const value=get();window.IIColor.set(trigger,value.color);toggle.setAttribute('aria-pressed',String(value.enabled===true));toggle.textContent=value.enabled===true?'✓':'–';toggle.title=value.enabled===true?'단추 배경색 끄기':'단추 배경색 켜기';};
+  const refresh=()=>{const value=get();window.IIColor.set(trigger,value.color);toggle.checked=value.enabled===true;toggle.title=value.enabled===true?'단추 배경색 끄기':'단추 배경색 켜기';};
   const save=next=>{
     item.settings??={};item.settings.keyBackgrounds??={};
     item.settings.keyBackgrounds[key]={...get(),...next};refresh();persistInspectorChange();renderGrid();refreshTitlePreview(item);
   };
   refresh();
   control.addEventListener('pointerdown',event=>event.stopPropagation());
-  toggle.addEventListener('click',event=>{event.stopPropagation();save({enabled:get().enabled!==true});});
+  toggle.addEventListener('click',event=>event.stopPropagation());
+  toggle.addEventListener('change',event=>{event.stopPropagation();save({enabled:toggle.checked});});
   trigger.addEventListener('click',async event=>{
     event.stopPropagation();
     const chosen=await window.IIColor.choose(trigger);
@@ -27,7 +30,7 @@ module.exports=function patchColors(s){
   });
 }`);
  replace("node.matches('.key-background-trigger,.press-image-number')","node.matches('.key-background-control,.key-background-trigger,.press-image-number')");
- replace("palette.innerHTML=PALETTE_ICON;palette.disabled=true;","palette.classList.add('ii-color-swatch');window.IIColor.set(palette,'#08090c');palette.disabled=true;");
+ replace("palette.innerHTML=PALETTE_ICON;palette.disabled=true;","palette.classList.add('ii-key-palette');palette.innerHTML=II_KEY_COLOR_ICON;palette.disabled=true;");
  for(const [id,label] of [['title-color','글꼴 색상'],['outline-color','외곽선 색상'],['title-background-color','제목 배경색']]){
    replace('<input id="'+id+'" type="color" aria-label="'+label+'">','<button type="button" id="'+id+'" class="ii-color-swatch" aria-label="'+label+'"></button>');
    const tag=new RegExp('<button type="button" id="'+id+'-palette"[^>]*>[^<]*</button>');
