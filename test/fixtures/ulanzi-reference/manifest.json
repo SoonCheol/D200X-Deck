@@ -1,0 +1,47 @@
+{
+  "Author": "DeckForge",
+  "Name": "DeckForge Reference Probe",
+  "Description": "Independent Ulanzi SDK reference counter. Not an official Ulanzi plugin.",
+  "Category": "DeckForge Reference Probe",
+  "Icon": "assets/even.svg",
+  "CategoryIcon": "assets/even.svg",
+  "Version": "0.1.0",
+  "UUID": "com.deckforge.reference.probe",
+  "Type": "JavaScript",
+  "CodePath": "app.js",
+  "Actions": [
+    {
+      "Name": "Reference Counter",
+      "UUID": "com.deckforge.reference.probe.counter",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Count one run event per press; state is independent for each mounted action.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    }
+  ],
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "10.11"
+    }
+  ],
+  "Software": {
+    "MinVersion": "3.0.11"
+  }
+}
