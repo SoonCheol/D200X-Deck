@@ -164,13 +164,28 @@ app.whenReady().then(async()=>{
  if(!selfTest)ha.start();
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
+ const testUpdateVersion=()=>app.getVersion().replace(/\d+$/,n=>String(Number(n)+1));
  const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
- handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.8'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:testUpdateVersion()}:UpdateCheck.checkUpdateStatus(app.getVersion()));
  handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
  handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
   const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
   const file=await UpdateCheck.downloadPublishedInstaller(info.latestVersion,updateDir(),{onProgress:percent=>{if(win&&!win.isDestroyed())win.webContents.send('ii:update-progress',percent);},onCleanupError:e=>log('update-cleanup-error',{message:String(e.message||e)})});
-  return UpdateCheck.startVerifiedInstaller(file,{confirm:async()=>{const result=await dialog.showMessageBox(win,{type:'question',title:'DeckForge II 업데이트',message:info.latestVersion+' 다운로드 완료',detail:'지금 설치하시겠습니까? 설치가 완료되면 DeckForge II가 다시 실행됩니다.',buttons:['나중에','설치'],defaultId:1,cancelId:0,noLink:true});return result.response===1;},prepare:async()=>{if(!win||win.isDestroyed())return false;return !!await win.webContents.executeJavaScript('window.iiUpdateSafe?.()===true');},openInstaller:async p=>require('electron').shell.openPath(p),quit:()=>app.quit()});
+   const updateLog=(stage,fields={})=>{try{log('update-install',{stage,version:info.latestVersion,...fields});}catch{}};
+   try{
+    const result=await UpdateCheck.startVerifiedInstaller(file,{
+     confirm:async()=>{if(!win||win.isDestroyed())return false;const answer=await dialog.showMessageBox(win,{type:'question',title:'DeckForge II 업데이트',message:info.latestVersion+' 다운로드 완료',detail:'지금 설치하시겠습니까? 설치가 완료되면 DeckForge II가 다시 실행됩니다.',buttons:['나중에','설치'],defaultId:1,cancelId:0,noLink:true});updateLog('confirm',{response:answer.response});return answer.response===1;},
+     prepare:async()=>{const safe=!!(win&&!win.isDestroyed()&&await win.webContents.executeJavaScript('window.iiUpdateSafe?.()===true'));updateLog('prepare',{safe});return safe;},
+     openInstaller:async p=>{updateLog('launch-request');const result=await UpdateCheck.launchInstaller(p);updateLog('launch-spawned');return result;},
+     quit:()=>{updateLog('quit-request');app.quit();}
+    });
+    if(result==='blocked'&&win&&!win.isDestroyed())await dialog.showMessageBox(win,{type:'warning',title:'DeckForge II 업데이트',message:'설치가 보류되었습니다.',detail:'변경 사항을 저장하고 액션 실행과 속성창을 종료한 뒤 다시 설치하세요.',buttons:['확인'],noLink:true});
+    return result;
+   }catch(error){
+    const message=String(error.message||error);updateLog('failed',{message});
+    if(win&&!win.isDestroyed())await dialog.showMessageBox(win,{type:'error',title:'DeckForge II 업데이트',message:'설치 프로그램을 실행하지 못했습니다.',detail:message+'\n다운로드 폴더에서 직접 설치할 수 있습니다.',buttons:['확인'],noLink:true});
+    throw error;
+   }
  })().finally(()=>{updatePending=null;});return updatePending;});
  handler('settings-open-location',async kind=>{if(selfTest)return true;const shell=require('electron').shell;if(kind==='data'){const error=await shell.openPath(app.getPath('userData'));if(error)throw Error(error);return true;}if(kind==='builds'){await shell.openExternal('https://github.com/SoonCheol/D200X-Deck/actions/workflows/deckforge-ii-icon-lab.yml?query=branch%3Adeckforge-ii');return true;}throw Error('지원하지 않는 위치');});
  handler('output',output);
@@ -531,7 +546,7 @@ app.whenReady().then(async()=>{
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=update]').click()");
-  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.8')");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes("+JSON.stringify(testUpdateVersion())+")");
   assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
   console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");

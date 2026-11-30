@@ -8,3 +8,25 @@ test('II releases only, digest mandatory',async()=>{const v='0.3.1',r=rel(v);ass
 test('verified download, reuse, previous installer and bad hash',async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ii-update-'));try{const versions=['0.3.0','0.3.1','0.3.2'];let n=0;const options={requestJson:async()=>versions.map(rel),openResponse:async url=>{n++;return Readable.from([bytes(versions.find(v=>U.releaseDownloadUrl(v)===url))]);}};for(const v of versions)await U.downloadPublishedInstaller(v,dir,options);await U.downloadPublishedInstaller('0.3.2',dir,options);assert.equal(n,3);assert.deepEqual(fs.readdirSync(dir).sort(),[name('0.3.1'),name('0.3.2')]);await assert.rejects(U.downloadPublishedInstaller('0.3.0',dir,{...options,openResponse:async()=>Readable.from([Buffer.from('wrong')])}));assert.deepEqual(fs.readdirSync(dir).sort(),[name('0.3.1'),name('0.3.2')]);}finally{fs.rmSync(dir,{recursive:true,force:true});}});
 
 test('latest II installer selected among mixed unordered releases',async()=>{const old=rel('0.3.1'),latest=rel('0.3.2'),other={...rel('9.9.9'),tag_name:'deckforge-v9.9.9'};const info=await U.checkUpdateStatus('0.3.1',async()=>[old,other,latest]);assert.equal(info.state,'available');assert.equal(info.latestVersion,'0.3.2');assert.equal(info.downloadUrl,U.releaseDownloadUrl('0.3.2'));});
+
+const {EventEmitter}=require('node:events');
+test('installer launches detached without shell and acknowledges only spawn',async()=>{
+ const file=path.resolve('directory with spaces','DeckForge-II-0.3.9-Setup-win-x64.exe');let unrefs=0;
+ const child=new EventEmitter();child.unref=()=>unrefs++;
+ const promise=U.launchInstaller(file,(exe,args,opts)=>{assert.equal(exe,file);assert.deepEqual(args,[]);assert.deepEqual(opts,{cwd:path.dirname(file),detached:true,stdio:'ignore',shell:false,windowsHide:false});return child;});
+ assert.equal(unrefs,0);child.emit('spawn');assert.equal(await promise,'');assert.equal(unrefs,1);
+ const failed=new EventEmitter();failed.unref=()=>assert.fail('failed child unref');
+ const rejection=U.launchInstaller(file,()=>failed);failed.emit('error',Error('access denied'));await assert.rejects(rejection,/access denied/);
+});
+test('installer never launches or quits on cancel or unsafe editor; quit only after successful launch',async()=>{
+ for(const state of ['deferred','blocked','error','installing']){
+  const calls=[];const run=U.startVerifiedInstaller('verified.exe',{
+   confirm:async()=>{calls.push('confirm');return state!=='deferred';},
+   prepare:async()=>{calls.push('prepare');return state!=='blocked';},
+   openInstaller:async()=>{calls.push('launch');if(state==='error')throw Error('launch failed');return '';},
+   quit:()=>calls.push('quit')
+  });
+  if(state==='error')await assert.rejects(run,/launch failed/);else assert.equal(await run,state);
+  assert.deepEqual(calls,({deferred:['confirm'],blocked:['confirm','prepare'],error:['confirm','prepare','launch'],installing:['confirm','prepare','launch','quit']})[state]);
+ }
+});

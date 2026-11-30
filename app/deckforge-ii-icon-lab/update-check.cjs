@@ -6,6 +6,7 @@ const path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
 const {Transform}=require('node:stream');
 const {pipeline}=require('node:stream/promises');
+const {spawn}=require('node:child_process');
 const REPO='SoonCheol/D200X-Deck';
 const BRANCH='deckforge-ii';
 const API='https://api.github.com/repos/'+REPO;
@@ -156,6 +157,14 @@ async function retainInstallerPair(directory,file,version,releases,onCleanupErro
   }catch(error){onCleanupError?.(error);}
 }
 
+// Launch the verified EXE directly, without a shell or inherited handles.
+function launchInstaller(file,spawnProcess=spawn){
+  return new Promise((resolve,reject)=>{
+    const child=spawnProcess(file,[],{cwd:path.dirname(file),detached:true,stdio:'ignore',shell:false,windowsHide:false});
+    child.once('error',reject);
+    child.once('spawn',()=>{child.unref();resolve('');});
+  });
+}
 async function startVerifiedInstaller(file,{confirm,prepare,openInstaller,quit}){
   if(!await confirm())return 'deferred';
   if(!await prepare())return 'blocked';
@@ -205,4 +214,4 @@ async function downloadPublishedInstaller(version,directory,{requestJson=githubJ
   }
 }
 
-module.exports={compareVersions,checkUpdateStatus,githubJson,releaseDownloadUrl,verifiedInstallerAsset,installerUrlAllowed,downloadPublishedInstaller,installerFileVersion,previousInstallerVersions,startVerifiedInstaller};
+module.exports={compareVersions,checkUpdateStatus,githubJson,releaseDownloadUrl,verifiedInstallerAsset,installerUrlAllowed,downloadPublishedInstaller,installerFileVersion,previousInstallerVersions,startVerifiedInstaller,launchInstaller};
