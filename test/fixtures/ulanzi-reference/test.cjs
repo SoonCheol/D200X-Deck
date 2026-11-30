@@ -7,11 +7,13 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function main(){
  const server=new WebSocketServer({host:'127.0.0.1',port:0});
  let child,socket;
+ const logDir=require('node:fs').mkdtempSync(path.join(require('node:os').tmpdir(),'df-dial-test-'));
+ const logPath=path.join(logDir,'dial.jsonl');
  try{
   await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject);});
   const inbox=[];
   server.on('connection',ws=>{socket=ws;ws.on('error',()=>{});ws.on('message',raw=>inbox.push(JSON.parse(String(raw))));});
-  child=spawn(process.execPath,[path.join(root,manifest.CodePath),'127.0.0.1',String(server.address().port),'en'],{cwd:root,stdio:'ignore',windowsHide:true});
+  child=spawn(process.execPath,[path.join(root,manifest.CodePath),'127.0.0.1',String(server.address().port),'en'],{cwd:root,stdio:'ignore',windowsHide:true,env:{...process.env,DECKFORGE_PROBE_DIAL_LOG:logPath}});
   const next=async pred=>{
    const end=Date.now()+5000;
    while(Date.now()<end){const i=inbox.findIndex(pred);if(i>=0)return inbox.splice(i,1)[0];if(child.exitCode!==null)throw Error('plugin exited '+child.exitCode);await sleep(10);}
@@ -42,7 +44,7 @@ async function main(){
    gifbase64:[{type:0,state:0},{type:3,gifdata:expectedData('motion.gif','image/gif')},{type:0,state:0}],
    marquee:[{type:0,state:0},{type:4,gifpath:'./assets/marquee.gif'},{type:0,state:0}]
   };
-  assert.equal(manifest.Version,'0.1.3');assert.equal(manifest.Actions.length,25);
+  assert.equal(manifest.Version,'0.1.4');assert.equal(manifest.Actions.length,25);
   for(const [i,action] of manifest.Actions.slice(1,8).entries()){
    const kind=action.UUID.split('.').pop(),ctx={uuid:action.UUID,key:i+'_1',actionid:'extra-'+i};
    const check=async exp=>{const m=await next(m=>m.code===undefined&&(exp.cmd?m.cmd===exp.cmd&&m.param?.actionid===ctx.actionid:m.cmd==='state'&&m.param?.statelist?.some(s=>s.actionid===ctx.actionid)));const v=exp.cmd?m.param:m.param.statelist[0];assert.equal(v.uuid,ctx.uuid);assert.equal(v.key,ctx.key);for(const [k,value] of Object.entries(exp))if(k!=='cmd')assert.equal(v[k],value);};
@@ -73,6 +75,15 @@ async function main(){
   const feedback=async(label,icon)=>{const m=await msg('setFeedback',dial);assert.equal(m.layout.title.text,label);assert.equal(m.layout.icon.value,'assets/'+icon+'.png');};
   await feedback('READY','even');
   for(const [cmd,extra,label,icon] of [['dialrotate',{rotateEvent:'right'},'R 1','odd'],['dialrotate',{rotateEvent:'left'},'L 0','even'],['dialdown',{},'DOWN 0','odd'],['dialrotate',{rotateEvent:'hold-right'},'HR 1','even'],['dialrotate',{rotateEvent:'hold-left'},'HL 0','odd'],['dialup',{},'UP 0','even']]){send(cmd,dial,extra);await feedback(label,icon);}
+  send('dialdown',dial);await feedback('DOWN 0','odd');await sleep(850);send('dialup',dial);await feedback('UP 0','even');
+  // A long hold and a deliberately coalesced pair must remain distinguishable in logs.
+  send('dialdown',dial);send('dialup',dial);await feedback('DOWN 0','odd');await feedback('UP 0','even');
+  const rows=fs.readFileSync(logPath,'utf8').trim().split('\n').map(JSON.parse);
+  const events=rows.filter(r=>r.event==='sdk-event');const ups=events.filter(r=>r.kind==='up');
+  assert.equal(ups.length,3);assert(ups[1].downUpMs>=800);assert(ups[2].downUpMs<500);
+  assert(events.some(r=>r.kind==='hold-left'&&r.sinceDownMs!==null));
+  for(const e of events){const raw=rows.find(r=>r.event==='ws-receive'&&r.seq===e.seq-1);assert(raw&&raw.ms<=e.ms);const f=rows.find(r=>r.event==='feedback-request'&&r.seq===e.seq+1);assert(f&&f.ms>=e.ms);}
+  assert.equal(new Set(rows.map(r=>r.session)).size,1);console.log('REFERENCE_DIAL_TRACE_OK: raw receive, SDK callback, feedback request, hold duration and burst');
   const http=ctxFor('http');send('add',http);await expectTitle(http,'READY');press(http);await expectTitle(http,'WAIT');await expectTitle(http,'OK');
   const gw=ctxFor('globalwrite'),gr=ctxFor('globalread');send('add',gw);await msg('getGlobalSettings',gw);await expectTitle(gw,'G ?');send('didReceiveGlobalSettings',gw,{settings:{probeCount:7}});await expectTitle(gw,'G 7');send('add',gr);await msg('getGlobalSettings',gr);await expectTitle(gr,'G 7');press(gw);assert.equal((await msg('setGlobalSettings',gw)).settings.probeCount,8);await expectTitle(gw,'WAIT');await expectTitle(gr,'WAIT');await msg('getGlobalSettings',gw);send('didReceiveGlobalSettings',gw,{settings:{probeCount:8}});await expectTitle(gw,'G 8');await expectTitle(gr,'G 8');press(gr);await msg('getGlobalSettings',gr);
   const page=ctxFor('page');send('add',page);await expectTitle(page,'P 0');press(page);await expectTitle(page,'P 1');send('setactive',page,{active:false});press(page);await sleep(150);assert(!inbox.some(m=>m.cmd==='setTitle'&&m.code===undefined&&m.param?.actionid===page.actionid));send('setactive',page,{active:true});await expectTitle(page,'P 1');
@@ -90,6 +101,7 @@ async function main(){
   socket?.terminate();
   if(child&&child.exitCode===null){child.kill();await Promise.race([new Promise(resolve=>child.once('exit',resolve)),sleep(2000)]);}
   await new Promise(resolve=>server.close(resolve));
+  require('node:fs').rmSync(logDir,{recursive:true,force:true});
  }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,4 +1,4 @@
-# DeckForge Reference Probe 0.1.3
+# DeckForge Reference Probe 0.1.4
 
 Independent plugin, not Ulanzi-certified and not built into DeckForge II. Existing vendored Node SDK unchanged. No direct device access, installer, or DeckForge-specific API. Explicit test actions can send OS media keys, launch Calculator, send Ctrl+A and open a browser.
 
@@ -34,6 +34,8 @@ New actions (retain 01–14):
 - 25: open example.com via official SDK. SENT means request sent.
 CI uses a mock host, actual loopback HTTP and mocked OS process dispatch; no volume/launch/hotkey changes on CI. Official simulator and real rendering separate.
  
+Studio trial 0.1.3: 17/18 checks passed. Dial down appeared only briefly at release, immediately followed by UP; while held the display remained UP. Rotation, held rotation, release, encoder display and every other check passed. Cause unknown. Windows CI #4 passed.
+0.1.4 retains all 25 actions and the original 15 feedback behavior. Dial trace appends JSONL to the Node OS temp directory (normally %TEMP% on Windows), filename DeckForge-Reference-Probe-dial.jsonl. Each session has unique ID; raw WebSocket receive, SDK callback, feedback request, elapsed down/up and held rotations recorded. No claim that feedback request means physical display; no USB timing capture. Test short click, 3s and 5s holds without rotation, then held rotations; observe editor and device while held and report. Close Studio before copying log; optional prior log rename while closed. CI mock tests distinguish 850ms hold from immediately consecutive messages. Logging adds small overhead. 
 Official V3.1 setTitle requires Studio 3.3.0+; legacy test actions remain available, manifest minimum unchanged to permit legacy comparisons. Report Studio version, editor and device results separately. Do not assume title failure is caused by version.
 References: https://github.com/UlanziTechnology/plugin-common-node and https://github.com/UlanziTechnology/UlanziDeckPlugin-SDK
 
