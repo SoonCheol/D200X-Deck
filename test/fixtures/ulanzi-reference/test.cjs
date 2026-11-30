@@ -42,7 +42,7 @@ async function main(){
    gifbase64:[{type:0,state:0},{type:3,gifdata:expectedData('motion.gif','image/gif')},{type:0,state:0}],
    marquee:[{type:0,state:0},{type:4,gifpath:'./assets/marquee.gif'},{type:0,state:0}]
   };
-  assert.equal(manifest.Version,'0.1.2');assert.equal(manifest.Actions.length,14);
+  assert.equal(manifest.Version,'0.1.3');assert.equal(manifest.Actions.length,25);
   for(const [i,action] of manifest.Actions.slice(1,8).entries()){
    const kind=action.UUID.split('.').pop(),ctx={uuid:action.UUID,key:i+'_1',actionid:'extra-'+i};
    const check=async exp=>{const m=await next(m=>m.code===undefined&&(exp.cmd?m.cmd===exp.cmd&&m.param?.actionid===ctx.actionid:m.cmd==='state'&&m.param?.statelist?.some(s=>s.actionid===ctx.actionid)));const v=exp.cmd?m.param:m.param.statelist[0];assert.equal(v.uuid,ctx.uuid);assert.equal(v.key,ctx.key);for(const [k,value] of Object.entries(exp))if(k!=='cmd')assert.equal(v[k],value);};
@@ -69,6 +69,21 @@ async function main(){
   const fake={onConnected:f=>events.connected=f,onAdd:f=>events.add=f,onParamFromApp:f=>events.param=f,onDidReceiveSettings:f=>events.settings=f,onClose:f=>events.close=f,connect:()=>{},getSettings:()=>saved.push('get'),setSettings:s=>saved.push(s.label)};
   vm.runInNewContext(fs.readFileSync(path.join(root,'inspector','inspector.js'),'utf8'),{document:{getElementById:id=>els[id]},$UD:fake});
   events.connected();assert.equal(saved[0],'get');events.settings({settings:{label:'Restored'}});assert.equal(els.label.value,'Restored');els.label.value='New';handlers.click();assert.equal(saved[1],'New');events.close();assert.equal(els.save.disabled,true);
+  const dial=ctxFor('dial');send('add',dial);assert.equal((await msg('setFeedbackLayout',dial)).layout,'$UA1');
+  const feedback=async(label,icon)=>{const m=await msg('setFeedback',dial);assert.equal(m.layout.title.text,label);assert.equal(m.layout.icon.value,'assets/'+icon+'.png');};
+  await feedback('READY','even');
+  for(const [cmd,extra,label,icon] of [['dialrotate',{rotateEvent:'right'},'R 1','odd'],['dialrotate',{rotateEvent:'left'},'L 0','even'],['dialdown',{},'DOWN 0','odd'],['dialrotate',{rotateEvent:'hold-right'},'HR 1','even'],['dialrotate',{rotateEvent:'hold-left'},'HL 0','odd'],['dialup',{},'UP 0','even']]){send(cmd,dial,extra);await feedback(label,icon);}
+  const http=ctxFor('http');send('add',http);await expectTitle(http,'READY');press(http);await expectTitle(http,'WAIT');await expectTitle(http,'OK');
+  const gw=ctxFor('globalwrite'),gr=ctxFor('globalread');send('add',gw);await msg('getGlobalSettings',gw);await expectTitle(gw,'G ?');send('didReceiveGlobalSettings',gw,{settings:{probeCount:7}});await expectTitle(gw,'G 7');send('add',gr);await msg('getGlobalSettings',gr);await expectTitle(gr,'G 7');press(gw);assert.equal((await msg('setGlobalSettings',gw)).settings.probeCount,8);await expectTitle(gw,'WAIT');await expectTitle(gr,'WAIT');await msg('getGlobalSettings',gw);send('didReceiveGlobalSettings',gw,{settings:{probeCount:8}});await expectTitle(gw,'G 8');await expectTitle(gr,'G 8');press(gr);await msg('getGlobalSettings',gr);
+  const page=ctxFor('page');send('add',page);await expectTitle(page,'P 0');press(page);await expectTitle(page,'P 1');send('setactive',page,{active:false});press(page);await sleep(150);assert(!inbox.some(m=>m.cmd==='setTitle'&&m.code===undefined&&m.param?.actionid===page.actionid));send('setactive',page,{active:true});await expectTitle(page,'P 1');
+  const hk=ctxFor('hotkey');send('add',hk);await expectTitle(hk,'READY');press(hk);assert.equal((await next(m=>m.cmd==='hotkey'&&m.code===undefined)).keylist,'Ctrl+A');await expectTitle(hk,'SENT');
+  const url=ctxFor('url');send('add',url);await expectTitle(url,'READY');press(url);assert.equal((await next(m=>m.cmd==='openurl'&&m.code===undefined)).url,'https://example.com');await expectTitle(url,'SENT');
+  const {pathToFileURL}=require('node:url'),{EventEmitter}=require('node:events');
+  const {systemRequest,runSystem}=await import(pathToFileURL(path.join(root,'system.js')).href);
+  for(const [kind,code] of [['volumeup',175],['volumedown',174],['mute',173]]){const r=systemRequest(kind);assert(r.args.at(-1).includes('keybd_event('+code+','));await runSystem(kind,{platform:'win32',exec:(file,args,opts,cb)=>{assert.equal(file,r.file);assert.deepEqual(args,r.args);cb(null);}});}
+  await runSystem('launch',{platform:'win32',start:(file,args)=>{assert(file.toLowerCase().endsWith('calc.exe'));const p=new EventEmitter();p.unref=()=>{};queueMicrotask(()=>p.emit('spawn'));return p;}});
+  await assert.rejects(runSystem('mute',{platform:'linux'}),/Windows only/);
+  console.log('REFERENCE_ENCODER_SYSTEM_OK: encoder events/feedback, loopback HTTP, global settings, active lifecycle, SDK hotkey/url, mocked OS process dispatch');
   console.log('REFERENCE_LIFECYCLE_OK: clock, timer, settings, inspector contract, down/up/hold');
   console.log('REFERENCE_COUNTER_OK: official SDK registration, run once, independent instances, active/clear lifecycle');
  }finally{

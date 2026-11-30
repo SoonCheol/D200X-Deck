@@ -1,6 +1,6 @@
-# DeckForge Reference Probe 0.1.2
+# DeckForge Reference Probe 0.1.3
 
-Independent plugin, not Ulanzi-certified and not built into DeckForge II. Existing vendored Node SDK unchanged. No device access, application control, installer, or DeckForge-specific API.
+Independent plugin, not Ulanzi-certified and not built into DeckForge II. Existing vendored Node SDK unchanged. No direct device access, installer, or DeckForge-specific API. Explicit test actions can send OS media keys, launch Calculator, send Ctrl+A and open a browser.
 
 Studio trial of 0.1.0: installed, mounted and alternated blue/green on each press; numbers did not display, including a newly mounted second button. Instance isolation is not yet confirmed. Body 0.3.16: user confirmed Qt dialog/unlock, continuous marquee speed/spacing, HA GIF. Long-term USB stability pending.
 
@@ -21,6 +21,18 @@ New actions (retain 01–08):
 - 13 Key Up: counts only release events.
 - 14 Long Press: HOLD while pressed, SHORT on release before 700ms, LONG on release at/after 700ms.
 Official HTML SDK (unmodified) from https://github.com/UlanziTechnology/plugin-common-html/tree/0aeb6a26b43cd45b8a5426689ca6e59c1a36b43d, Apache-2.0 license included. Inspector structure based on official Analog Clock; settings messages compared with simulator clients.js. Mock tests do not establish actual inspector rendering or persistence.
+ 
+Studio trial 0.1.2: user confirmed all 12 checks (clock, timer, inspector, saved settings after restart, down/up/short/long). Windows CI #3 passed.
+New actions (retain 01–14):
+- 15 Dial: assign to a physical encoder, not keypad. R/L count +1/-1 per event, DOWN/UP, HR/HL held rotation; feedback icon alternates on each recognized event. D200X encoder display capability must be tested; not inferred from mock.
+- 16/17/18: Windows volume up/down/mute via ordinary Node child-process and Windows media virtual keys (not a proprietary SDK). Compare Windows volume indicator. OK means process returned successfully, not verified volume change.
+- 19: launch Calculator. OK means process spawned, not verified UI.
+- 20: GET a private ephemeral loopback HTTP endpoint in the plugin; verify WAIT then OK. No external internet dependency; remote HTTP untested.
+- 21/22: mount both, 21 increments host-stored global count, 22 requests saved count. Both should agree after response; restart Studio and verify persistence.
+- 23: press twice, change page and return, check P 2 and press again. If host clears rather than deactivates, counter resets by design; report event behavior instead of claiming persistence.
+- 24: focus a disposable Notepad document before pressing; Ctrl+A via official SDK. SENT means request sent.
+- 25: open example.com via official SDK. SENT means request sent.
+CI uses a mock host, actual loopback HTTP and mocked OS process dispatch; no volume/launch/hotkey changes on CI. Official simulator and real rendering separate.
  
 Official V3.1 setTitle requires Studio 3.3.0+; legacy test actions remain available, manifest minimum unchanged to permit legacy comparisons. Report Studio version, editor and device results separately. Do not assume title failure is caused by version.
 References: https://github.com/UlanziTechnology/plugin-common-node and https://github.com/UlanziTechnology/UlanziDeckPlugin-SDK

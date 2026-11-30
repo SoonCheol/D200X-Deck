@@ -5,7 +5,7 @@
   "Category": "DeckForge Reference Probe",
   "Icon": "assets/even.svg",
   "CategoryIcon": "assets/even.svg",
-  "Version": "0.1.2",
+  "Version": "0.1.3",
   "UUID": "com.deckforge.reference.probe",
   "Type": "JavaScript",
   "CodePath": "app.js",
@@ -276,6 +276,229 @@
       "UUID": "com.deckforge.reference.probe.hold",
       "Icon": "assets/even.svg",
       "Tooltip": "Release before 700ms: SHORT; hold at least 700ms: LONG.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "15 Dial - all events",
+      "UUID": "com.deckforge.reference.probe.dial",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Rotate left/right; push/release; hold and rotate. Encoder feedback.",
+      "Controllers": [
+        "Encoder"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ],
+      "Encoder": {
+        "layout": "$UA1"
+      }
+    },
+    {
+      "Name": "16 Volume Up",
+      "UUID": "com.deckforge.reference.probe.volumeup",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Windows volume up one media key.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "17 Volume Down",
+      "UUID": "com.deckforge.reference.probe.volumedown",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Windows volume down one media key.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "18 Mute",
+      "UUID": "com.deckforge.reference.probe.mute",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Windows toggle mute.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "19 Launch Calculator",
+      "UUID": "com.deckforge.reference.probe.launch",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Launch Windows Calculator.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "20 HTTP - loopback",
+      "UUID": "com.deckforge.reference.probe.http",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Real local HTTP GET and JSON response.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "21 Global - increment",
+      "UUID": "com.deckforge.reference.probe.globalwrite",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Increment shared global count via host.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "22 Global - read",
+      "UUID": "com.deckforge.reference.probe.globalread",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Read host global count.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "23 Page Lifecycle",
+      "UUID": "com.deckforge.reference.probe.page",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Count presses; preserve count across active/inactive events.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "24 SDK Hotkey",
+      "UUID": "com.deckforge.reference.probe.hotkey",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Send Ctrl+A to focused Windows application; test in Notepad.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "25 SDK Open URL",
+      "UUID": "com.deckforge.reference.probe.url",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Open example.com in browser via official SDK.",
       "Controllers": [
         "Keypad"
       ],
