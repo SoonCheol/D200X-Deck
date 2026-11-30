@@ -98,7 +98,7 @@ jobs:
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: DeckForge-II-0.3.3-Beta-Windows
+          name: DeckForge-II-0.3.4-Beta-Windows
           path: app/dist-ii-lab/DeckForge II-win32-x64/
           if-no-files-found: error
 
@@ -112,7 +112,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx --no-install electron-builder --projectDir deckforge-ii-lab-build --win nsis --x64 --publish never
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $file = 'dist-ii-installer/DeckForge-II-0.3.3-Setup-win-x64.exe'
+          $file = 'dist-ii-installer/DeckForge-II-0.3.4-Setup-win-x64.exe'
           if (!(Test-Path $file) -or (Get-Item $file).Length -lt 30MB) { throw 'II installer missing or unexpectedly small' }
           $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
@@ -123,8 +123,8 @@ jobs:
           Get-FileHash $file -Algorithm SHA256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: DeckForge-II-0.3.3-Setup-win-x64
-          path: app/dist-ii-installer/DeckForge-II-0.3.3-Setup-win-x64.exe
+          name: DeckForge-II-0.3.4-Setup-win-x64
+          path: app/dist-ii-installer/DeckForge-II-0.3.4-Setup-win-x64.exe
           archive: false
           if-no-files-found: error
       - name: Publish II beta installer
@@ -134,15 +134,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $tag = 'deckforge-ii-v0.3.3'
-          $asset = 'DeckForge-II-0.3.3-Setup-win-x64.exe'
+          $tag = 'deckforge-ii-v0.3.4'
+          $asset = 'DeckForge-II-0.3.4-Setup-win-x64.exe'
           $existing = gh release list --limit 100 --json tagName | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Release list failed' }
           if ($existing.tagName -contains $tag) {
             $release = gh release view $tag --json targetCommitish,assets,isDraft,isPrerelease | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0 -or $release.targetCommitish -ne $env:GITHUB_SHA -or $release.isDraft -or -not $release.isPrerelease -or $release.assets.name -notcontains $asset) { throw 'Existing II release does not match build' }
           } else {
-            gh release create $tag "app/dist-ii-installer/$asset" --target $env:GITHUB_SHA --title 'DeckForge II 0.3.3 Beta' --notes "II beta build $env:GITHUB_SHA" --prerelease --latest=false
+            gh release create $tag "app/dist-ii-installer/$asset" --target $env:GITHUB_SHA --title 'DeckForge II 0.3.4 Beta' --notes "II beta build $env:GITHUB_SHA" --prerelease --latest=false
             if ($LASTEXITCODE -ne 0) { throw 'II beta publication failed' }
           }
           gh release view $tag --json url,assets

@@ -135,7 +135,7 @@ async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icon
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
- log('start',{version:'0.3.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.3.4',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -164,7 +164,7 @@ app.whenReady().then(async()=>{
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
- handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.4'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.5'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
  handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
  handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
   const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
@@ -260,7 +260,7 @@ app.whenReady().then(async()=>{
   assert(geometry.testHeight>0&&geometry.cardTop>=geometry.inspectorTop&&geometry.bottomGap>=20,JSON.stringify(geometry));
   console.log('COMPACT_LAYOUT_OK: '+JSON.stringify(geometry));
   const deckGeometry=await run(`(()=>{const canvas=document.querySelector('.canvas'),grid=document.querySelector('#key-grid'),key=grid.querySelector('.deck-key:not(.wide)'),r=key.getBoundingClientRect(),c=canvas.getBoundingClientRect(),g=grid.getBoundingClientRect(),s=getComputedStyle(grid);return {viewport:innerHeight,width:r.width,height:r.height,top:g.top-c.top,gap:parseFloat(s.columnGap)};})()`);
-  const expectedEdge=Math.max(52,Math.min(74,deckGeometry.viewport/10)),expectedGap=Math.max(7,Math.min(11,deckGeometry.viewport*.012));assert(Math.abs(deckGeometry.width-expectedEdge)<=1&&Math.abs(deckGeometry.height-expectedEdge)<=1&&Math.abs(deckGeometry.gap-expectedGap)<=1&&deckGeometry.top>=10&&deckGeometry.top<=18,'DeckForge keypad geometry: '+JSON.stringify(deckGeometry));
+  const expectedEdge=Math.max(56,Math.min(80,deckGeometry.viewport*.11)),expectedGap=Math.max(7,Math.min(11,deckGeometry.viewport*.012));assert(Math.abs(deckGeometry.width-expectedEdge)<=1&&Math.abs(deckGeometry.height-expectedEdge)<=1&&Math.abs(deckGeometry.gap-expectedGap)<=1&&deckGeometry.top>=10&&deckGeometry.top<=18,'DeckForge II keypad geometry: '+JSON.stringify(deckGeometry));
   console.log('DECKFORGE_KEYPAD_SIZE_OK: '+JSON.stringify(deckGeometry));
   assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
@@ -511,7 +511,7 @@ app.whenReady().then(async()=>{
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=update]').click()");
-  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.4')");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.5')");
   assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
   console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");
