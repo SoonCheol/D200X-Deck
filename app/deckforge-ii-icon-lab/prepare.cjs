@@ -31,15 +31,23 @@ const mm=path.join(manager,'main.cjs');fs.writeFileSync(mm,fs.readFileSync(mm,'u
 let mmSource=fs.readFileSync(mm,'utf8');
 mmSource=replace(mmSource,"return (await readSaved(id))?.data||null;","if(integratedBridge)return integratedBridge('read-icon',id);return (await readSaved(id))?.data||null;");
 mmSource=replace(mmSource,"if(!safeId(id))return {status:'invalid',id};","if(!safeId(id))return {status:'invalid',id};if(integratedBridge)return integratedBridge('collect-icon',id);");
+mmSource=replace(mmSource," managerHandle('fusion-tooltip-read',"," managerHandle('fusion-command-insert',async(event,cmd)=>{if(!embeddedPanel||event.sender!==embeddedPanel.webContents||!integratedBridge||!safeId(cmd?.id)||typeof cmd.name!=='string'||!cmd.name.trim()||cmd.name.length>200)return false;return integratedBridge('insert-command',{id:cmd.id,name:cmd.name});});\n managerHandle('fusion-tooltip-read',");
 fs.writeFileSync(mm,mmSource);
 const mp=path.join(manager,'preload.cjs'),mr=path.join(manager,'renderer.js');
-fs.writeFileSync(mp,replace(fs.readFileSync(mp,'utf8')," icon:id=>"," onArtworkChanged:fn=>ipcRenderer.on('ii:fusion-artwork-changed',()=>fn()),\n icon:id=>"));
+fs.writeFileSync(mp,replace(fs.readFileSync(mp,'utf8')," icon:id=>"," onArtworkChanged:fn=>ipcRenderer.on('ii:fusion-artwork-changed',()=>fn()),\n insertCommand:cmd=>ipcRenderer.invoke('fusion-command-insert',cmd),\n icon:id=>"));
 let mrSource=fs.readFileSync(mr,'utf8').replace(/\r\n/g,'\n');
 mrSource=replace(mrSource,'void collectVisibleFusionIconsAutomatically();','/* II: only explicit manual collection. */');
 mrSource=replace(mrSource,'const iconCache=new Map(),iconPending=new Set();','const iconCache=new Map(),iconPending=new Set();let artGeneration=0;window.fusionManager.onArtworkChanged(()=>{artGeneration++;iconCache.clear();iconPending.clear();render();});');
 mrSource=replace(mrSource,'iconPending.add(id);\n window.fusionManager.icon(id).then(data=>{','const generation=artGeneration;iconPending.add(id);\n window.fusionManager.icon(id).then(data=>{if(generation!==artGeneration)return;');
 mrSource=replace(mrSource,"}).catch(()=>{if(!iconCache.has(id))iconCache.set(id,null)}).finally(()=>iconPending.delete(id));","}).catch(()=>{if(generation===artGeneration&&!iconCache.has(id))iconCache.set(id,null)}).finally(()=>{if(generation===artGeneration)iconPending.delete(id);});");
+mrSource=replace(mrSource,"   card.onclick=()=>{showDetail(v)};\n   card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showDetail(v)}};\n   card.ondragstart=e=>{","   card.dataset.commandId=v.id;\n   let didDrag=false,inserting=false;\n   card.addEventListener('pointerdown',()=>{didDrag=false;hideTooltip();});\n   const insert=async()=>{if(inserting)return;inserting=true;hideTooltip();try{const ok=await window.fusionManager.insertCommand({id:v.id,name:v.ko||v.name||v.id});$('exploreStatus').textContent=ok?'명령 삽입 · 속성창에서 저장하세요.':'먼저 Fusion 명령을 등록할 버튼을 선택하세요.';}catch(e){$('exploreStatus').textContent=String(e.message||e);}finally{inserting=false;}};\n   card.onclick=()=>{if(!didDrag)void insert();};\n   card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)void insert();}};\n   card.ondragstart=e=>{didDrag=true;");
+mrSource=replace(mrSource,'클릭하여 상세 정보, 드래그하여 등록','클릭 또는 드래그하여 삽입');
+mrSource=replace(mrSource,"const description=await window.fusionManager.readTooltip(v.id).catch(()=>'');","const description=String(await window.fusionManager.readTooltip(v.id).catch(()=>'')).replace(/<br\\s*\\/?\\s*>/gi,'\\n').replace(/<\\/p\\s*>/gi,'\\n').replace(/<[^>]*>/g,'');");
 fs.writeFileSync(mr,mrSource);
+const managerHtml=path.join(manager,'index.html');let managerHtmlSource=fs.readFileSync(managerHtml,'utf8');
+managerHtmlSource=replace(managerHtmlSource,'.command-card .cmd-art{width:24px;height:24px;object-fit:contain;pointer-events:none}','.command-card .cmd-art{width:28px;height:28px;object-fit:contain;flex-shrink:0;pointer-events:none}');
+managerHtmlSource=replace(managerHtmlSource,'.command-card .cmd-art-missing{width:24px;height:24px;','.command-card .cmd-art-missing{width:28px;height:28px;flex-shrink:0;');
+fs.writeFileSync(managerHtml,managerHtmlSource);
 function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n')));}
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
@@ -56,6 +64,8 @@ change('deck-core.js',s=>{s=replace(s,"const PLUGIN_ACTION_IDS=['ha-toggle','sd-
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
 change('editor.js',s=>{
  s=replace(s,"document.title='DeckForge '+version+' — D200X 편집기';","document.title='DeckForge II '+version+' Beta';");
+ // Hover during drag is visual only; do not select or persist a physical target.
+ s=replace(s,"    button.addEventListener(\"dragenter\",()=>{\n      // Reveal the gesture targets below while an action is dragged over\n      // the physical button/knob, without replacing the drop target.\n      if(state.selected!==index){\n        if(inspectorSession?.dirty)return;\n        state.selected=index;controlGesture='down';\n        persist();renderControlInspector();\n      }\n    });","    button.addEventListener(\"dragenter\",event=>{if(Array.from(event.dataTransfer?.types||[]).includes('application/x-d200x-action'))button.classList.add('drag-over');});");
  // Reuse the original embedded Fusion panel geometry and integrate the II inspector transaction.
  s=replace(s,"  if($('inspector')?.contains(target))return true;","  if($('inspector')?.contains(target)||target?.closest?.('#fusion-inline-panel'))return true;");
  s=replace(s,"  document.querySelectorAll('.inspector-save,.inspector-cancel').forEach(button=>{button.disabled=!dirty;});","  document.querySelectorAll('.inspector-save,.inspector-cancel').forEach(button=>{button.disabled=!dirty&&!window.IIFusion.panelOpen();});");
