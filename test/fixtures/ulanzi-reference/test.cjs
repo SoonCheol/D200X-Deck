@@ -78,11 +78,12 @@ async function main(){
   send('dialdown',dial);await feedback('DOWN 0','odd');await sleep(850);send('dialup',dial);await feedback('UP 0','even');
   // A long hold and a deliberately coalesced pair must remain distinguishable in logs.
   send('dialdown',dial);send('dialup',dial);await feedback('DOWN 0','odd');await feedback('UP 0','even');
+  await sleep(100);
   const rows=fs.readFileSync(logPath,'utf8').trim().split('\n').map(JSON.parse);
-  const events=rows.filter(r=>r.event==='sdk-event');const ups=events.filter(r=>r.kind==='up');
+  const dialEvents=rows.filter(r=>r.event==='sdk-event');const ups=dialEvents.filter(r=>r.kind==='up');
   assert.equal(ups.length,3);assert(ups[1].downUpMs>=800);assert(ups[2].downUpMs<500);
-  assert(events.some(r=>r.kind==='hold-left'&&r.sinceDownMs!==null));
-  for(const e of events){const raw=rows.find(r=>r.event==='ws-receive'&&r.seq===e.seq-1);assert(raw&&raw.ms<=e.ms);const f=rows.find(r=>r.event==='feedback-request'&&r.seq===e.seq+1);assert(f&&f.ms>=e.ms);}
+  assert(dialEvents.some(r=>r.kind==='hold-left'&&r.sinceDownMs!==null));
+  for(const e of dialEvents){const raw=rows.find(r=>r.event==='ws-receive'&&r.seq===e.seq-1);assert(raw&&raw.ms<=e.ms);const f=rows.find(r=>r.event==='feedback-request'&&r.seq===e.seq+1);assert(f&&f.ms>=e.ms);}
   assert.equal(new Set(rows.map(r=>r.session)).size,1);console.log('REFERENCE_DIAL_TRACE_OK: raw receive, SDK callback, feedback request, hold duration and burst');
   const http=ctxFor('http');send('add',http);await expectTitle(http,'READY');press(http);await expectTitle(http,'WAIT');await expectTitle(http,'OK');
   const gw=ctxFor('globalwrite'),gr=ctxFor('globalread');send('add',gw);await msg('getGlobalSettings',gw);await expectTitle(gw,'G ?');send('didReceiveGlobalSettings',gw,{settings:{probeCount:7}});await expectTitle(gw,'G 7');send('add',gr);await msg('getGlobalSettings',gr);await expectTitle(gr,'G 7');press(gw);assert.equal((await msg('setGlobalSettings',gw)).settings.probeCount,8);await expectTitle(gw,'WAIT');await expectTitle(gr,'WAIT');await msg('getGlobalSettings',gw);send('didReceiveGlobalSettings',gw,{settings:{probeCount:8}});await expectTitle(gw,'G 8');await expectTitle(gr,'G 8');press(gr);await msg('getGlobalSettings',gr);
