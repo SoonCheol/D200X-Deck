@@ -53,6 +53,6 @@ jobs:
           if ($proc.ExitCode -ne 0 -or (Get-Content $stdout -Raw) -notmatch 'D200X_ANIMATION_TEST_OK:') { throw 'Packaged test failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: D200X-Animation-Test-0.1.0-Windows
+          name: D200X-Animation-Test-0.1.1-Windows
           path: app/dist-animation-test/D200X Animation Test-win32-x64/
           if-no-files-found: error
