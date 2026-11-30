@@ -2,8 +2,6 @@
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
 - 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
-- #44(0.3.8) Windows CI/설치본 게시 성공. 0.3.9: 검증 EXE 직접 분리 실행, spawn 확인 후 종료, 차단/실패 확인창과 로그, 취소/차단/실패/성공 순서 시험 추가. 실제 실패 원인·Windows 설치/재실행 미검증. 로컬 AI/신규 역분석 제외. 확보 자료 기반 SDK 개선 승인.
-- #46(0.3.10) Windows CI/설치본 게시 성공. 0.3.10: statelist 0~4 파서, UUID/key/actionid 라우팅, GIF Base64/URL, 동일 내부 SDK 응답 재사용·동시 요청 병합. CI 추가. 외부 실행/파일·manifest 연결/USB 부분 갱신/실기 마퀴 미검증. UI·USB 유지.
 - 0.3.11: 색상 견본 직접 클릭 → 실제 Qt QColorDialog(한글·다크, RGB/HSV/HEX/스포이드), 기존 팔레트/Chromium 피커 제거, 배경색 토글 유지, 확인/취소·사용자 색상 보존. Qt 공유 DLL/라이선스 배포 및 Windows CI 검증 추가. 실제 화면·스포이드 미검증.
 - #48(0.3.11) Windows CI 및 설치본 게시 성공. 별도 D200X Animation Test 0.1.0 승인: 13개 ON/OFF, GIF PAGE/KEY, Text/Font, PNG 주사율/압축/파일명, USB 정지, 관찰·로그. 본체/SDK 미변경; #1 GIF/ZIP 단위시험 성공, GUI 초기 실행 오류(상세 스택 미기록)로 실패. #2 GUI/포터블 CI 성공. 사용자 실기: 2/3 GIF·5 마퀴 GIF 작동, 4 텍스트 일부 정지, 6/7 전체 반복 시 이상/깜박임. 두 번째 JSONL 마지막 seq801 GIF 0x0d, freeze 이후 resume에 전송 없음.
 
@@ -34,3 +32,4 @@
 - 외부 호스트 01: 공식 SDK/시뮬레이터 및 Deck Open MIT 소스 비교, 별도 Node 원본 실행/등록/컨텍스트/이벤트/표시 라우팅/종료 모듈과 Windows CI 추가. 본체 연결·설치/속성·저장·USB·실기 미구현, CI 미확인. POP 후속 목표 문서화. 0.3.16 본체 불변.
 - 외부 호스트 01 Windows CI #1 성공: 동일 Probe 0.1.4 실제 프로세스/SDK 등록·이벤트·독립 컨텍스트·종료/재시작 시험 통과. 02: II userData 전용 원본 폴더 복사·SHA256 검증·중복 방지·manifest 목록/장치·컨트롤러 필터·신뢰 저장/철회·종료 후 복구용 이동 구현 및 자동 시험 추가. ZIP 설치·UI·실기 미구현, 본체 0.3.16 및 Probe/SDK 불변. 02 CI 미확인.
 - 외부 호스트 02 Windows CI #2 성공: 원본 복사/필터/신뢰/실제 설치 실행/삭제 백업 시험 통과. 03: 개별·전역 설정 원자 저장, 안정 actionid 복원, 공식 PI 메시지·전달, loopback 원본 HTML 제공 및 격리 Electron 창 어댑터 구현. Node 통신/실제 Electron 원본 PI 저장·재시작 CI 추가. 본체 UI 연결·ZIP·실기 미구현, CI 미확인. 0.3.16/Probe/SDK 불변. 사용자 기존 로드맵 범위 내 별도 승인 없이 진행 허용.
+- 외부 호스트 03 Windows CI #3 성공: 원본 Node SDK/HTML Electron 속성창 저장 및 재시작 복원 통과. 04a: 기존 sdk-state 파서 재사용 출력 모델, manifest 상태/제목/PNG·GIF path/Base64 및 원본 마퀴 바이트, encoder layout/feedback, 문서의 setImage path/Base64/clear, active/clear·중복 표시 제어. 공식 README 기준 setSettings 양쪽 전달/비활성 저장 방지 및 전역 알림 보완. 원본 Probe CI 추가. 실제 편집기/USB 연결, setImage source=state 및 기타 규격 확인 미완료. CI 미확인. 본체 0.3.16 불변.

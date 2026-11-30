@@ -26,6 +26,7 @@ jobs:
       - run: node --check app/deckforge-ii-plugin-host/registry.cjs
       - run: node app/deckforge-ii-plugin-host/registry.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - run: node app/deckforge-ii-plugin-host/settings.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+      - run: node app/deckforge-ii-plugin-host/visuals.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - name: Install existing Electron dependencies
         working-directory: app
         run: npm ci

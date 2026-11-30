@@ -99,13 +99,14 @@ class UlanziHost extends EventEmitter{
   const p=this._plugin(uuid),id=identity(c);if(!p.actions.has(id.uuid))throw Error('Unknown plugin action');
   const key=contextKey(id);if(p.contexts.has(key))throw Error('Context already mounted');
   const target={...id,active:true,settings:this.settings.getAction(p.uuid,id,settings)};p.contexts.set(key,target);
+  this.emit('context-mounted',{plugin:p.uuid,context:id,root:p.root,action:p.actions.get(id.uuid)});
   this._send(p,{cmd:'add',...id,param:target.settings});
   this._send(p,{cmd:'paramfromapp',...id,param:target.settings});
   this._send(p,{cmd:'setactive',...id,active:true});return id;
  }
  active(uuid,c,active){
   const p=this._plugin(uuid),t=this._context(p,c);if(typeof active!=='boolean')throw Error('Invalid active flag');
-  t.active=active;this._send(p,{cmd:'setactive',...identity(t),active});
+  t.active=active;this.emit('context-active',{plugin:p.uuid,context:identity(t),active});this._send(p,{cmd:'setactive',...identity(t),active});
  }
  input(uuid,c,cmd,extra={}){
   const p=this._plugin(uuid),t=this._context(p,c);
@@ -120,7 +121,7 @@ class UlanziHost extends EventEmitter{
  }
  clear(uuid,c){
   const p=this._plugin(uuid),t=this._context(p,c),id=identity(t);
-  this._send(p,{cmd:'clear',param:[id]});const k=contextKey(id);p.inspectors.get(k)?.close();p.inspectors.delete(k);p.contexts.delete(k);
+  this._send(p,{cmd:'clear',param:[id]});const k=contextKey(id);p.inspectors.get(k)?.close();p.inspectors.delete(k);p.contexts.delete(k);this.emit('context-cleared',{plugin:p.uuid,context:id});
  }
 
  async openInspector(uuid,c,{controller='Keypad',device='D200X'}={}){
@@ -171,14 +172,15 @@ class UlanziHost extends EventEmitter{
   if(m.cmd==='getGlobalSettings'){this._sendSocket(source,{cmd:'didReceiveGlobalSettings',...id,settings:this.settings.getGlobal(p.uuid)});return true;}
   if(m.cmd==='setSettings'||m.cmd==='paramfromplugin'){
    const value=m.cmd==='setSettings'?m.settings:m.param;
+   if(m.cmd==='setSettings'&&!t.active){this._sendSocket(source,{...m,code:1,cmdType:'NOTIFY'});return true;}
    this.settings.setAction(p.uuid,id,value);t.settings=structuredClone(value);
    const result=m.cmd==='setSettings'?{cmd:'didReceiveSettings',...id,settings:t.settings}:{cmd:'paramfromplugin',...id,param:t.settings};
-   ack();this._sendSocket(other,result);this.emit('settings',{plugin:p.uuid,context:id,settings:structuredClone(t.settings)});return true;
+   ack();this._sendSocket(other,result);if(m.cmd==='setSettings')this._sendSocket(source,result);this.emit('settings',{plugin:p.uuid,context:id,settings:structuredClone(t.settings)});return true;
   }
   if(m.cmd==='setGlobalSettings'){
    this.settings.setGlobal(p.uuid,m.settings);ack();
-   if(inspector)this._send(p,{cmd:'didReceiveGlobalSettings',uuid:p.uuid,key:'',actionid:'',settings:m.settings});
-   else for(const i of p.inspectors.values())this._sendSocket(i.socket,{cmd:'didReceiveGlobalSettings',...i.context,settings:m.settings});
+   this._send(p,{cmd:'didReceiveGlobalSettings',...(inspector?{uuid:p.uuid,key:'',actionid:''}:id),settings:m.settings});
+   for(const i of p.inspectors.values())this._sendSocket(i.socket,{cmd:'didReceiveGlobalSettings',...i.context,settings:m.settings});
    return true;
   }
   if((m.cmd==='sendToPlugin'&&!inspector)||(m.cmd==='sendToPropertyInspector'&&inspector))throw Error('Invalid message direction');
@@ -217,7 +219,7 @@ class UlanziHost extends EventEmitter{
     });
    }
    if(p.server)await new Promise(resolve=>p.server.close(()=>resolve()));
-   p.contexts.clear();if(this.plugins.get(uuid)===p)this.plugins.delete(uuid);
+   p.contexts.clear();if(this.plugins.get(uuid)===p)this.plugins.delete(uuid);this.emit('plugin-stopped',p.uuid);
   })();return p.stopPromise;
  }
  async close(){this.closed=true;await Promise.all([...this.plugins.keys()].map(uuid=>this.stop(uuid)));}
