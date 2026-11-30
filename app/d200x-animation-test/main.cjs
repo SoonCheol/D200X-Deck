@@ -88,11 +88,18 @@ async function selfTest(){
  const restored=packets.slice(count);assert(restored.some(x=>x.kind==='page'),'resume must resend baseline');assert(restored.some(x=>x.kind==='key'&&x.slots[0]===5&&x.formats[0]==='gif'),'resume must restore GIF');
  assert.equal(restored.filter(x=>x.kind==='key'&&x.slots[0]===5&&x.formats[0]==='gif').length,1,'unrelated toggle must not resend GIF');
  assert.equal(restored.filter(x=>x.kind==='page').length,1,'blocked PAGE must not resend images');
- console.log('D200X_ANIMATION_TEST_OK: actual renderer toggles, GIF page/key, native text, PNG key, independent off, freeze, keepalive, resume restore, GIF/PAGE isolation; mocked HID only');
+ const multiStart=packets.length;
+ const multi=await run(`(async()=>{try{await window.animationMultiSelfTest();return {ok:true};}catch(e){return {ok:false,message:String(e?.stack||e)};}})()`);assert.equal(multi.ok,true,multi.message);
+ const load=packets.slice(multiStart);assert.equal(load.filter(x=>x.kind==='page').length,1,'multi mode baseline only');
+ const gifs=load.filter(x=>x.kind==='key'&&x.formats[0]==='gif');assert.deepEqual(gifs.map(x=>x.slots[0]),Array.from({length:13},(_,i)=>i+1),'each GIF uploaded once in order');
+ assert.equal(new Set(gifs.map(x=>x.manifest[Object.keys(x.manifest)[0]].ViewParam[0].Icon)).size,13,'distinct GIF file names');
+ const off=load.filter(x=>x.kind==='key'&&x.formats[0]==='png');assert.equal(off.length,1);assert.deepEqual(off[0].slots,[7]);
+ const idleCount=packets.length;await new Promise(r=>setTimeout(r,300));assert.equal(packets.length,idleCount,'multi mode no periodic image upload');
+ console.log('D200X_ANIMATION_TEST_OK: actual renderer toggles, GIF page/key, native text, PNG key, independent off, freeze, keepalive, resume restore, GIF/PAGE isolation, 13 concurrent GIFs with independent KEY writes; mocked HID only');
  app.exit(0);
 }
 if(!mock&&!app.requestSingleInstanceLock()){app.quit();}else app.whenReady().then(async()=>{
- win=new BrowserWindow({width:1180,height:860,minWidth:840,minHeight:650,show:!mock,title:'D200X Animation Test 0.1.1',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+ win=new BrowserWindow({width:1180,height:860,minWidth:840,minHeight:650,show:!mock,title:'D200X Animation Test 0.1.2',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
  win.webContents.on('console-message',(_event,details)=>{if(mock||details.level==='error')console.log('RENDERER:',details.message,details.sourceId,details.lineNumber);});
  win.webContents.on('preload-error',(_event,filename,error)=>console.error('PRELOAD:',filename,error));
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -100,7 +107,7 @@ if(!mock&&!app.requestSingleInstanceLock()){app.quit();}else app.whenReady().the
  handle('connect',connect);handle('disconnect',()=>disconnect());handle('send',send);handle('keepalive',setKeepalive);
  handle('gif',(frames,delay)=>{const start=performance.now(),data=encodeGif(frames,delay);log('gif-encode',{frames:frames.length,delay,bytes:data.length,ms:performance.now()-start});return data.toString('base64');});
  handle('note',(slot,value)=>{if(!Number.isInteger(slot)||slot<0||slot>12||!['미확인','정상','느림','끊김','정지','검은 화면','다른 버튼 영향'].includes(value))throw Error('invalid observation');log('observation',{slot:slot+1,value});});
- handle('mark',(event,data)=>{if(!['freeze','resume','toggle','late-frame','error','mix-page'].includes(event))throw Error('invalid event');log(event,{data});});
+ handle('mark',(event,data)=>{if(!['freeze','resume','toggle','late-frame','error','mix-page','test-mode','load-settled','load-observation'].includes(event))throw Error('invalid event');log(event,{data});});
  handle('save',async()=>{const result=await dialog.showSaveDialog(win,{defaultPath:'D200X-animation-'+session+'.jsonl',filters:[{name:'JSON Lines',extensions:['jsonl']}]});if(result.canceled)return null;fs.copyFileSync(logPath,result.filePath);return result.filePath;});
  await win.loadFile(path.join(__dirname,'index.html'));
  log('start',{mock,version:app.getVersion()});
