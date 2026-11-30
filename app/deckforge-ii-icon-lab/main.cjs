@@ -135,7 +135,7 @@ async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icon
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
- log('start',{version:'0.3.2',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.3.3',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -148,7 +148,7 @@ app.whenReady().then(async()=>{
  handler('fusion-artwork-info',()=>artwork.info());handler('fusion-artwork-mode',mode=>artwork.setMode(mode));handler('fusion-artwork-import',async()=>{if(selfTest)throw Error('CI: dialog disabled');const file=await pick([{name:'Fusion 원본 아이콘팩',extensions:['zip']}]);return file?artwork.importPack(file):null;});
  fusion=createFusion({discoveryFile:path.join(process.env.LOCALAPPDATA||path.join(app.getPath('home'),'AppData','Local'),'FusionStreamDeck','endpoint.json'),catalogFile:path.join(fusionDir,'fusion-command-catalog-final.json'),englishFile:path.join(fusionDir,'fusion-command-english-names-v1.json'),dataDir:app.getPath('userData'),bundled:path.join(__dirname,'fusion-bundled'),appData:app.getPath('appData'),notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:fusion-collect-progress',value);},...(selfTest?{discover:async()=>({pid:1,port:12345}),fetcher:async(url,opts)=>{const route=new URL(url).pathname;const payload=route==='/health'?{ok:true,fusionVersion:'CI'}:route==='/command'?{ok:true,executed:JSON.parse(opts.body).commandId}:{ok:true,commands:[{id:'CICommand',name:'CI 명령',tooltip:'CI 설명'}]};return {ok:true,json:async()=>payload};}}:{})});
  await fusion.init();
- handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>fusion.enable());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>artwork.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));handler('fusion-collect',async icons=>{const result=await fusion.collect(icons===true);if(icons===true&&!result.cancelled)try{result.pack=await buildFusionPack();}catch(e){result.packError=String(e.message||e);}return result;});handler('fusion-cancel',()=>fusion.cancel());
+ handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>selfTest?fusion.enable():fusion.initialConnection());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>artwork.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));handler('fusion-collect',async icons=>{const result=await fusion.collect(icons===true);if(icons===true&&!result.cancelled)try{result.pack=await buildFusionPack();}catch(e){result.packError=String(e.message||e);}return result;});handler('fusion-cancel',()=>fusion.cancel());
  let panelSession=null,panelOpening=null,panelView=null;
  const managerModule=()=>require(path.join(fusionDir,'main.cjs'));
  const canResize=()=>!win.isMaximized()&&!win.isFullScreen()&&!win.isSnapped?.();
@@ -164,7 +164,7 @@ app.whenReady().then(async()=>{
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
- handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.3'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.4'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
  handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
  handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
   const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
@@ -508,7 +508,7 @@ app.whenReady().then(async()=>{
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=update]').click()");
-  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.3')");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.4')");
   assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
   console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");

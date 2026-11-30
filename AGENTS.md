@@ -4,7 +4,7 @@
 - 제품명: DeckForge II. Ulanzi D200X용 개인 Windows 편집기.
 - 저장소 SoonCheol/D200X-Deck, 개발 브랜치 deckforge-ii. 기존 codex/streamdeck-761-clean-editor 및 Draft PR #5는 변경·병합하지 않는다. 새 저장소/추가 브랜치/클론은 별도 승인 필요.
 - 시작 기준: AGENTS.md, docs/D200X-CURRENT-STATUS.md, 최신 HEAD. 로컬 경로와 실제 설치 상태는 확인 전 단정하지 않는다.
-- 기존 DeckForge의 승인 UI, 속성 편집 방식, 드래그, 기본 액션, 노브/측면/와이드, Fusion 명령 관리자, 프로필·템플릿을 재사용한다. 사용자 승인 없는 UI 변경 금지.
+- 기존 DeckForge의 승인 UI, 속성 편집 방식, 드래그, 기본 액션, 노브/측면/와이드, Fusion 명령 관리자, 프로필·템플릿을 재사용한다. 사용자 승인 없는 UI 변경 금지. 신규 UI/기능 구현 전 기존 DeckForge 구현과 규격을 확인하고, 검증된 코드·공통 컴포넌트·연결 절차를 먼저 재사용한다. II는 I의 완전 대체 목표이며 기존 실행 엔진의 불필요한 제한을 승계하지 않는다.
 
 ## 실행 구조와 안전
 - Ulanzi 공식 SDK의 Node.js/HTML 실행 규격을 기본으로 하고 Elgato 원본 규격도 별도 지원한다. 독자 SDK 강제 및 외부 원본 변환 금지. 독자 API 신규 확대 중단; 기존 기능 이관·검증 후 제거 여부 결정.
