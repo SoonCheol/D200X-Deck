@@ -62,26 +62,48 @@ int main(int argc, char **argv)
     if (available.isValid())
         dialog.move(qMax(available.left(), available.center().x()-dialog.width()/2),
                     qMax(available.top(), available.center().y()-dialog.height()/2));
-    dialog.show();
+    // The GUI child must not inherit a hidden startup show state. Explicitly
+    // show the native window after Qt creates it and before checking visibility.
+    dialog.showNormal();
     QTimer::singleShot(0, &dialog, [&dialog] {
+        const HWND hwnd = reinterpret_cast<HWND>(dialog.winId());
+        ShowWindow(hwnd, SW_SHOWNORMAL);
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         dialog.raise(); dialog.activateWindow();
-        SetForegroundWindow(reinterpret_cast<HWND>(dialog.winId()));
+        SetForegroundWindow(hwnd);
     });
     bool visibilityOk = true;
     // CI uses the same actual dialog; no synthetic renderer-side color result.
     if (args.size() == 5) {
         const QString choice = args.at(4);
         if (choice != QStringLiteral("cancel") && !QColor(choice).isValid()) return 2;
-        QTimer::singleShot(150, &dialog, [&dialog, choice, &visibilityOk, available] {
+        auto *verify = new QTimer(&dialog);
+        verify->setInterval(100);
+        QObject::connect(verify, &QTimer::timeout, &dialog,
+            [&dialog, choice, &visibilityOk, available, verify, tries=0]() mutable {
             const HWND hwnd = reinterpret_cast<HWND>(dialog.winId());
-            visibilityOk = dialog.isVisible() && IsWindowVisible(hwnd) && !IsIconic(hwnd) && (!available.isValid() || available.intersects(dialog.frameGeometry()));
-            if (!visibilityOk) { dialog.reject(); return; }
+            const bool qtVisible = dialog.isVisible(), nativeVisible = IsWindowVisible(hwnd) != FALSE;
+            const bool minimized = IsIconic(hwnd) != FALSE;
+            const bool onScreen = !available.isValid() || available.intersects(dialog.frameGeometry());
+            visibilityOk = qtVisible && nativeVisible && !minimized && onScreen;
+            if (!visibilityOk && ++tries < 20) return;
+            verify->stop();
+            if (!visibilityOk) {
+                const QRect g = dialog.frameGeometry();
+                std::fprintf(stderr, "Qt visibility: qt=%d native=%d minimized=%d onScreen=%d frame=%d,%d,%d,%d\n",
+                    int(qtVisible), int(nativeVisible), int(minimized), int(onScreen), g.x(),g.y(),g.width(),g.height());
+                dialog.reject(); return;
+            }
             if (choice == QStringLiteral("cancel")) dialog.reject();
             else { dialog.setCurrentColor(QColor(choice)); dialog.accept(); }
         });
+        verify->start();
     }
+    // A single top-level non-modal event loop; do not re-show via dialog.exec().
+    QObject::connect(&dialog, &QDialog::finished, &app, &QCoreApplication::quit);
+    app.exec();
     QJsonObject result;
-    if (dialog.exec() == QDialog::Accepted)
+    if (dialog.result() == QDialog::Accepted)
         result.insert(QStringLiteral("color"), dialog.selectedColor().name(QColor::HexRgb));
     else
         result.insert(QStringLiteral("color"), QJsonValue(QJsonValue::Null));

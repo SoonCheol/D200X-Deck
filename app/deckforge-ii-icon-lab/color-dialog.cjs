@@ -19,8 +19,8 @@ function createColorDialog({getWindow,getTestChoice=()=>undefined,onError=()=>{}
    // Never disable the editor while an external GUI process is open.
    try{
      const result=await new Promise((resolve,reject)=>{
-       active=execFile(executable,args,{cwd:path.dirname(executable),env,windowsHide:true,maxBuffer:16384},(err,stdout)=>{
-         if(err){reject(Error('Qt 색상 선택 실행 실패: '+(err.code||err.message)));return;}
+       active=execFile(executable,args,{cwd:path.dirname(executable),env,windowsHide:false,maxBuffer:16384},(err,stdout,stderr)=>{
+         if(err){const detail=String(stderr||'').trim().slice(-1000);reject(Error('Qt 색상 선택 실행 실패: '+(err.code||err.message)+(detail?' · '+detail:'')));return;}
          try{
            const data=JSON.parse(stdout);
            if(data.color===null){resolve(null);return;}
