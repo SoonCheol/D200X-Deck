@@ -1,11 +1,11 @@
 {
   "Author": "DeckForge",
   "Name": "DeckForge Reference Probe",
-  "Description": "Independent Ulanzi SDK reference counter. Not an official Ulanzi plugin.",
+  "Description": "Independent Ulanzi SDK display and lifecycle reference probe. Not an official Ulanzi plugin.",
   "Category": "DeckForge Reference Probe",
   "Icon": "assets/even.svg",
   "CategoryIcon": "assets/even.svg",
-  "Version": "0.1.0",
+  "Version": "0.1.1",
   "UUID": "com.deckforge.reference.probe",
   "Type": "JavaScript",
   "CodePath": "app.js",
@@ -15,6 +15,146 @@
       "UUID": "com.deckforge.reference.probe.counter",
       "Icon": "assets/even.svg",
       "Tooltip": "Count one run event per press; state is independent for each mounted action.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "02 Counter - setTitle",
+      "UUID": "com.deckforge.reference.probe.titlecounter",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Counter using V3.1 setTitle; Studio 3.3.0+.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "03 PNG - file path",
+      "UUID": "com.deckforge.reference.probe.path",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Toggle two PNG files using setPathIcon.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "04 PNG - Base64",
+      "UUID": "com.deckforge.reference.probe.base64",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Toggle the same PNG files using setBaseDataIcon.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "05 Title - Korean / English",
+      "UUID": "com.deckforge.reference.probe.language",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Cycle Korean, English and numbers using setTitle; Studio 3.3.0+.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "06 GIF - file path",
+      "UUID": "com.deckforge.reference.probe.gifpath",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Press to start/stop looping animation via setGifPathIcon.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "07 GIF - Base64",
+      "UUID": "com.deckforge.reference.probe.gifbase64",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Press to start/stop identical animation via setGifDataIcon.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "08 Marquee - GIF",
+      "UUID": "com.deckforge.reference.probe.marquee",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Press to start/stop a pre-rendered scrolling title GIF.",
       "Controllers": [
         "Keypad"
       ],

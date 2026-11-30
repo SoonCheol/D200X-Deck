@@ -23,6 +23,6 @@ jobs:
       - run: node test/fixtures/ulanzi-reference/test.cjs reference-output/com.deckforge.reference.probe.ulanziPlugin
       - uses: actions/upload-artifact@v4
         with:
-          name: DeckForge-Reference-Probe-0.1.0
+          name: DeckForge-Reference-Probe-0.1.1
           path: reference-output/
           if-no-files-found: error
