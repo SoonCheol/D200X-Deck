@@ -31,6 +31,8 @@ jobs:
         run: node app/deckforge-ii-icon-lab/press-engine.test.cjs
       - name: Verify II update channel and downloads
         run: node --test app/deckforge-ii-icon-lab/update-check.test.cjs
+      - name: Verify official SDK state routing
+        run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
       - name: Checkout pinned Autodesk Fusion add-in

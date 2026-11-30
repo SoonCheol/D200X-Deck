@@ -9,6 +9,7 @@ const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIco
 app.setName('DeckForge II');
 app.setAppUserModelId('net.homedisk.deckforge.ii');
 const UpdateCheck=require('./update-check.cjs');
+const SDKState=require('./sdk-state.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
 const selfTest=process.argv.includes('--self-test');
 if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
@@ -31,6 +32,7 @@ const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
 const pending=new Map(),pendingRuns=new Map(),pendingPresses=new Map();
+const acceptedVisuals=new Map();
 function log(kind,fields={}){fs.appendFileSync(logFile,JSON.stringify({at:new Date().toISOString(),kind,...fields})+'\n');}
 function checked(event){if(!win||event.sender!==win.webContents)throw Error('시험 창 외 호출');}
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
@@ -42,18 +44,21 @@ async function startSDK(){
   const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
   server.on('connection',socket=>{
    if(peer){socket.close();return;}peer=socket;
+   socket.once('close',()=>{acceptedVisuals.clear();for(const p of pending.values()){clearTimeout(p.timer);p.fail(Error('SDK connection closed'));}pending.clear();});
    socket.on('message',raw=>{
     try{
      const m=JSON.parse(raw.toString());
      if(m.cmd==='connected'&&m.uuid===uuid){clearTimeout(timer);log('sdk-connected',{uuid});ok();return;}
      if(m.cmd!=='state'||m.code!==undefined)return;
-     // Official simulator's state dispatch and full-message replay contract.
-     for(const s of m.param?.statelist||[]){
-      const p=pending.get(s.key);if(!p)continue;
-      pending.delete(s.key);clearTimeout(p.timer);
-      log('sdk-state',{slot:s.key,type:s.type,ms:performance.now()-p.start,text:s.textData,bytes:(s.gifdata||s.data||'').length});
-      p.ok(s);
-     }
+     SDKState.dispatchState(m,{lookup:context=>pending.get(context),
+      apply:(p,s,context)=>{
+       if(s.type!==p.type)throw Error('unexpected SDK visual type');
+       pending.delete(context);clearTimeout(p.timer);
+       acceptedVisuals.set(context,{data:p.data,text:p.text,state:s});
+       log('sdk-state',{slot:s.key,type:s.type,ms:performance.now()-p.start,text:s.textData,bytes:(s.gifdata||s.data||'').length});p.ok(s);
+      },
+      onError:(error,context)=>{const p=pending.get(context);if(p){pending.delete(context);clearTimeout(p.timer);p.fail(error);}log('sdk-state-error',{message:String(error.message||error)});}
+     });
      socket.send(JSON.stringify({...m,cmdType:'NOTIFY',code:0}));
     }catch(e){log('sdk-error',{message:String(e)});}
    });
@@ -81,15 +86,20 @@ async function startSDK(){
 }
 async function output(p){
  if(!p||!Number.isInteger(p.slot)||p.slot<0||p.slot>=13||typeof p.data!=='string'||!/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(p.data))throw Error('invalid visual');
- const key=String(p.slot),ctx=sdk.encodeContext({uuid,key,actionid});
- if(pending.has(key))throw Error('slot already pending');
- const animated=p.data.startsWith('data:image/gif;');
- log('edit-output',{slot:p.slot,function:animated?'setGifDataIcon':'setBaseDataIcon',font:p.font,background:p.background,marquee:p.marquee,screenStyle:{italic:p.style?.italic,underline:p.style?.underline,outlineWidth:p.style?.outlineWidth,outlineColor:p.style?.outlineColor,backgroundEnabled:p.style?.backgroundEnabled,backgroundColor:p.style?.backgroundColor,backgroundOpacity:p.style?.backgroundOpacity},text:p.text,bytes:p.data.length});
- return new Promise((ok,fail)=>{
-  const timer=setTimeout(()=>{pending.delete(key);log('sdk-timeout',{slot:p.slot});fail(Error('SDK response timeout'));},5000);
-  pending.set(key,{ok,fail,timer,start:performance.now()});
-  if(animated)sdk.setGifDataIcon(ctx,p.data,String(p.text||''));else sdk.setBaseDataIcon(ctx,p.data,String(p.text||''));
- });
+ if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
+ const key=String(p.slot),identity={uuid,key,actionid},ctx=sdk.encodeContext(identity),context=SDKState.contextKey(identity);
+ const animated=p.data.startsWith('data:image/gif;'),type=animated?3:1,text=String(p.text||'');
+ const active=pending.get(context);
+ if(active){if(active.data===p.data&&active.text===text)return active.promise;try{await active.promise;}catch{}return output(p);}
+ const prior=acceptedVisuals.get(context);
+ if(prior?.data===p.data&&prior.text===text){log('sdk-visual-reused',{slot:key,type});return prior.state;}
+ log('edit-output',{slot:p.slot,function:animated?'setGifDataIcon':'setBaseDataIcon',font:p.font,background:p.background,marquee:p.marquee,screenStyle:{italic:p.style?.italic,underline:p.style?.underline,outlineWidth:p.style?.outlineWidth,outlineColor:p.style?.outlineColor,backgroundEnabled:p.style?.backgroundEnabled,backgroundOpacity:p.style?.backgroundOpacity},text:p.text,bytes:p.data.length});
+ let ok,fail;const promise=new Promise((resolve,reject)=>{ok=resolve;fail=reject;});
+ const timer=setTimeout(()=>{pending.delete(context);log('sdk-timeout',{slot:p.slot});fail(Error('SDK response timeout'));},5000);
+ pending.set(context,{ok,fail,timer,start:performance.now(),type,data:p.data,text,promise});
+ try{if(animated)sdk.setGifDataIcon(ctx,p.data,text);else sdk.setBaseDataIcon(ctx,p.data,text);}
+ catch(error){pending.delete(context);clearTimeout(timer);fail(error);}
+ return promise;
 }
 async function runSDK(slot,type,settings){
  if(!Number.isInteger(slot)||slot<0||slot>=13||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
@@ -665,6 +675,12 @@ app.whenReady().then(async()=>{
   assert.deepEqual(await pressSDK(4,true),{slot:4,pressed:true});
   assert.deepEqual(await pressSDK(4,false),{slot:4,pressed:false});
   console.log('SDK_PRESS_EVENTS_OK: original keydown and keyup callbacks');
+  const gifRequest={slot:12,data:gifUri,text:'SDK GIF regression'};
+  const firstGif=await output(gifRequest),secondGif=await output(gifRequest);
+  assert.equal(firstGif.type,3);assert.equal(firstGif.gifdata,gifUri);assert.equal(firstGif,secondGif);
+  const simultaneous=await Promise.all([output({...gifRequest,text:'SDK GIF concurrent'}),output({...gifRequest,text:'SDK GIF concurrent'})]);
+  assert.equal(simultaneous[0],simultaneous[1]);assert.equal(simultaneous[0].textData,'SDK GIF concurrent');
+  console.log('SDK_GIF_REUSE_OK: actual SDK round trip and duplicate reuse');
   const fake=new TestDeck();
   await deviceHost.attach(fake);
   await until("!window.D200XPageEntryPending()");

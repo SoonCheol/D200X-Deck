@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','fusion-host.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','update-check.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','fusion-host.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','update-check.cjs','sdk-state.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 const basicMenuAsset='fusion-basic-menu.streamDeckIconPack',basicMenuPath=path.join(__dirname,basicMenuAsset);
 if(require('node:crypto').createHash('sha256').update(fs.readFileSync(basicMenuPath)).digest('hex')!=='773cbf6ba757edc4feed4b95bf34464b6359a30bf7f173075e8ddbc0ac6580df')throw Error('Fusion bundled menu pack checksum mismatch');
 fs.copyFileSync(basicMenuPath,path.join(out,basicMenuAsset));
