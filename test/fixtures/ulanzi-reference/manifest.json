@@ -5,7 +5,7 @@
   "Category": "DeckForge Reference Probe",
   "Icon": "assets/even.svg",
   "CategoryIcon": "assets/even.svg",
-  "Version": "0.1.1",
+  "Version": "0.1.2",
   "UUID": "com.deckforge.reference.probe",
   "Type": "JavaScript",
   "CodePath": "app.js",
@@ -155,6 +155,127 @@
       "UUID": "com.deckforge.reference.probe.marquee",
       "Icon": "assets/even.svg",
       "Tooltip": "Press to start/stop a pre-rendered scrolling title GIF.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "09 Clock",
+      "UUID": "com.deckforge.reference.probe.clock",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Local HH:MM:SS, press to pause/resume.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "10 Timer",
+      "UUID": "com.deckforge.reference.probe.timer",
+      "Icon": "assets/even.svg",
+      "Tooltip": "10 second countdown: start, pause, reset; after zero press to reset.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "11 Settings / Restore",
+      "UUID": "com.deckforge.reference.probe.settings",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Enter a label in the property inspector; press to request saved settings.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ],
+      "PropertyInspectorPath": "inspector/index.html"
+    },
+    {
+      "Name": "12 Key Down",
+      "UUID": "com.deckforge.reference.probe.down",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Count keydown events only.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "13 Key Up",
+      "UUID": "com.deckforge.reference.probe.up",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Count keyup events only.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Name": "Even",
+          "Image": "assets/even.svg"
+        },
+        {
+          "Name": "Odd",
+          "Image": "assets/odd.svg"
+        }
+      ]
+    },
+    {
+      "Name": "14 Long Press",
+      "UUID": "com.deckforge.reference.probe.hold",
+      "Icon": "assets/even.svg",
+      "Tooltip": "Release before 700ms: SHORT; hold at least 700ms: LONG.",
       "Controllers": [
         "Keypad"
       ],

@@ -42,13 +42,34 @@ async function main(){
    gifbase64:[{type:0,state:0},{type:3,gifdata:expectedData('motion.gif','image/gif')},{type:0,state:0}],
    marquee:[{type:0,state:0},{type:4,gifpath:'./assets/marquee.gif'},{type:0,state:0}]
   };
-  assert.equal(manifest.Version,'0.1.1');assert.equal(manifest.Actions.length,8);
-  for(const [i,action] of manifest.Actions.slice(1).entries()){
+  assert.equal(manifest.Version,'0.1.2');assert.equal(manifest.Actions.length,14);
+  for(const [i,action] of manifest.Actions.slice(1,8).entries()){
    const kind=action.UUID.split('.').pop(),ctx={uuid:action.UUID,key:i+'_1',actionid:'extra-'+i};
    const check=async exp=>{const m=await next(m=>m.code===undefined&&(exp.cmd?m.cmd===exp.cmd&&m.param?.actionid===ctx.actionid:m.cmd==='state'&&m.param?.statelist?.some(s=>s.actionid===ctx.actionid)));const v=exp.cmd?m.param:m.param.statelist[0];assert.equal(v.uuid,ctx.uuid);assert.equal(v.key,ctx.key);for(const [k,value] of Object.entries(exp))if(k!=='cmd')assert.equal(v[k],value);};
    send('add',ctx);await check(expected[kind][0]);press(ctx);await check(expected[kind][1]);press(ctx);await check(expected[kind][2]);send('clear',{}, {param:[ctx]});
    console.log('REFERENCE_DISPLAY_OK '+kind);
   }
+  const ctxFor=kind=>({uuid:manifest.UUID+'.'+kind,key:kind+'_2',actionid:'new-'+kind});
+  const msg=(cmd,ctx)=>next(m=>m.cmd===cmd&&m.code===undefined&&(m.param?.actionid===ctx.actionid||m.actionid===ctx.actionid));
+  const getTitle=async ctx=>(await msg('setTitle',ctx)).param.text;
+  const expectTitle=async(ctx,value)=>assert.equal(await getTitle(ctx),value);
+  const clock=ctxFor('clock');send('add',clock);assert.match(await getTitle(clock),/^\d{2}:\d{2}:\d{2}$/);assert.match(await getTitle(clock),/^\d{2}:\d{2}:\d{2}$/);
+  send('clear',{}, {param:[clock]});
+  const timer=ctxFor('timer');send('add',timer);await expectTitle(timer,'10');press(timer);await expectTitle(timer,'09');press(timer);assert.match(await getTitle(timer),/^P 0[89]$/);press(timer);await expectTitle(timer,'10');send('clear',{}, {param:[timer]});
+  const settings=ctxFor('settings');send('add',settings);await msg('getSettings',settings);await expectTitle(settings,'설정 시험');send('didReceiveSettings',settings,{settings:{label:'Saved A'}});await expectTitle(settings,'Saved A');
+  send('clear',{}, {param:[settings]});send('add',settings,{param:{label:'Saved A'}});await msg('getSettings',settings);await expectTitle(settings,'Saved A');press(settings);await msg('getSettings',settings);
+  const settingsB={...settings,key:'settingsB_2',actionid:'new-settings-b'};send('add',settingsB,{param:{label:'Saved B'}});await msg('getSettings',settingsB);await expectTitle(settingsB,'Saved B');
+  const down=ctxFor('down'),up=ctxFor('up'),hold=ctxFor('hold');send('add',down);await expectTitle(down,'DOWN 0');send('add',up);await expectTitle(up,'UP 0');send('add',hold);await expectTitle(hold,'READY');
+  send('keydown',down);await expectTitle(down,'DOWN 1');send('keyup',down);send('run',down);
+  send('keydown',up);send('run',up);send('keyup',up);await expectTitle(up,'UP 1');
+  send('keydown',hold);await expectTitle(hold,'HOLD');send('keyup',hold);await expectTitle(hold,'SHORT');
+  send('keydown',hold);await expectTitle(hold,'HOLD');await sleep(800);send('keyup',hold);await expectTitle(hold,'LONG');
+  // Property inspector contract with a fake DOM and SDK boundary, not browser rendering.
+  const vm=require('node:vm'),events={},handlers={},els={label:{value:'설정 시험'},save:{addEventListener:(name,fn)=>handlers[name]=fn},status:{}},saved=[];
+  const fake={onConnected:f=>events.connected=f,onAdd:f=>events.add=f,onParamFromApp:f=>events.param=f,onDidReceiveSettings:f=>events.settings=f,onClose:f=>events.close=f,connect:()=>{},getSettings:()=>saved.push('get'),setSettings:s=>saved.push(s.label)};
+  vm.runInNewContext(fs.readFileSync(path.join(root,'inspector','inspector.js'),'utf8'),{document:{getElementById:id=>els[id]},$UD:fake});
+  events.connected();assert.equal(saved[0],'get');events.settings({settings:{label:'Restored'}});assert.equal(els.label.value,'Restored');els.label.value='New';handlers.click();assert.equal(saved[1],'New');events.close();assert.equal(els.save.disabled,true);
+  console.log('REFERENCE_LIFECYCLE_OK: clock, timer, settings, inspector contract, down/up/hold');
   console.log('REFERENCE_COUNTER_OK: official SDK registration, run once, independent instances, active/clear lifecycle');
  }finally{
   socket?.terminate();
