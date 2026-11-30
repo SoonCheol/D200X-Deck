@@ -4,7 +4,9 @@ const {execFile}=require('node:child_process');
 const valid=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 function createColorDialog({getWindow,getTestChoice=()=>undefined,onError=()=>{}}){
  let active=null;
- const executable=path.join(__dirname,'qt-color','DeckForgeColor.exe');
+ // Qt requires a real executable, DLL directory and working directory, not ASAR paths.
+ const physicalRoot=path.basename(__dirname)==='app.asar'?path.join(path.dirname(__dirname),'app.asar.unpacked'):__dirname;
+ const executable=path.join(physicalRoot,'qt-color','DeckForgeColor.exe');
  async function select(initial,custom){
    if(!valid(initial)||!Array.isArray(custom)||custom.length>16||!custom.every(valid))throw Error('색상 선택 형식 오류');
    if(active)throw Error('색상 선택창이 이미 열려 있습니다.');

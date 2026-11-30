@@ -127,6 +127,29 @@ jobs:
             if ((Get-FileHash $target).Hash -ne (Get-FileHash (Join-Path $source $name)).Hash) { throw "Packaged helper hash mismatch: $name" }
             Write-Host "PACKAGED_HELPER_OK: $name"
           }
+      - name: Place and verify packaged Qt color runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $resources = (Resolve-Path 'app/dist-ii-lab/DeckForge II-win32-x64/resources').Path
+          $source = (Resolve-Path 'app/deckforge-ii-lab-build/qt-color').Path
+          if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) {
+            $physical = Join-Path $resources 'app.asar.unpacked/qt-color'
+            New-Item -ItemType Directory -Path $physical -Force | Out-Null
+            Copy-Item -Path "$source/*" -Destination $physical -Recurse -Force
+          } elseif (Test-Path (Join-Path $resources 'app') -PathType Container) {
+            $physical = Join-Path $resources 'app/qt-color'
+          } else { throw 'Packaged application directory missing' }
+          foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
+            $relative = [IO.Path]::GetRelativePath($source, $file.FullName)
+            $target = Join-Path $physical $relative
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Qt runtime file missing: $relative" }
+            if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Qt runtime hash mismatch: $relative" }
+          }
+          $exe = Join-Path $physical 'DeckForgeColor.exe'
+          $result = & $exe '#123456' '0' '#abcdef' '#ff8800' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $result.color -ne '#ff8800') { throw 'Packaged physical Qt runtime failed' }
+          Write-Host 'PACKAGED_QT_RUNTIME_OK: physical executable and all runtime files'
       - name: Verify packaged app execution
         shell: pwsh
         run: |
@@ -169,6 +192,7 @@ jobs:
           Get-Content $stderr -ErrorAction SilentlyContinue
           if ($proc.ExitCode -ne 0 -or (Get-Content $stdout -Raw) -notmatch 'PROGRAM_OPEN_E2E_OK:') { Get-Content $stdout; throw 'II installer payload self-test failed' }
           if ((Get-Content $stdout -Raw) -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Installer bundled Fusion menu evidence missing' }
+          if ((Get-Content $stdout -Raw) -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Installer Qt color dialog evidence missing' }
           Get-FileHash $file -Algorithm SHA256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
