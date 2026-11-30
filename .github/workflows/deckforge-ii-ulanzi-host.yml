@@ -1,4 +1,4 @@
-name: DeckForge II Ulanzi host phase 01
+name: DeckForge II Ulanzi host
 on:
   push:
     branches: [deckforge-ii]
@@ -23,3 +23,5 @@ jobs:
       - run: node --check app/deckforge-ii-plugin-host/host.test.cjs
       - run: node test/fixtures/ulanzi-reference/stage.cjs host-reference
       - run: node app/deckforge-ii-plugin-host/host.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+      - run: node --check app/deckforge-ii-plugin-host/registry.cjs
+      - run: node app/deckforge-ii-plugin-host/registry.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
