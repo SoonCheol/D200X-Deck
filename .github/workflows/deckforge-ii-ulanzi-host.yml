@@ -25,3 +25,12 @@ jobs:
       - run: node app/deckforge-ii-plugin-host/host.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - run: node --check app/deckforge-ii-plugin-host/registry.cjs
       - run: node app/deckforge-ii-plugin-host/registry.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+      - run: node app/deckforge-ii-plugin-host/settings.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+      - name: Install existing Electron dependencies
+        working-directory: app
+        run: npm ci
+      - name: Verify original HTML inspector in Electron
+        shell: pwsh
+        run: |
+          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/inspector-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

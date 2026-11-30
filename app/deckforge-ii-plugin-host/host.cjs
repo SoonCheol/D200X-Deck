@@ -2,6 +2,8 @@
 const fs=require('node:fs'),path=require('node:path');
 const {EventEmitter}=require('node:events');
 const {spawn}=require('node:child_process');
+const {SettingsStore}=require('./settings.cjs');
+const {createInspector}=require('./inspector.cjs');
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const contextKey=c=>JSON.stringify([c.uuid,c.key,c.actionid]);
 const idParts=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
@@ -39,10 +41,10 @@ const inputEvents=new Set(['run','keydown','keyup','dialdown','dialup','dialrota
 const directions=new Set(['left','right','hold-left','hold-right']);
 const visualEvents=new Set(['setState','setImage','setTitle','setFeedbackLayout','setFeedback','showAlert']);
 class UlanziHost extends EventEmitter{
- constructor({WebSocketServer,node=process.execPath,language='en',connectTimeout=10000}={}){
+ constructor({WebSocketServer,node=process.execPath,language='en',connectTimeout=10000,settingsFile=null}={}){
   super();if(!WebSocketServer)throw Error('WebSocketServer required');
   this.WSS=WebSocketServer;this.node=node;this.language=language;this.connectTimeout=connectTimeout;
-  this.plugins=new Map();this.closed=false;
+  this.plugins=new Map();this.closed=false;this.settings=new SettingsStore(settingsFile);
  }
  inspect(folder){return inspectPlugin(folder);}
  _report(plugin,message){this.emit('diagnostic',{plugin:plugin.uuid,message});}
@@ -52,10 +54,10 @@ class UlanziHost extends EventEmitter{
   if(!trusted)throw Error('Explicit plugin trust required');
   const meta=inspectPlugin(folder);if(!meta.supported)throw Error('Unsupported entry type in Node host phase');
   if(this.plugins.has(meta.uuid))throw Error('Plugin already started');
-  const p={...meta,contexts:new Map(),socket:null,child:null,server:null,stopping:false,stopPromise:null};
+  const p={...meta,contexts:new Map(),inspectors:new Map(),socket:null,child:null,server:null,stopping:false,stopPromise:null};
   this.plugins.set(p.uuid,p);
   try{
-   p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>!info.origin});
+   p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>!info.origin||[...p.inspectors.values()].some(i=>i.origin===info.origin&&!i.closed)});
    await new Promise((ok,fail)=>{p.server.once('listening',ok);p.server.once('error',fail);});
    p.server.on('error',e=>this._report(p,e.message));
    if(p.stopping||this.closed)throw Error('Start cancelled');
@@ -64,7 +66,8 @@ class UlanziHost extends EventEmitter{
     const finish=e=>{if(settled)return;settled=true;clearTimeout(timer);p.cancelStart=null;e?fail(e):ok();};
     const timer=setTimeout(()=>finish(Error('Plugin registration timeout')),this.connectTimeout);
     p.cancelStart=()=>finish(Error('Start cancelled'));
-    p.server.on('connection',ws=>{
+    p.server.on('connection',(ws,req)=>{
+     if(req.headers.origin){this._inspectorSocket(p,ws,req.headers.origin);return;}
      ws.on('error',e=>this._report(p,e.message));
      if(p.stopping||p.socket){ws.close(4409,'Unavailable');return;}
      ws.on('message',raw=>{
@@ -95,7 +98,7 @@ class UlanziHost extends EventEmitter{
  mount(uuid,c,settings={}){
   const p=this._plugin(uuid),id=identity(c);if(!p.actions.has(id.uuid))throw Error('Unknown plugin action');
   const key=contextKey(id);if(p.contexts.has(key))throw Error('Context already mounted');
-  const target={...id,active:true,settings:structuredClone(settings)};p.contexts.set(key,target);
+  const target={...id,active:true,settings:this.settings.getAction(p.uuid,id,settings)};p.contexts.set(key,target);
   this._send(p,{cmd:'add',...id,param:target.settings});
   this._send(p,{cmd:'paramfromapp',...id,param:target.settings});
   this._send(p,{cmd:'setactive',...id,active:true});return id;
@@ -117,9 +120,72 @@ class UlanziHost extends EventEmitter{
  }
  clear(uuid,c){
   const p=this._plugin(uuid),t=this._context(p,c),id=identity(t);
-  this._send(p,{cmd:'clear',param:[id]});p.contexts.delete(contextKey(id));
+  this._send(p,{cmd:'clear',param:[id]});const k=contextKey(id);p.inspectors.get(k)?.close();p.inspectors.delete(k);p.contexts.delete(k);
+ }
+
+ async openInspector(uuid,c,{controller='Keypad',device='D200X'}={}){
+  const p=this._plugin(uuid),t=this._context(p,c),k=contextKey(t);
+  const a=p.actions.get(t.uuid);
+  if(!(a.Controllers||['Keypad']).includes(controller))throw Error('Unsupported controller');
+  if(!a.PropertyInspectorPath)throw Error('No property inspector');
+  p.inspectors.get(k)?.close();p.inspectors.delete(k);
+  const i=await createInspector({root:p.root,relative:a.PropertyInspectorPath,context:identity(t),port:p.server.address().port,language:this.language,controller,device});
+  if(p.stopping||p.contexts.get(k)!==t){i.close();throw Error('Inspector context removed');}
+  p.inspectors.get(k)?.close();p.inspectors.set(k,i);
+  return {url:i.url,close:()=>{if(p.inspectors.get(k)===i)p.inspectors.delete(k);i.close();}};
+ }
+ _inspectorSocket(p,ws,origin){
+  const i=[...p.inspectors.values()].find(i=>i.origin===origin&&!i.closed);
+  if(!i||i.socket){ws.close(4403,'Inspector unavailable');return;}
+  ws.on('error',e=>this._report(p,e.message));
+  ws.on('message',raw=>{
+   try{
+    const m=JSON.parse(String(raw));if(!m||typeof m!=='object'||Array.isArray(m))throw Error('Invalid inspector message');
+    if(i.socket!==ws){
+     if(i.socket||m.cmd!=='connected'||contextKey(identity(m))!==contextKey(i.context)){ws.close(4403,'Unexpected inspector registration');return;}
+     const t=this._context(p,i.context);i.socket=ws;
+     this._sendSocket(ws,{cmd:'paramfromapp',...identity(t),param:t.settings});
+     this._send(p,{cmd:'paramfromapp',...identity(t),param:t.settings});return;
+    }
+    if(m.code!==undefined)return;
+    if(!this._settingsMessage(p,m,ws,i))this.emit('unhandled',{plugin:p.uuid,cmd:m.cmd,source:'inspector'});
+   }catch(e){this._report(p,e.message);}
+  });
+  ws.on('close',()=>{if(i.socket===ws)i.socket=null;});
+ }
+ _sendSocket(socket,m){if(socket?.readyState===1)socket.send(JSON.stringify(m));}
+ _settingsMessage(p,m,source,inspector){
+  const actionCommands=['getSettings','setSettings','paramfromplugin','sendToPlugin','sendToPropertyInspector'];
+  const globalCommands=['getGlobalSettings','setGlobalSettings'];
+  if(!actionCommands.includes(m.cmd)&&!globalCommands.includes(m.cmd))return false;
+  let id,t;
+  const mainGlobal=globalCommands.includes(m.cmd)&&!inspector&&m.uuid===p.uuid&&!m.key&&!m.actionid;
+  if(mainGlobal)id={uuid:p.uuid,key:'',actionid:''};
+  else{
+   t=this._context(p,m);id=identity(t);
+   if(inspector&&contextKey(id)!==contextKey(inspector.context))throw Error('Inspector context mismatch');
+  }
+  const other=inspector?p.socket:p.inspectors.get(contextKey(id))?.socket;
+  const ack=()=>this._sendSocket(source,{...m,code:0,cmdType:'NOTIFY'});
+  if(m.cmd==='getSettings'){this._sendSocket(source,{cmd:'didReceiveSettings',...id,settings:t.settings});return true;}
+  if(m.cmd==='getGlobalSettings'){this._sendSocket(source,{cmd:'didReceiveGlobalSettings',...id,settings:this.settings.getGlobal(p.uuid)});return true;}
+  if(m.cmd==='setSettings'||m.cmd==='paramfromplugin'){
+   const value=m.cmd==='setSettings'?m.settings:m.param;
+   this.settings.setAction(p.uuid,id,value);t.settings=structuredClone(value);
+   const result=m.cmd==='setSettings'?{cmd:'didReceiveSettings',...id,settings:t.settings}:{cmd:'paramfromplugin',...id,param:t.settings};
+   ack();this._sendSocket(other,result);this.emit('settings',{plugin:p.uuid,context:id,settings:structuredClone(t.settings)});return true;
+  }
+  if(m.cmd==='setGlobalSettings'){
+   this.settings.setGlobal(p.uuid,m.settings);ack();
+   if(inspector)this._send(p,{cmd:'didReceiveGlobalSettings',uuid:p.uuid,key:'',actionid:'',settings:m.settings});
+   else for(const i of p.inspectors.values())this._sendSocket(i.socket,{cmd:'didReceiveGlobalSettings',...i.context,settings:m.settings});
+   return true;
+  }
+  if((m.cmd==='sendToPlugin'&&!inspector)||(m.cmd==='sendToPropertyInspector'&&inspector))throw Error('Invalid message direction');
+  ack();this._sendSocket(other,{cmd:m.cmd,...id,payload:m.payload});return true;
  }
  _receive(p,m){
+  if(this._settingsMessage(p,m,p.socket))return;
   // Preserve official payload. Only route to contexts registered for this process.
   if(m.cmd==='state'){
    if(!Array.isArray(m.param?.statelist))throw Error('Invalid statelist');
@@ -140,6 +206,7 @@ class UlanziHost extends EventEmitter{
   if(p.stopPromise)return p.stopPromise;
   p.stopping=true;p.cancelStart?.();
   p.stopPromise=(async()=>{
+   for(const inspector of p.inspectors.values())inspector.close();p.inspectors.clear();
    for(const ws of p.server?.clients||[])ws.terminate();
    const child=p.child;
    if(child&&child.exitCode===null&&child.signalCode===null){
