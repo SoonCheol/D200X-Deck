@@ -1,0 +1,25 @@
+name: DeckForge II Ulanzi host phase 01
+on:
+  push:
+    branches: [deckforge-ii]
+    paths:
+      - 'app/deckforge-ii-plugin-host/**'
+      - 'test/fixtures/ulanzi-reference/**'
+      - '.github/workflows/deckforge-ii-ulanzi-host.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    if: github.ref == 'refs/heads/deckforge-ii'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - run: node --check app/deckforge-ii-plugin-host/host.cjs
+      - run: node --check app/deckforge-ii-plugin-host/host.test.cjs
+      - run: node test/fixtures/ulanzi-reference/stage.cjs host-reference
+      - run: node app/deckforge-ii-plugin-host/host.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
