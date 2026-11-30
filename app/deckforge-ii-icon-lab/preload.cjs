@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  chooseImportFile:()=>invoke('file'),readClipboardImage:()=>invoke('clipboard'),
  listIconPacks:()=>invoke('packs'),importIconPack:()=>invoke('import-pack'),importIconFolder:()=>invoke('import-folder'),
  removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
- choosePath:kind=>invoke('choose-path',kind),
+ choosePath:kind=>invoke('choose-path',kind),chooseColor:(initial,custom)=>invoke('choose-color',initial,custom),
  inspectAppFile:filePath=>invoke('action','inspect-app-file',filePath),
  audioFileUrl:filePath=>invoke('action','audio-file-url',{filePath}),
  sendHotkey:keys=>invoke('action','send-hotkey',{keys}),

@@ -1,0 +1,4 @@
+DeckForge II Color Dialog uses unmodified Qt 6.8.3 shared libraries (Qt Core, GUI, Widgets and Windows platform plugin) and Korean Qt translations, under GNU LGPL version 3. The LGPL and GPL license texts are included. Qt library DLLs are separate, replaceable files; users may replace them with compatible modified versions and reverse engineer the application to debug such modifications as allowed by LGPL. Qt source (exact upstream version, including third-party notices and license terms):
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qttranslations-everywhere-src-6.8.3.tar.xz
+Qt helper application source: https://github.com/SoonCheol/D200X-Deck/tree/deckforge-ii/app/deckforge-ii-icon-lab/qt-color

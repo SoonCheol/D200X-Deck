@@ -10,6 +10,7 @@ app.setName('DeckForge II');
 app.setAppUserModelId('net.homedisk.deckforge.ii');
 const UpdateCheck=require('./update-check.cjs');
 const SDKState=require('./sdk-state.cjs');
+const {createColorDialog}=require('./color-dialog.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab'));
 const selfTest=process.argv.includes('--self-test');
 if(!selfTest&&!app.requestSingleInstanceLock())app.exit(0);
@@ -20,6 +21,8 @@ const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let startupOptions={autoConnect:true};let testLogin=false;
+let colorTestChoice='cancel';
+const colorDialog=createColorDialog({getWindow:()=>win,getTestChoice:()=>selfTest?colorTestChoice:undefined,onError:e=>log('color-dialog-error',{message:String(e.message||e)})});
 const loginOptions=()=>({path:process.execPath,args:['--startup'],name:'DeckForge II'});
 function readStartup(){try{const v=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'startup.json'),'utf8'));startupOptions={autoConnect:v.autoConnect!==false};}catch{}}
 function startupInfo(){const supported=process.platform==='win32'&&(app.isPackaged||selfTest);return {...startupOptions,supported,openAtLogin:selfTest?testLogin:supported&&app.getLoginItemSettings(loginOptions()).openAtLogin};}
@@ -147,6 +150,7 @@ app.whenReady().then(async()=>{
  readStartup();
  log('start',{version:app.getVersion(),gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
+ handler('choose-color',(initial,custom)=>colorDialog.select(initial,custom));
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
  ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
@@ -300,26 +304,27 @@ app.whenReady().then(async()=>{
   const computed=(selector,prop,expected)=>until("getComputedStyle(document.querySelector("+JSON.stringify(selector)+"))["+JSON.stringify(prop)+"]==="+JSON.stringify(expected));
   const text=first+" .ii-text", label=first+" .ii-label", image=first+" .ii-image";
   const originalGif=await run("document.querySelector("+JSON.stringify(image)+").src");
-  const assertPalette=async(trigger,popup)=>{
-   const geometry=await run("(()=>{const a=document.querySelector("+JSON.stringify(trigger)+").getBoundingClientRect(),p=document.querySelector("+JSON.stringify(popup)+").getBoundingClientRect();return {gap:a.top-p.bottom,top:p.top,left:p.left,right:p.right,width:p.width,height:p.height,viewport:innerWidth};})()");
-   assert(geometry.height>0&&geometry.width>0,JSON.stringify(geometry));
-   assert(Math.abs(geometry.gap-6)<=1,JSON.stringify(geometry));
-   assert(geometry.top>=7&&geometry.left>=7&&geometry.right<=geometry.viewport-7,JSON.stringify(geometry));
-  };
-  for(const selector of ['#inspector .sdk-state-icon:first-child .key-background-trigger','#inspector .sdk-state-icon:nth-child(2) .key-background-trigger']){
+  const chooseTestColor=async(selector,choice,expected)=>{
+   colorTestChoice=choice;
    await run("document.querySelector("+JSON.stringify(selector)+").click()");
-   await until("!!document.querySelector('.key-background-popover')");
-   await assertPalette(selector,'.key-background-popover');
-   await run("document.querySelector('#key-palette-close').click()");
+   await until("document.querySelector("+JSON.stringify(selector)+").dataset.colorOpen!=='true'");
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").value"),expected);
+  };
+  assert.equal(await run("document.querySelectorAll('#inspector input[type=color],#inspector .title-palette-open,#inspector #title-palette').length"),0);
+  const keySelectors=['#inspector .sdk-state-icon:first-child .key-background-trigger','#inspector .sdk-state-icon:nth-child(2) .key-background-trigger'];
+  for(const [index,selector] of keySelectors.entries()){
+   const color=index===0?'#112233':'#445566';
+   await chooseTestColor(selector,color,color);
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.getAttribute('aria-pressed')"),'true');
+   await chooseTestColor(selector,'cancel',color);
+   await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.click()");
+   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.getAttribute('aria-pressed')"),'false');
   }
   await run("document.querySelector('#inspector .state-title-style').click()");
   await until("!document.querySelector('#title-style-popover').hidden");
-  for(const id of ['title-color-palette','outline-color-palette','title-background-color-palette']){
-   await run("document.getElementById("+JSON.stringify(id)+").click()");
-   await assertPalette('#'+id,'#title-palette');
-   await run("document.getElementById('title-palette-close').click()");
-  }
-  console.log('PALETTE_ANCHOR_OK: both key states and three title palettes, six pixel bottom gap');
+  await chooseTestColor('#title-color','#abcdef','#abcdef');
+  await chooseTestColor('#title-color','cancel','#abcdef');
+  console.log('QT_COLOR_DIALOG_OK: actual Qt dialog, two key backgrounds, font color, confirm and cancel, no legacy picker');
   assert.equal(await run("document.querySelectorAll('#title-style-popover [data-style]:disabled,#title-style-popover #outline-width:disabled,#title-style-popover #title-background-enabled:disabled').length"),0);
   await run("document.querySelector('#title-style-popover [data-style=italic]').click();document.querySelector('#title-style-popover [data-style=underline]').click()");
   await computed(text,'fontStyle','italic');
@@ -332,13 +337,13 @@ app.whenReady().then(async()=>{
   assert(stroke>0);
   await set('outline-width','thin','change');
   await until("parseFloat(getComputedStyle(document.querySelector("+JSON.stringify(text)+")).webkitTextStrokeWidth)<"+stroke);
-  await run("document.getElementById('outline-color-palette').click();document.querySelector('#title-palette-presets [aria-label=\"#00cc66 색상 적용\"]').click();document.getElementById('title-palette-close').click()");
+  await chooseTestColor('#outline-color','#00cc66','#00cc66');
   await computed(text,'webkitTextStrokeColor','rgb(0, 204, 102)');
   await run("document.getElementById('title-background-enabled').click()");
   await set('title-background-color','#123456');
   await set('title-background-opacity','35');
   await computed(text,'backgroundColor','rgba(18, 52, 86, 0.35)');
-  await run("document.getElementById('title-background-color-palette').click();document.querySelector('#title-palette-presets [aria-label=\"#ff8800 색상 적용\"]').click();document.getElementById('title-palette-close').click()");
+  await chooseTestColor('#title-background-color','#ff8800','#ff8800');
   await computed(text,'backgroundColor','rgba(255, 136, 0, 0.35)');
   await set('title-background-opacity','0');
   await computed(text,'backgroundColor','rgba(255, 136, 0, 0)');
@@ -360,7 +365,7 @@ app.whenReady().then(async()=>{
   await until("document.querySelector("+JSON.stringify(first+" .ii-visual")+").dataset.sdkType==='1'");
   await clipboard.writeText('icon lab no-image test');
   assert.equal(await run("window.deckBridge.readClipboardImage()"),null);
-  console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply, italic, underline, outline, both palettes, title background alpha, real clipboard');
+  console.log('ICON_LAB_SMOKE_OK: four keys, real SDK state, GIF, title change, library apply, italic, underline, outline, Qt color selection, title background alpha, real clipboard');
   // Check common action settings modal (no live Windows input on CI).
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('dialog.ii-action-dialog')");
@@ -733,4 +738,4 @@ app.whenReady().then(async()=>{
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{quitting=true;if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+app.on('before-quit',()=>{quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});

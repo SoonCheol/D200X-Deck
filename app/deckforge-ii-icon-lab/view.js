@@ -34,7 +34,7 @@ const log=record=>window.deckBridge.labLog(record).catch(()=>{});
 window.d200xActionStatus=message=>log({event:'status',message:String(message)});
 function makeLayer(host){
  let layer=host.querySelector(':scope > .ii-visual');if(layer)return layer;
- for(const el of Array.from(host.childNodes))if(!(el.nodeType===1&&el.matches('.key-background-trigger,.press-image-number,.deck-key-press-number')))el.remove();
+ for(const el of Array.from(host.childNodes))if(!(el.nodeType===1&&el.matches('.key-background-control,.key-background-trigger,.press-image-number,.deck-key-press-number')))el.remove();
  layer=document.createElement('div');layer.className='ii-visual';
  const img=document.createElement('img');img.alt='';img.className='ii-image';
  const title=document.createElement('div');title.className='ii-label';const txt=document.createElement('span');txt.className='ii-text';title.append(txt);

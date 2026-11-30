@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','fusion-host.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','update-check.cjs','sdk-state.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','fusion-host.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 const basicMenuAsset='fusion-basic-menu.streamDeckIconPack',basicMenuPath=path.join(__dirname,basicMenuAsset);
 if(require('node:crypto').createHash('sha256').update(fs.readFileSync(basicMenuPath)).digest('hex')!=='773cbf6ba757edc4feed4b95bf34464b6359a30bf7f173075e8ddbc0ac6580df')throw Error('Fusion bundled menu pack checksum mismatch');
 fs.copyFileSync(basicMenuPath,path.join(out,basicMenuAsset));
@@ -53,7 +53,7 @@ function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor mis
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
  s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II '+require('./package.json').version+' Beta</title>');
- s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
+ s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
  s=replace(s,'<p class="prototype-note">D200X 장치 확인 중 · 액션 실행은 아직 연결되지 않았습니다.</p>','');
  return s;
@@ -94,22 +94,8 @@ change('editor.js',s=>{
  s=replace(s,"const titleVisual=item.type==='indicator'?","const titleVisual=item.type==='ha-toggle'?window.iconLabHAVisual(item,second):item.type==='indicator'?");
  s=replace(s,"const action=pressDisplayAction(item),id=fusionCommandId(action);","const action=pressDisplayAction(item),id=action?.type==='fusion-command'?action.settings?.commandId:fusionCommandId(action);");
  s=replace(s,"const description=id?await window.deckBridge?.fusionTooltipRead?.(id).catch(()=>''):'';","const description=id?(action?.type==='fusion-command'?await window.deckBridge.fusionTooltip(id).catch(()=>action.settings?.tooltip||''):await window.deckBridge?.fusionTooltipRead?.(id).catch(()=>'')):'';");
- // Only color palettes: keep the title-property and library popovers unchanged.
- s=span(s,'function positionAppearancePalette(popup,trigger){','let activeKeyBackgroundClose=null;',`function positionAppearancePalette(popup,trigger){
-  const margin=8,gap=6,anchor=trigger.getBoundingClientRect();
-  const above=Math.max(0,anchor.top-gap-margin);
-  const below=Math.max(0,window.innerHeight-anchor.bottom-gap-margin);
-  // Prefer the bottom edge six pixels above the invoking palette icon.
-  // Only flip below when there is almost no space above.
-  const placeAbove=above>=64||above>=below;
-  const available=placeAbove?above:below;
-  popup.style.maxHeight=Math.max(1,available)+'px';
-  popup.style.right='auto';
-  const bounds=popup.getBoundingClientRect();
-  const x=Math.max(margin,Math.min(anchor.right-bounds.width,window.innerWidth-bounds.width-margin));
-  const y=placeAbove?Math.max(margin,anchor.top-gap-bounds.height):anchor.bottom+gap;
-  popup.style.left=x+'px';popup.style.top=y+'px';
-}`);
+ // Replace only the appearance color controls with the standard Qt dialog.
+ s=require('./prepare-colors.cjs')(s);
 
  s=replace(s,"if(!String(id).startsWith('sd::'))return DeckCore.createAction(id);",`if(!String(id).startsWith('sd::')){const item=DeckCore.createAction(id);if(!item.title)item.title=ACTIONS.get(id)?.label||'';if(['open','open-app','file-open','folder-shortcut'].includes(id))item.settings.autoAppTitle=item.title;return item;}`);
  s=replace(s,'const STORAGE_KEY="d200x-streamdeck-editor-prototype-v1";','const STORAGE_KEY="deckforge-ii-icon-lab-v1";');

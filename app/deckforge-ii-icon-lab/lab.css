@@ -296,3 +296,11 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #ii-settings-dialog>.inspector-save-bar button,.ii-action-dialog>.inspector-save-bar>button{box-sizing:border-box;height:32px;min-height:32px;min-width:64px;padding:0 12px;line-height:normal;white-space:nowrap}
 #ii-settings-dialog .ii-settings-panel :is(input:not([type=checkbox]),select){height:32px;min-height:32px;padding:4px 9px}
 #ii-settings-dialog .ii-settings-panel .ii-settings-button-row{flex:none;gap:6px}
+
+/* Direct swatches replace all appearance palette buttons and Chromium inputs. */
+.title-format .ii-color-swatch,.outline-settings .ii-color-swatch{flex:none;width:35px;height:30px;min-height:30px;padding:0;border:1px solid #777;border-radius:3px;background:var(--ii-swatch,#08090c)!important;cursor:pointer}
+.key-background-control{position:absolute;top:1px;right:1px;z-index:6;display:flex;align-items:center;gap:2px;pointer-events:auto}
+.sdk-state-preview .key-background-control .key-background-trigger,#icon-preview .key-background-control .key-background-trigger,.key-background-trigger.ii-color-swatch{position:static;width:20px;height:20px;border:1px solid #858585!important;border-radius:3px;background:var(--ii-swatch,#08090c)!important;cursor:pointer}
+.key-background-control .key-background-toggle{width:19px;height:20px;min-height:0;min-width:0;padding:0;margin:0;border:1px solid #777;border-radius:3px;background:#292929;color:#aaa;font-size:12px;line-height:1;cursor:pointer}
+.key-background-toggle[aria-pressed=true]{color:#8ee5ad;background:#25443a}
+#icon-preview:has(.key-background-control) .icon-preview-menu{right:47px}

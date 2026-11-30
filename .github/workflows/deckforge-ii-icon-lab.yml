@@ -12,7 +12,7 @@ jobs:
   lab:
     if: github.ref == 'refs/heads/deckforge-ii'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -35,6 +35,39 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Build and stage Qt standard color dialog
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install aqtinstall==3.2.1
+          if ($LASTEXITCODE -ne 0) { throw 'aqt install failed' }
+          python -m aqt install-qt -O "$env:RUNNER_TEMP/df-qt" windows desktop 6.8.3 win64_msvc2022_64
+          if ($LASTEXITCODE -ne 0) { throw 'Qt SDK install failed' }
+          $qt = Join-Path $env:RUNNER_TEMP 'df-qt/6.8.3/msvc2022_64'
+          $source = (Resolve-Path 'app/deckforge-ii-icon-lab/qt-color').Path
+          $stage = Join-Path (Resolve-Path 'app/deckforge-ii-lab-build').Path 'qt-color'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $build = Join-Path $env:RUNNER_TEMP 'df-qt-build'
+          cmake -S $source -B $build -A x64 "-DCMAKE_PREFIX_PATH=$qt" "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=$stage"
+          if ($LASTEXITCODE -ne 0) { throw 'Qt CMake configuration failed' }
+          cmake --build $build --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'Qt color helper compilation failed' }
+          $exe = Join-Path $stage 'DeckForgeColor.exe'
+          & "$qt/bin/windeployqt.exe" --release --no-plugins --no-translations --no-opengl-sw --no-patchqt $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
+          New-Item -ItemType Directory -Force "$stage/platforms","$stage/translations" | Out-Null
+          Copy-Item "$qt/plugins/platforms/qwindows.dll" "$stage/platforms/qwindows.dll"
+          Copy-Item "$qt/translations/qtbase_ko.qm" "$stage/translations/qtbase_ko.qm"
+          Set-Content "$stage/qt.conf" "[Paths]`nPrefix=.`nPlugins=.`nTranslations=translations" -Encoding ascii
+          Copy-Item "$source/QT-NOTICE.txt","$source/LGPL-3.0-only.txt","$source/GPL-3.0-only.txt" $stage
+          foreach ($name in @('DeckForgeColor.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','platforms/qwindows.dll','translations/qtbase_ko.qm','QT-NOTICE.txt','LGPL-3.0-only.txt','GPL-3.0-only.txt')) {
+            if (!(Test-Path (Join-Path $stage $name) -PathType Leaf)) { throw "Qt color helper component missing: $name" }
+          }
+          $result = & $exe '#123456' '0' '#abcdef' '#ff8800' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $result.color -ne '#ff8800' -or $result.custom[0] -ne '#abcdef') { throw 'Qt dialog confirm test failed' }
+          $cancel = & $exe '#123456' '0' '' 'cancel' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $null -ne $cancel.color) { throw 'Qt dialog cancel test failed' }
+          Write-Host "QT_COLOR_HELPER_OK: compiled, deployed, real dialog confirm/cancel"
       - name: Checkout pinned Autodesk Fusion add-in
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -108,6 +141,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Packaged self-test exit: $($process.ExitCode)" }
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
           if ($lines -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Bundled Fusion menu evidence missing' }
+          if ($lines -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Packaged Qt color dialog evidence missing' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: DeckForge-II-${{ steps.version.outputs.version }}-Beta-Windows
