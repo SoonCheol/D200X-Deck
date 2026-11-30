@@ -135,7 +135,7 @@ async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icon
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
- log('start',{version:'0.3.5',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
+ log('start',{version:'0.3.6',gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -165,7 +165,7 @@ app.whenReady().then(async()=>{
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const updateDir=()=>path.join(app.getPath('downloads'),'DeckForge II');
- handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.6'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
+ handler('update-status',()=>selfTest?{state:'available',currentVersion:app.getVersion(),latestVersion:'0.3.7'}:UpdateCheck.checkUpdateStatus(app.getVersion()));
  handler('update-folder',async()=>{if(selfTest)return true;fs.mkdirSync(updateDir(),{recursive:true});const error=await require('electron').shell.openPath(updateDir());if(error)throw Error(error);return true;});
  handler('update-install',()=>{if(selfTest)throw Error('CI 설치 실행 금지');if(updatePending)return updatePending;updatePending=(async()=>{
   const info=await UpdateCheck.checkUpdateStatus(app.getVersion());if(info.state!=='available')return info.state==='current'?'current':'unavailable';
@@ -469,7 +469,14 @@ app.whenReady().then(async()=>{
   const hash=require('node:crypto').createHash('sha256').update(fixturePng).digest('hex');
   fixtureZip.file('icons/Extrude.png',fixturePng);fixtureZip.file('manifest.json',JSON.stringify({format:'deckforge-ii-fusion-original-v1',icons:{Extrude:{file:'icons/Extrude.png',sha256:hash}}}));
   const fixtureFile=path.join(app.getPath('userData'),'ci-fusion-pack.zip');fs.writeFileSync(fixtureFile,await fixtureZip.generateAsync({type:'nodebuffer'}));
-  const baseline=await artwork.icon('Extrude');assert(baseline.startsWith('data:image/svg+xml;'));
+  assert.equal((await artwork.info()).bundledCount,321);
+  const menuCatalog=JSON.parse(fs.readFileSync(path.join(__dirname,'fusion-manager','fusion-menu-catalog.json'),'utf8')),menuIds=[...new Set(menuCatalog.entries.map(x=>x.id))],missing=[];
+  assert.equal(menuIds.length,326);
+  for(const id of menuIds){const uri=await artwork.icon(id);if(!uri){missing.push(id);continue;}assert(uri.startsWith('data:image/png;base64,'),'bundled menu PNG: '+id);const image=nativeImage.createFromDataURL(uri);assert(!image.isEmpty(),'bundled decode: '+id);assert.deepEqual(image.getSize(),{width:144,height:144},'bundled size: '+id);}
+  assert.deepEqual(missing.sort(),['APIHelpCommand','ExchangeAppStoreCommand','FusionDOFAnalysisCommand','ParaMeshShowSelectionPanelCmd','SystemModelerAutomationDocsCmd'].sort());
+  const bundledLine=await artwork.icon('DrawPolyline');
+  console.log('FUSION_BUNDLED_MENU_OK: 321/326 menu IDs, 144x144 PNG, no external pack');
+  const baseline=await artwork.icon('Extrude');assert(baseline.startsWith('data:image/png;'));
   assert.equal((await artwork.importPack(fixtureFile)).count,1);assert.equal(await artwork.icon('Extrude'),baseline);
   await artwork.setMode('original');assert((await artwork.icon('Extrude')).startsWith('data:image/png;'));
   const artRoot=path.join(app.getPath('userData'),'FusionArtwork'),selected=JSON.parse(fs.readFileSync(path.join(artRoot,'selection.json'),'utf8'));
@@ -479,7 +486,7 @@ app.whenReady().then(async()=>{
   await artwork.setMode('basic');
   const standardSource={id:'ci-fusion-standard',name:'CI 원본',version:'1.0.0',purpose:'fusion-original',icons:[{filename:'Extrude.png',name:'돌출',tags:['Extrude','돌출'],image:'data:image/png;base64,'+fixturePng.toString('base64')}]};const standard=await parseIconPack(await encodeStandardPack(standardSource));assert.equal(standard.purpose,'fusion-original');assert.deepEqual(standard.icons[0].tags,['Extrude','돌출']);await saveLibraryPack(standard);assert.equal((await artwork.info()).libraryPack,standard.id);assert((await artwork.icon('Extrude')).startsWith('data:image/png;'));await artwork.setMode('basic');await removePack(packFile,standard.id);installedPacks=await readPacks(packFile);
   const numeric=await run("(()=>{const on={filename:'Lamp_1.png'},off={filename:'Lamp_2.png'},pack={purpose:'home-assistant',icons:[on,off]};return [iconPairType(on,pack).state,iconPairType(off,pack).state,findIconCompanion(pack,on)===off,iconPairType(on,{purpose:'general'})]})()");assert.deepEqual(numeric,['on','off',true,null]);
-  const basicSource={...standardSource,id:'ci-fusion-basic',name:'CI 기본팩',purpose:'fusion-basic',icons:[{...standardSource.icons[0],filename:'DrawPolyline.png'}]};const basicPack=await parseIconPack(await encodeStandardPack(basicSource));assert.equal(basicPack.purpose,'fusion-basic');await saveLibraryPack(basicPack);assert.equal((await artwork.info()).basicCount,1);assert.equal((await artwork.info()).mode,'basic');assert.equal(await artwork.icon('DrawPolyline'),basicPack.icons[0].image);await saveLibraryPack(standard);assert.equal((await artwork.info()).mode,'original');assert.equal(await artwork.icon('DrawPolyline'),basicPack.icons[0].image);await removePack(packFile,standard.id);installedPacks=await readPacks(packFile);await artwork.removeLibraryPack(standard.id);assert.equal((await artwork.info()).mode,'basic');assert.equal(await artwork.icon('DrawPolyline'),basicPack.icons[0].image);await removePack(packFile,basicPack.id);installedPacks=await readPacks(packFile);await artwork.removeLibraryPack(basicPack.id);assert.equal((await artwork.info()).basicCount,0);
+  const basicSource={...standardSource,id:'ci-fusion-basic',name:'CI 기본팩',purpose:'fusion-basic',icons:[{...standardSource.icons[0],filename:'DrawPolyline.png'}]};const basicPack=await parseIconPack(await encodeStandardPack(basicSource));assert.equal(basicPack.purpose,'fusion-basic');await saveLibraryPack(basicPack);assert.equal((await artwork.info()).basicCount,1);assert.equal((await artwork.info()).mode,'basic');assert.equal(await artwork.icon('DrawPolyline'),basicPack.icons[0].image);await saveLibraryPack(standard);assert.equal((await artwork.info()).mode,'original');assert.equal(await artwork.icon('DrawPolyline'),basicPack.icons[0].image);await removePack(packFile,standard.id);installedPacks=await readPacks(packFile);await artwork.removeLibraryPack(standard.id);assert.equal((await artwork.info()).mode,'basic');assert.equal(await artwork.icon('DrawPolyline'),basicPack.icons[0].image);await removePack(packFile,basicPack.id);installedPacks=await readPacks(packFile);await artwork.removeLibraryPack(basicPack.id);assert.equal((await artwork.info()).basicCount,0);assert.equal(await artwork.icon('DrawPolyline'),bundledLine);assert.equal((await artwork.info()).bundledCount,321);
   const tagMetadata=await fusion.artworkMetadata();const rectangleMeta=tagMetadata('ShapeRectangleTwoPoint');assert(rectangleMeta.tags.includes('ShapeRectangleTwoPoint')&&rectangleMeta.tags.includes('스케치')&&rectangleMeta.tags.includes('작성'));const taggedRoundtrip=await parseIconPack(await encodeStandardPack({...standardSource,icons:[{...standardSource.icons[0],filename:'ShapeRectangleTwoPoint.png',...rectangleMeta}]}));assert.deepEqual(taggedRoundtrip.icons[0].tags,rectangleMeta.tags.map(t=>t.slice(0,60)));console.log('FUSION_TAGGED_EXPORT_OK: menu tags and original pack roundtrip');
   console.log('FUSION_ARTWORK_OK: basic, original, per-image corruption, missing pack fallback, standard library purpose, private basic menu pack');
   console.log('FUSION_COLLECTION_OK: persisted description and merged catalogue');
@@ -514,7 +521,7 @@ app.whenReady().then(async()=>{
   }
   console.log('SETTINGS_CONTRAST_OK: all settings pages');
   await run("document.querySelector('[data-page=update]').click()");
-  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.6')");
+  await until("document.querySelector('#ii-update-latest')?.textContent.includes('0.3.7')");
   assert.equal(await run("document.querySelector('#ii-update-install').disabled"),false);
   console.log('BETA_UPDATE_UI_OK: simulated newer version and enabled install');
   await run("document.querySelector('[data-page=about]').click()");
