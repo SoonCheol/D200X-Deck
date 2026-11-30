@@ -312,3 +312,13 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #icon-library .ii-icon-group-name{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3}
 #icon-library .icon-group-count{flex:none;white-space:nowrap;font-size:11px}
 #icon-library .icon-group-heading .icon-pack-remove{margin:0 4px;flex:none;padding:4px 6px}
+
+/* Keep the image square and the existing five-button column unchanged. */
+.ii-key-preview-cell{grid-column:1;grid-row:2;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;align-self:start}
+.state-title-inspector .state-title-layout .ii-key-preview-cell{grid-row:3}
+.indicator-inspector .state-title-layout .indicator-icon-cards .ii-key-preview-cell{grid-row:4}
+.ii-key-preview-cell .key-background-control{position:static;width:100%;justify-content:center;gap:4px;min-width:0;min-height:23px}
+.ii-key-preview-cell .ii-key-background-label{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;font-size:11px;color:#e6e6e6;cursor:pointer}
+.ii-key-preview-cell .ii-key-background-label span{min-width:0;overflow:hidden;text-overflow:clip}
+.ii-key-preview-cell .key-background-control .ii-key-palette{position:static;display:flex;align-items:center;justify-content:center;width:23px;height:23px;min-width:23px;min-height:23px;flex:none;margin:0!important;padding:0!important;border:0!important;border-radius:4px;background:#292d34!important;color:#eee}
+.ii-key-preview-cell .key-background-control .ii-key-palette:hover{background:#46566c!important}

@@ -319,15 +319,19 @@ app.whenReady().then(async()=>{
   };
   assert.equal(await run("document.querySelectorAll('#inspector input[type=color],#inspector .title-palette-open,#inspector #title-palette').length"),0);
   const keySelectors=['#inspector .sdk-state-icon:first-child .key-background-trigger','#inspector .sdk-state-icon:nth-child(2) .key-background-trigger'];
+  const layout=await run(`Array.from(document.querySelectorAll('#inspector .sdk-state-icon')).map(card=>{const preview=card.querySelector('.sdk-state-preview'),row=card.querySelector('.key-background-control'),buttons=card.querySelector('.sdk-state-buttons'),p=preview.getBoundingClientRect(),r=row.getBoundingClientRect(),b=buttons.getBoundingClientRect(),c=card.getBoundingClientRect();return {outside:!preview.contains(row),below:r.top>=p.bottom,aligned:Math.abs(p.top-b.top)<=1,square:Math.abs(p.width-p.height)<=1,within:r.bottom<=c.bottom&&r.right<=p.right+1,buttons:buttons.children.length};})`);
+  assert.equal(layout.length,2);assert(layout.every(x=>x.outside&&x.below&&x.aligned&&x.square&&x.within&&x.buttons===5),JSON.stringify(layout));
+  console.log('KEY_BACKGROUND_LAYOUT_OK: controls below both square previews, five existing buttons aligned');
   for(const [index,selector] of keySelectors.entries()){
    const color=index===0?'#112233':'#445566';
    await chooseTestColor(selector,color,color);
-   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.checked"),true);
-   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.type"),'checkbox');
+   const checkbox=selector.replace('.key-background-trigger','.key-background-toggle');
+   assert.equal(await run("document.querySelector("+JSON.stringify(checkbox)+").checked"),true);
+   assert.equal(await run("document.querySelector("+JSON.stringify(checkbox)+").type"),'checkbox');
    assert(await run("!!document.querySelector("+JSON.stringify(selector)+").querySelector('svg')"),'original palette SVG missing');
    await chooseTestColor(selector,'cancel',color);
-   await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.click()");
-   assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").previousElementSibling.checked"),false);
+   await run("document.querySelector("+JSON.stringify(checkbox)+").click()");
+   assert.equal(await run("document.querySelector("+JSON.stringify(checkbox)+").checked"),false);
    assert.equal(await run("document.querySelector("+JSON.stringify(selector)+").value"),color,'disabled background must retain chosen color');
   }
   await run("document.querySelector('#inspector .state-title-style').click()");

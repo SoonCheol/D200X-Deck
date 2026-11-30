@@ -28,7 +28,34 @@ module.exports=function patchColors(s){
     const chosen=await window.IIColor.choose(trigger);
     if(chosen!==null&&!signal.aborted&&trigger.isConnected)save({color:chosen,enabled:true});
   });
+}
+function iiKeyPreviewCell(preview){
+  if(preview.parentElement?.classList.contains('ii-key-preview-cell'))return preview.parentElement;
+  const cell=document.createElement('div');cell.className='ii-key-preview-cell';
+  const control=preview.querySelector(':scope > .key-background-control');
+  cell.append(preview);
+  if(control){
+    const toggle=control.querySelector('.key-background-toggle'),label=document.createElement('label'),caption=document.createElement('span');
+    label.className='ii-key-background-label';caption.textContent='배경색';label.append(toggle,caption);control.prepend(label);
+    cell.append(control);
+  }else{
+    const palette=preview.querySelector(':scope > .key-background-trigger');
+    if(palette){
+      const row=document.createElement('span'),label=document.createElement('label'),toggle=document.createElement('input'),caption=document.createElement('span');
+      row.className='key-background-control';label.className='ii-key-background-label';toggle.type='checkbox';toggle.disabled=true;toggle.className='key-background-toggle';toggle.setAttribute('aria-label','단추 배경색 사용');caption.textContent='배경색';label.append(toggle,caption);row.append(label,palette);cell.append(row);
+    }
+  }
+  return cell;
 }`);
+ for(const [before,after] of [
+   ['card.append(heading,titleRow,image,buttons);','card.append(heading,titleRow,iiKeyPreviewCell(image),buttons);'],
+   ['down.append(label,row,preview,controls);','down.append(label,row,iiKeyPreviewCell(preview),controls);'],
+   ['group.append(image,buttons);','group.append(iiKeyPreviewCell(image),buttons);'],
+   ['card.append(preview,buttons);','card.append(iiKeyPreviewCell(preview),buttons);'],
+   ['card.append(heading,image,buttons);','card.append(heading,iiKeyPreviewCell(image),buttons);'],
+   ['card.append(heading,titleLine,line,image,buttons);','card.append(heading,titleLine,line,iiKeyPreviewCell(image),buttons);'],
+   ['down.card.append(down.heading,downTitle,downNumber,down.image,down.buttons);','down.card.append(down.heading,downTitle,downNumber,iiKeyPreviewCell(down.image),down.buttons);']
+ ])replace(before,after);
  replace("node.matches('.key-background-trigger,.press-image-number')","node.matches('.key-background-control,.key-background-trigger,.press-image-number')");
  replace("palette.innerHTML=PALETTE_ICON;palette.disabled=true;","palette.classList.add('ii-key-palette');palette.innerHTML=II_KEY_COLOR_ICON;palette.disabled=true;");
  for(const [id,label] of [['title-color','글꼴 색상'],['outline-color','외곽선 색상'],['title-background-color','제목 배경색']]){
