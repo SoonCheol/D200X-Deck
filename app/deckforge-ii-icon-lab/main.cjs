@@ -966,7 +966,7 @@ app.whenReady().then(async()=>{
      if(!stable||highlight!==accept||over.defaultPrevented!==accept)throw Error('Wrong drag hover: '+JSON.stringify({id,stable,highlight,accept,prevented:over.defaultPrevented}));
      dest.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));
      source.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}));
-     if(accept)document.querySelector('#ii-replace-action[open] .primary')?.click();
+     if(accept){document.querySelector('#ii-replace-action[open] .primary')?.click();if(document.querySelector('#ii-replace-action'))throw Error('Replacement dialog not synchronously released');const index=tab==='Encoder'?16:0;if(window.IIExternalAssignments.at(state,index)?.settings?.actionUUID!==id.split('::').at(-1))throw Error('Drop did not assign: '+JSON.stringify({id,index,dirty:!!inspectorSession?.dirty,editing:inspectorEditing,selected:state.selected,dialog:!!document.querySelector('#inspector-unsaved-dialog[open]')}));}
      else if(JSON.stringify(state)!==before||document.querySelector('#ii-replace-action[open]'))throw Error('Incompatible drop changed state');
     };
     drag(dial,'Encoder',grid,false);drag(counter,'Keypad',knob,false);

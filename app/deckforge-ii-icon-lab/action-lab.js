@@ -48,14 +48,14 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
  if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>window.iconLabAssignAction(id,index,drop,confirmed));return;}
  const old=currentPage()[index],occupied=DeckCore.visibleActions(state)[index],next=newAction(id);
  if(drop&&occupied&&!confirmed){
-  if(document.querySelector('#ii-replace-action'))return;
+  if(document.querySelector('#ii-replace-action[open]'))return;
   const dialog=document.createElement('dialog');dialog.id='ii-replace-action';dialog.className='inspector-unsaved-dialog';
   const title=document.createElement('strong');title.textContent='액션 변경 확인';
   const message=document.createElement('p');message.textContent='기존 '+(ACTIONS.get(occupied.type)?.label||occupied.type)+' 액션을 '+(ACTIONS.get(id)?.label||id)+'(으)로 변경하시겠습니까?';
   const footer=document.createElement('div');footer.className='inspector-unsaved-actions';
   const page=currentPage();
-  footer.append(createInspectorCommand('취소',()=>dialog.close()),createInspectorCommand('변경',()=>{
-   dialog.close();if(currentPage()===page&&DeckCore.visibleActions(state)[index]===occupied)window.iconLabAssignAction(id,index,true,true);
+  footer.append(createInspectorCommand('취소',()=>{dialog.close();dialog.remove();}),createInspectorCommand('변경',()=>{
+   dialog.close();dialog.remove();if(currentPage()===page&&DeckCore.visibleActions(state)[index]===occupied)window.iconLabAssignAction(id,index,true,true);
   },'primary'));
   dialog.append(title,message,footer);document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return;
@@ -131,14 +131,14 @@ function assignExternal(id,index,confirmed=false){
  const occupied=externalAt(state,index),binding=index>=16?DeckCore.controlBinding(state,index):null;
  if(occupied?.settings?.runtime==='ulanzi-original'&&occupied.settings.pluginUUID===info.p.uuid&&occupied.settings.actionUUID===info.a.uuid){choose(index);return true;}
  if(!confirmed&&(occupied||binding?.autoAssign||binding?.left||binding?.right||binding?.holdLeft||binding?.holdRight||binding?.mode==='stack')){
-  if(document.querySelector('#ii-replace-action'))return false;
+  if(document.querySelector('#ii-replace-action[open]'))return false;
   const dialog=document.createElement('dialog');dialog.id='ii-replace-action';dialog.className='inspector-unsaved-dialog';
   const title=document.createElement('strong');title.textContent='액션 변경 확인';
   const message=document.createElement('p');message.textContent=index>=16?'이 노브의 전체 입력을 외부 플러그인에 할당하시겠습니까? 기존 회전 설정은 유지됩니다.':'기존 버튼 액션을 변경하시겠습니까?';
   const footer=document.createElement('div');footer.className='inspector-unsaved-actions';
   const page=currentPage(),snapshot=JSON.stringify(binding||occupied);
-  footer.append(createInspectorCommand('취소',()=>dialog.close()),createInspectorCommand('변경',()=>{
-   dialog.close();if(currentPage()===page&&JSON.stringify(index>=16?DeckCore.controlBinding(state,index):externalAt(state,index))===snapshot)assignExternal(id,index,true);
+  footer.append(createInspectorCommand('취소',()=>{dialog.close();dialog.remove();}),createInspectorCommand('변경',()=>{
+   dialog.close();dialog.remove();if(currentPage()===page&&JSON.stringify(index>=16?DeckCore.controlBinding(state,index):externalAt(state,index))===snapshot)assignExternal(id,index,true);
   },'primary'));
   dialog.append(title,message,footer);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return false;
  }
