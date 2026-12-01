@@ -1,8 +1,10 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
-- 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
-- 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
-- 외부 호스트 02 Windows CI #2 성공: 원본 복사/필터/신뢰/실제 설치 실행/삭제 백업 시험 통과. 03: 개별·전역 설정 원자 저장, 안정 actionid 복원, 공식 PI 메시지·전달, loopback 원본 HTML 제공 및 격리 Electron 창 어댑터 구현. Node 통신/실제 Electron 원본 PI 저장·재시작 CI 추가. 본체 UI 연결·ZIP·실기 미구현, CI 미확인. 0.3.16/Probe/SDK 불변. 사용자 기존 로드맵 범위 내 별도 승인 없이 진행 허용.
+- 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
+- 최신 배포: 0.3.19 Beta, 본체 Windows CI #68 성공 및 릴리스 게시 확인. Ulanzi 원본 ZIP 설치·폴더 가져오기·실행 승인 기능. Probe 0.1.4 원본 유지.
+- 본체 #63 외부 액션 통합 시험 성공, #64 0.3.17 배포, #67 0.3.18 배포: 외부 액션 할당·복원, 모의 HID, 아이콘팩 펼침 상태, 와이드 미리보기, 프로그램 실행 자동 시험 통과. HA 점 제거 반영; 사용자 실제 HA 상태 동기화는 별도 확인.
+- 사용자 실기 시험 가능. 다음 실기: Probe 0.1.4 동일 패키지로 버튼/노브 입력, PNG/GIF/마퀴, 설정 저장·복원, 페이지 전환. 실제 기기 검증, 노브 피드백 및 백업·복사, Dice/Excel 호환은 미완료.
+- 다음 빌드 수정 대기(사용자 요청): 0.3.19 편집기의 페이지 표시 액션에 현재 페이지 번호가 보이지 않음(페이지 2/2 화면). 편집기 표시 경로 점검, 페이지 이동 시 즉시 갱신, 기존 실기 표시/사용자 디자인 유지, 자동 회귀 시험 추가. 이번에는 문서만 기록하고 별도 빌드하지 않음.
 - 외부 호스트 03 Windows CI #3 성공: 원본 Node SDK/HTML Electron 속성창 저장 및 재시작 복원 통과. 04a: 기존 sdk-state 파서 재사용 출력 모델, manifest 상태/제목/PNG·GIF path/Base64 및 원본 마퀴 바이트, encoder layout/feedback, 문서의 setImage path/Base64/clear, active/clear·중복 표시 제어. 공식 README 기준 setSettings 양쪽 전달/비활성 저장 방지 및 전역 알림 보완. 원본 Probe CI 추가. 실제 편집기/USB 연결, setImage source=state 및 기타 규격 확인 미완료. CI 미확인. 본체 0.3.16 불변.
 - 외부 호스트 04a Windows CI #4 성공(원본 Probe 표시, 설정/PI 회귀). 04b: 96px 등 원본 GIF를 196px 전체 프레임 변환, 원래 GIF delay/loop 및 frame count 유지 검증, 196px 무제목 원본 그대로, 정적 PNG 캔버스, 기존 II device-host/page/transport를 변경 없이 복사한 CI에서 PAGE/KEY ZIP·중복 갱신 검증 추가. 변환 시 팔레트 양자화, 제목 스타일 임시 raster callback; 편집기 본체 compositor/페이지 바인딩·노브 화면·실기 연결 미완료. 04b CI 미확인, 0.3.16/Probe 불변.
 - 외부 호스트 04b Windows CI #5 성공: 원본 GIF/마퀴 크기 변환 및 delay/loop/frame count 보존, 원본 크기 통과, 기존 PAGE/KEY ZIP·중복 회귀 통과. 05a: II HID 인덱스/gesture 및 공식 시뮬레이터 keydown→run→keyup 순서를 근거로 페이지 라우터 구현(등록/비활성·복원/삭제, 중복 DOWN 및 늦은 UP 차단, 노브 직접 전달, 신뢰 철회). 실제 Probe SDK Windows CI 추가. 노브/측면 key 문자열은 II 내부 임시 규칙(Studio 원본 미확인); 본체 IPC/UI/실기 미연결. 0.3.16·Probe 원본 불변. 05a CI 미확인.
