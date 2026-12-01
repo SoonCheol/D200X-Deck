@@ -2,8 +2,6 @@
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
 - 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
-- 사용자 실기 0.3.16: Qt 색상창·편집기 잠김 해소·연속 마퀴 속도/간격·HA GIF 통과. USB 장시간 안정성 미검증. Probe 0.1.0 Studio: 등록/실행/색상 교대 통과, 숫자 미표시(새 버튼도 동일), 인스턴스 독립 미검증. Probe 0.1.1: 기존 유지, setTitle 카운터/한영숫자(Studio 3.3.0+), PNG/GIF path·Base64, GIF 마퀴 독립 액션 및 모의 메시지 시험 추가. CI/실기 미확인. 본체 변경 없음.
-- Probe 0.1.1 #2 CI 성공. 사용자 Studio+D200X: 02~08·06~08 동시·복수 카운터 독립 통과; 01 체크/서술 상충(0.1.0과 동일) 재확인. GIF/마퀴 사용 가능하나 부드러움 개선 여지. 0.1.2: 기존 8개 유지, 시계/10초 타이머/공식 HTML SDK 속성·저장/Down·Up·700ms 길게 누름 6개 추가; 모의 시험 추가. CI 및 실제 속성 저장/실기 미검증. 본체 변경 없음.
 - Probe 0.1.2 #3 CI 성공. 사용자 Studio+D200X 12/12 통과(시계·타이머·속성창·재시작 저장 복원·Down/Up·짧게/길게). 0.1.3 기존 14개 유지, Encoder 회전/누름/hold/feedback, Windows 음량/음소거/계산기, 루프백 HTTP, 전역 설정, 페이지 수명, 공식 hotkey/openurl 추가. CI 및 실기 미확인; 본체/기존 SDK 변경 없음.
 - Probe 0.1.3 #4 CI 성공. 사용자 Studio+D200X 17/18 통과: 노브 누름만 실패(유지 중 UP, 뗄 때 DOWN→UP 순식간 표시), 나머지 정상. 원인 미확정. 0.1.4: 25개 액션 및 15번 표시 유지, WebSocket 수신/SDK 콜백/feedback 요청/Down-Up 간격/hold 회전 JSONL 진단, 모의 시간 차이 시험 추가. CI/실기 미확인, 본체 및 SDK 미변경.
 - Probe 0.1.4 #5 시험 코드 변수 중복 실패, 수정 #6 성공. 사용자 로그: DOWN→UP 8.961~12.264ms 5회, hold-left 5/hold-right 7, 선행 DOWN 없음; Studio/펌웨어 구분 미확정. 추가 시험기 개발 중단, 동일 0.1.4 원본 재사용 승인. 공식 시뮬레이터 실제 비교 미완료.
@@ -18,3 +16,4 @@
 - 06b Windows CI #8 전체 성공: picker 계약, Electron 독립 창 및 기존 회귀 단계 성공. 06c 공식 SDK manifest/시뮬레이터 및 Analog Clock 원본 근거 HTML main(숨김 Chromium, 원본 URL 인자·WebSocket origin 분리·타이머·종료/재시작), 원본 공식 예제 CI 추가. Python 공식 SDK sys.argv 1~3 확인, 공식 manifest에는 .html/.js만 명시되어 원본 Python 배포 엔트리 규격 확인 보류. 본체 연결/실기 미구현, 0.3.16/Probe 불변. CI 미확인.
 - 06c CI #9 실패: HTML main load 중 BrowserWindow 종료가 Start cancelled로 원오류 덮음; 이전 전 단계 성공. 수정: HTTP entry 사전 검증, HTML 로딩과 WS 등록 모두 완료 대기, 원인 진단 유지·start() 단일 정리. 07a 본체 통합 준비: 공통 external-runtime 진입점(등록/신뢰/설정/PI/시스템/페이지/입력/이미지 합성, 기존 단일 device-host 전송용, stale 차단) 및 원본 Probe+기존 TestDeck 통합 CI. 실제 editor IPC/액션 UI/노브 표시, Python 원본 배포 및 공식 시뮬레이터 실측은 미완료. 0.3.16 본체/Probe 불변, CI 미확인.
 - 07a CI #10 전체 성공(원본 Analog Clock HTML main 및 통합 runtime/TestDeck). 07b: 실제 II main/preload IPC, 빌드 runtime 복사, 기존 Windows 단축키/URL·알림, 외부 페이지 합성 및 동일 device-host 입력/전송 연결, 종료 정리, 원본 Probe IPC+가상 HID 시험을 본체 및 패키지 self-test에 추가. 아직 액션 패널/프로필 연결·노브 실제 표시·실기·Python 미완료. 0.3.16 버전 유지, 기존 릴리스 재게시 금지(워크플로 조건). CI 미확인.
+- 본체 CI #56 실패: 기존 USB/마퀴 등 회귀 통과 후 신규 IPC 시험에서 An object could not be cloned. 이벤트 등록 반환 함수가 executeJavaScript 결과가 되는 문제로 판단해 직렬화 가능한 true 반환으로 수정. 사용자 승인: 버튼/노브 탭, 선택 시 자동 전환, 검색·기존 속성·카테고리 유지. 기본 액션 탭 필터 및 회전 클릭 연결, 본체 CI 추가. 외부 manifest 분류 헬퍼만 준비, 외부 액션 목록/UI 등록 미연결. 실기 시험 사용자 사정상 보류, 0.3.16 릴리스 유지, CI 미확인.

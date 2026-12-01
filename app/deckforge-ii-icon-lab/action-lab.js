@@ -40,7 +40,7 @@ function configureHA(id,index){if(id==='fusion-command'){document.querySelector(
 window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
  if(!supported(id)||!Number.isInteger(index)||index<0)return;
- if(index>=14&&index<=18){controlDrop(index,id,controlGesture,false);return;}
+ if(index>=14&&index<=18){const rotation=index>=16&&controllerTab==='Encoder'&&knobActionIds.has(id)&&['system-volume','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom','previous','next'].includes(id);controlDrop(index,id,rotation?'down':controlGesture,rotation);return;}
  if(index>=13)return;
  if(busy||activeRuns.size){status('실행 중에는 액션을 바꿀 수 없습니다.');return;}
  if(!drop&&index===state.selected&&activePressTab!=='single'&&pressIsOrdinary(DeckCore.visibleActions(state)[index])){if(setPressSlot(index,activePressTab,newAction(id),false))configureHA(id,index);return;}
@@ -69,13 +69,35 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
  render();
  log({event:'action-select',slot:index,type:id});configureHA(id,index);
 };
+// Existing built-in actions with verified rotation bindings or useful knob
+// press/gesture assignments. Do not invent new executable actions.
+const knobActionIds=new Set(['system-volume','system-mute','system-scroll','system-zoom','edit-history','window-switch','desktop-switch','device-brightness','previous','next','goto','profile','hotkey','hotkey-switch','media','fusion-command']);
+let controllerTab='Keypad',lastPanelSelection=null;
+window.IIActionPanel={
+ controller:()=>controllerTab,
+ includes:id=>controllerTab==='Keypad'||(knobActionIds.has(id)&&supported(id)),
+ externalIncludes:action=>(action.Controllers||action.controllers||['Keypad']).includes(controllerTab),
+ set(controller){
+  if(!['Keypad','Encoder'].includes(controller))return;
+  controllerTab=controller;
+  exactActionId=null;const search=document.getElementById('action-search');search.value='';document.getElementById('action-search-clear').hidden=true;closeActionSearchMenu();
+  document.querySelectorAll('.library-tabs button').forEach((b,i)=>{const active=i===(controller==='Encoder'?1:0);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+  window.iconLabRenderLibrary();
+ },
+ selected(index){
+  if(lastPanelSelection===index)return;
+  lastPanelSelection=index;
+  const next=index>=16&&index<=18?'Encoder':'Keypad';
+  if(next!==controllerTab)this.set(next);
+ }
+};
 window.iconLabRenderLibrary=()=>{
  const root=document.getElementById('library-list');root.replaceChildren();
  const query=document.getElementById('action-search').value.trim().toLocaleLowerCase();
  const byName=new Map(CATALOG);
  for(const category of categoryOrder()){const entries=byName.get(category)||[];
   if(category==='플러그인 · Home Assistant')continue;
-  const visible=entries.filter(([id,label])=>actionSearchMatches(id,category+' '+label+' '+(PANEL_SHORTCUTS[id]||''),query));
+  const visible=entries.filter(([id,label])=>window.IIActionPanel.includes(id)&&actionSearchMatches(id,category+' '+label+' '+(PANEL_SHORTCUTS[id]||''),query));
   if(!visible.length)continue;
   const section=document.createElement('section');section.className='group ii-action-category';section.style.setProperty('--ii-category-icon',categoryColors[category]||'#DCE1EA');
   const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.textContent=category;categoryName.style.cursor='pointer';title.style.cursor='default';title.append(categoryName);

@@ -329,6 +329,20 @@ app.whenReady().then(async()=>{
   assert.equal(win.getTitle(),windowTitle);
   assert.equal(await run('document.title'),windowTitle);
   assert.equal(await run('window.deckBridge.appVersion()'),app.getVersion());
+  const tabTest=await run(`(()=>{
+   const buttons=[...document.querySelectorAll('.library-tabs button')],ids=()=>[...document.querySelectorAll('#library-list [data-action-id]')].map(e=>e.dataset.actionId);
+   const names=buttons.map(b=>b.textContent),keyIds=ids();
+   choose(16);const autoKnob=buttons[1].getAttribute('aria-pressed')==='true',knobIds=ids(),choices=actionSearchChoices().map(x=>x.id);
+   buttons[0].click();const manual=buttons[0].getAttribute('aria-pressed')==='true';
+   choose(0);const autoKey=buttons[0].getAttribute('aria-pressed')==='true';
+   buttons[1].click();const manualKnob=buttons[1].getAttribute('aria-pressed')==='true';buttons[0].click();
+   return {names,autoKnob,autoKey,manual,manualKnob,keyIds,knobIds,choices};
+  })()`);
+  assert.deepEqual(tabTest.names,['버튼','노브']);assert(tabTest.autoKnob&&tabTest.autoKey&&tabTest.manual&&tabTest.manualKnob);
+  assert(tabTest.keyIds.includes('website')&&tabTest.keyIds.includes('system-volume'));
+  assert(tabTest.knobIds.includes('system-volume')&&tabTest.knobIds.includes('system-scroll')&&tabTest.knobIds.includes('hotkey')&&!tabTest.knobIds.includes('website'));
+  assert.deepEqual([...tabTest.choices].sort(),[...tabTest.knobIds].sort());
+  console.log('II_ACTION_CONTROLLER_TABS_OK: button/knob catalogue, auto selection, manual switching and search choices');
   assert.equal(await run("!!document.querySelector('.ii-head')"),false);
   const builtins=await packs();
   for(const id of ['ii-test-animation','ii-iot-color','ii-iot-line','ii-logo'])assert(builtins.some(x=>x.id===id&&x.icons?.length>0),'Missing bundled icon pack: '+id);
@@ -837,7 +851,7 @@ app.whenReady().then(async()=>{
   // Original fixture is staged outside userData by CI and is never shipped.
   if(process.env.DF_II_EXTERNAL_TEST_PLUGIN){
    const fake=new TestDeck(),token='external-ipc-ci-page';
-   await run("window.externalCIEvents=[];window.deckBridge.onExternalEvent(v=>window.externalCIEvents.push(v));");
+   await run("window.externalCIEvents=[];window.deckBridge.onExternalEvent(v=>window.externalCIEvents.push(v));true;");
    const imported=await run('window.deckBridge.externalImport()');
    assert(imported?.uuid);const plugin=imported.uuid;
    const list=await run('window.deckBridge.externalList()');assert.equal(list.plugins[0].actions.length,25);assert.equal(list.plugins[0].trusted,false);

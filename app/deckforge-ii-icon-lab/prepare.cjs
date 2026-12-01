@@ -59,6 +59,7 @@ change('index.html',s=>{
  s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II '+require('./package.json').version+' Beta</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
+ s=replace(s,'<button class="active" type="button" aria-pressed="true">기본 액션</button><button type="button" aria-pressed="false" disabled title="이번 구현 범위에서 제외">플러그인</button>','<button class="active" type="button" aria-pressed="true">버튼</button><button type="button" aria-pressed="false">노브</button>');
  s=replace(s,'<p class="prototype-note">D200X 장치 확인 중 · 액션 실행은 아직 연결되지 않았습니다.</p>','');
  return s;
 });
@@ -180,6 +181,12 @@ change('editor.js',s=>{
  s=replace(s,"function isAssignableAction(id){return (ACTIONS.has(id)&&id!=='virtual')||String(id).startsWith('sd::');}","function isAssignableAction(id){return window.iconLabSupports(id);}");
  s=replace(s,'bindSettingsMenu();\nbindSidebarHeader();','bindSidebarHeader();');
  s=replace(s,'function renderLibrary(){','function renderLibrary(){\n  window.iconLabRenderLibrary();return;');
+ s=span(s,'const tabs=document.querySelectorAll(\'.library-tabs button\');','// Poll only when explicitly enabled.',`const tabs=document.querySelectorAll('.library-tabs button');
+ tabs.forEach((button,index)=>button.addEventListener('click',()=>window.IIActionPanel.set(index?'Encoder':'Keypad')));
+ `);
+ s=replace(s,'function actionSearchChoices(){','function actionSearchChoices(){\n  return CATALOG.flatMap(([group,entries])=>group===\'플러그인 · Home Assistant\'?[]:entries.filter(([id])=>window.IIActionPanel.includes(id)).map(([id,label])=>({id,label,group}))).sort((a,b)=>a.label.localeCompare(b.label,\'ko\')||a.group.localeCompare(b.group,\'ko\')||a.id.localeCompare(b.id));');
+ s=replace(s,'function renderInspector(){','function renderInspector(){\n  window.IIActionPanel.selected(state.selected);');
+ s=replace(s,'function renderControlInspector(){','function renderControlInspector(){\n  window.IIActionPanel.selected(state.selected);');
  s=replace(s,'const HIDDEN_BASIC_ACTION_IDS=new Set(["explorer-open","screenshot","clipboard-edit","window-switch","window-state","window-monitor","desktop-switch","brush-size","timeline-step","timeline-zoom"]);','const HIDDEN_BASIC_ACTION_IDS=new Set();');
  s=replace(s,"bindInspectorActionDrop();bindActionAppearance();renderLibrary();render();refreshSdkPlugins();","bindInspectorActionDrop();renderLibrary();render();window.iconLabReady();window.iconLabPressReady();");
  return s;
