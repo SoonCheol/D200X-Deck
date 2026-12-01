@@ -1,0 +1,73 @@
+'use strict';
+const path=require('node:path');
+const {UlanziHost}=require('./host.cjs');
+const {PluginRegistry}=require('./registry.cjs');
+const {VisualStore}=require('./visuals.cjs');
+const {PageRouter,hardware}=require('./page-router.cjs');
+const {createDeviceOutput}=require('./device-output.cjs');
+const {createRasterWindow}=require('./device-raster.cjs');
+const {createSystemBridge}=require('./system-bridge.cjs');
+const {createWindowServices}=require('./window-services.cjs');
+const {openInspectorWindow}=require('./inspector-window.cjs');
+
+// Main-process integration boundary. Does not attach or create a USB device.
+// The editor owns page descriptors and acknowledges the actual displayed token.
+function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,parent=()=>null,parseState,encoder,hotkeys,sendHotkey,openExternal,openLocal,toast,log=()=>{},language='en',publish=()=>{},showWindows=true}){
+ const windows=createWindowServices({BrowserWindow,dialog,parent,show:showWindows});
+ const system=createSystemBridge({...windows,hotkeys,sendHotkey,openExternal,openLocal,toast,log:v=>log('external-plugin-log',v)});
+ const host=new UlanziHost({WebSocketServer,BrowserWindow,language,system,settingsFile:path.join(userData,'ulanzi-plugin-settings.json')});
+ const registry=new PluginRegistry({userData,host}),visuals=new VisualStore({host,parseState}),router=new PageRouter({host,registry,visuals});
+ const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
+ let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
+ function changed(event){publish(event);}
+ host.on('diagnostic',v=>log('external-host-diagnostic',v));
+ host.on('unhandled',v=>log('external-host-unhandled',v));
+ visuals.on('diagnostic',v=>log('external-visual-diagnostic',v));
+ router.on('frame',v=>{if(v.token!==page)return;frames.set(v.slot,v.frame);serial++;changed({type:'frame',...v});});
+ router.on('removed',v=>{if(v.token!==page)return;frames.delete(v.slot);serial++;changed({type:'removed',...v});});
+ async function reconcile(token,entries,options){
+  if(closed)throw Error('External runtime closed');
+  page=token;serial++;frames.clear();slots.clear();output.clear();
+  for(const e of entries)slots.add(e.slot);
+  const result=await router.reconcile(token,entries,options);
+  return page===token?result:{stale:true};
+ }
+ // Existing device-host.sync remains the sole sender. Never update another
+ // page with completed asynchronous raster work from an old token.
+ async function compose(token,images){
+  if(closed||token!==page||router.token!==token)return {stale:true};
+  const generation=serial,snapshot=[...frames];
+  const result=images.map(v=>({...v}));
+  for(const [slot,frame] of snapshot){
+   if(slot<0||slot>=13)continue; // encoder/side feedback remains model-only
+   const index=result.findIndex(v=>v.index===slot);
+   if(index<0)throw Error('Missing base key image '+slot);
+   result[index]=await output.prepare(frame,slot);
+   if(closed||token!==page||serial!==generation)return {stale:true};
+  }
+  if(closed||token!==page||serial!==generation)return {stale:true};
+  return {token,images:result};
+ }
+ function input(event,token){
+  const h=hardware(event);
+  if(!h)return false;
+  const handled=router.input(event,token);
+  // Keep an assigned external control from falling through into a stale
+  // built-in action while the plugin is starting or unavailable.
+  return handled||slots.has(h.slot);
+ }
+ async function inspector(slot){
+  const m=router.active.get(slot);if(!m||router.token!==page)throw Error('External action unavailable');
+  const win=await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad'});
+  if(closed||router.active.get(slot)!==m){win.destroy();throw Error('External action changed');}
+  inspectors.add(win);win.once('closed',()=>inspectors.delete(win));return true;
+ }
+ return {
+  list:options=>registry.list(options),install:folder=>registry.install(folder),
+  trust:(uuid,trusted)=>registry.setTrusted(uuid,trusted),remove:uuid=>registry.remove(uuid),
+  reconcile,compose,input,inspector,
+  status:value=>router.status(value),displayed:token=>router.displayedPage(token),
+  async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();visuals.close();output.clear();raster.close();await host.close();}
+ };
+}
+module.exports={createExternalRuntime};

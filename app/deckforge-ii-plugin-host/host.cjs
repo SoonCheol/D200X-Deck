@@ -86,7 +86,8 @@ class UlanziHost extends EventEmitter{
      ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this._report(p,'Plugin disconnected');void this.stop(p.uuid);}}});
     });
     if(p.runtime==='html'){
-     void this._launchHTML(p).catch(finish);
+     p.mainLaunch=this._launchHTML(p);
+     void p.mainLaunch.catch(finish);
      return;
     }
     try{
@@ -97,6 +98,7 @@ class UlanziHost extends EventEmitter{
      p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited before registration'));this.emit('exit',{plugin:p.uuid,code,signal});if(!p.stopping)void this.stop(p.uuid);});
     }catch(e){finish(e);}
    });
+   if(p.mainLaunch)await p.mainLaunch;
    if(p.stopping)throw Error('Start cancelled');return {uuid:p.uuid,port:p.server.address().port,pid:p.child?.pid??null,runtime:p.runtime};
   }catch(e){await this.stop(p.uuid);throw e;}
  }
@@ -105,9 +107,16 @@ class UlanziHost extends EventEmitter{
   if(p.stopping||this.closed){handle.close();throw Error('Start cancelled');}
   p.mainPage=handle;
   try{
+   // Check the same entry through the package HTTP server before creating a renderer.
+   const response=await fetch(handle.url,{signal:AbortSignal.timeout(this.connectTimeout)});
+   if(!response.ok)throw Error('HTML main entry HTTP '+response.status);
+   await response.arrayBuffer();
+   if(p.stopping)throw Error('Start cancelled');
    const win=new this.BrowserWindow({show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false,partition:'ulanzi-main-'+require('node:crypto').randomUUID()}});
    p.mainWindow=win;
    win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+   win.webContents.on('did-fail-load',(_e,code,description,_url,isMainFrame)=>{if(isMainFrame)this._report(p,'HTML main load: '+code+' '+description);});
+   win.webContents.on('console-message',(_e,details)=>{if(details&&typeof details==='object'&&details.level==='error')this._report(p,'HTML main console: '+details.message);});
    const origin=handle.origin;
    win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
    win.webContents.on('will-redirect',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
@@ -115,7 +124,11 @@ class UlanziHost extends EventEmitter{
    win.once('closed',()=>{handle.close();if(!p.stopping)void this.stop(p.uuid);});
    await win.loadURL(handle.url);
    if(p.stopping)throw Error('Start cancelled');
-  }catch(e){handle.close();if(p.mainWindow&&!p.mainWindow.isDestroyed())p.mainWindow.destroy();throw e;}
+  }catch(e){
+   // start() owns cleanup. Destroying the window here used to trigger stop()
+   // and reject the registration promise with Start cancelled before the real error.
+   this._report(p,'HTML main startup: '+String(e.message||e));throw e;
+  }
  }
  _plugin(uuid){const p=this.plugins.get(uuid);if(!p||p.stopping||!p.socket)throw Error('Plugin not connected');return p;}
  _context(p,c){const target=p.contexts.get(contextKey(identity(c)));if(!target)throw Error('Unknown action context');return target;}

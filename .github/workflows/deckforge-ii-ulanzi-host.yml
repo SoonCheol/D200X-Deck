@@ -53,6 +53,11 @@ jobs:
         run: |
           & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/window-services-electron.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify unified runtime against existing device host
+        shell: pwsh
+        run: |
+          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/external-runtime-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Checkout pinned official HTML example
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
