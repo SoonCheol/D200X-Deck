@@ -22,7 +22,8 @@ const {createGitHub}=require('./github-host.cjs');
 const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
-let externalRuntime=null,externalPage=null,externalQuitReady=false;
+let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
+const {installPluginPackage}=require('./plugin-package.cjs');
 let startupOptions={autoConnect:true};let testLogin=false;
 let colorTestChoice='cancel';
 const colorDialog=createColorDialog({getWindow:()=>win,getTestChoice:()=>selfTest?colorTestChoice:undefined,onError:e=>log('color-dialog-error',{message:String(e.message||e)})});
@@ -227,6 +228,10 @@ app.whenReady().then(async()=>{
  handler('external-import',async()=>{
   const folder=selfTest?process.env.DF_II_EXTERNAL_TEST_PLUGIN:await pick([],['openDirectory']);
   return folder?external().install(folder):null;
+ });
+ handler('external-install-package',async()=>{
+  const file=selfTest?selfTestPluginPackage:await pick([{name:'Ulanzi 플러그인 ZIP',extensions:['zip']}]);
+  return file?installPluginPackage(file,app.getPath('temp'),folder=>external().install(folder)):null;
  });
  handler('external-trust',async(uuid,trusted)=>{
   if(typeof trusted!=='boolean')throw Error('신뢰 설정 형식 오류');
@@ -900,12 +905,21 @@ app.whenReady().then(async()=>{
   if(process.env.DF_II_EXTERNAL_TEST_PLUGIN){
    const fake=new TestDeck(),token='external-ipc-ci-page';
    await run("window.externalCIEvents=[];window.deckBridge.onExternalEvent(v=>window.externalCIEvents.push(v));true;");
+   const JSZip=require('jszip'),archive=new JSZip(),fixture=process.env.DF_II_EXTERNAL_TEST_PLUGIN,folderName=path.basename(fixture);
+   function addOriginal(dir,relative){for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const src=path.join(dir,entry.name),name=relative+'/'+entry.name;if(entry.isDirectory())addOriginal(src,name);else if(entry.isFile())archive.file(name,fs.readFileSync(src));else throw Error('Invalid CI fixture');}}
+   addOriginal(fixture,folderName);
+   selfTestPluginPackage=path.join(app.getPath('userData'),folderName+'.zip');
+   fs.writeFileSync(selfTestPluginPackage,await archive.generateAsync({type:'nodebuffer',compression:'DEFLATE'}));
+   const bad=new JSZip(),badFile=path.join(app.getPath('userData'),'bad.ulanziPlugin.zip');
+   bad.file('../manifest.json','{}');fs.writeFileSync(badFile,await bad.generateAsync({type:'nodebuffer'}));
+   await assert.rejects(installPluginPackage(badFile,app.getPath('temp'),()=>{throw Error('unexpected import');}),/압축 경로/);
    await run("window.IISettings.open('plugins');true;");
-   await until("!!document.querySelector('#ii-external-import:not(:disabled)')");
-   await run("document.querySelector('#ii-external-import').click();true;");
+   await until("!!document.querySelector('#ii-external-install-package:not(:disabled)')&&!!document.querySelector('#ii-external-import:not(:disabled)')");
+   await run("document.querySelector('#ii-external-install-package').click();true;");
    await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-uuid] [data-plugin-op=trust]:not(:disabled)')");
    const list=await run('window.deckBridge.externalList()');assert.equal(list.plugins.length,1);assert.equal(list.plugins[0].actions.length,25);assert.equal(list.plugins[0].trusted,false);
    const plugin=list.plugins[0].uuid;
+   console.log('EXTERNAL_PACKAGE_INSTALL_OK: original ZIP imported via settings, untrusted by default, traversal rejected');
    await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=trust]').click();true;");
    await until("document.querySelector('#ii-external-plugin-list [data-plugin-op=trust]')?.textContent==='승인 해제'");
    await run("document.querySelector('#ii-settings-dialog header button').click();true;");

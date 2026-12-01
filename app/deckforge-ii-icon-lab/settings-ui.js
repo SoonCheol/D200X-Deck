@@ -55,7 +55,9 @@ window.IISettings={
    if(id==='plugins'){
     const group=element('div',null,'ii-settings-group'),list=element('div'),msg=element('p','목록 확인 중','hint');
     list.id='ii-external-plugin-list';msg.id='ii-external-plugin-message';msg.setAttribute('role','status');
-    const refresh=button('새로고침',()=>void operation(async()=>{})),importFolder=button('플러그인 폴더 가져오기',()=>void operation(async()=>{const result=await window.deckBridge.externalImport();return result?'원본 복사 완료 · 실행 승인 필요':'취소됨';}));
+    const refresh=button('새로고침',()=>void operation(async()=>{})),importFolder=button('폴더 가져오기',()=>void operation(async()=>{const result=await window.deckBridge.externalImport();return result?'원본 복사 완료 · 실행 승인 필요':'취소됨';}));
+    const installPackage=button('플러그인 설치',()=>void operation(async()=>{const result=await window.deckBridge.externalInstallPackage();return result?'원본 설치 완료 · 실행 승인 필요':'취소됨';}));
+    installPackage.id='ii-external-install-package';installPackage.title='원본 Ulanzi 플러그인 ZIP 선택';
     importFolder.id='ii-external-import';
     function draw(value){
      if(rev!==revision||!dialog.open)return;
@@ -75,14 +77,14 @@ window.IISettings={
      for(const e of value.errors)list.append(element('p',e.folder+' · '+e.message,'hint'));
     }
     async function operation(fn){
-     if(busy)return;busy=true;importFolder.disabled=refresh.disabled=true;list.querySelectorAll('button').forEach(b=>b.disabled=true);
+     if(busy)return;busy=true;installPackage.disabled=importFolder.disabled=refresh.disabled=true;list.querySelectorAll('button').forEach(b=>b.disabled=true);
      let error=null,message='';
      try{message=await fn()||'';}catch(e){error=String(e.message||e);}
      try{draw(await window.IIExternalCatalog.refresh());}catch(e){error=error||String(e.message||e);}
      if(rev===revision&&dialog.open)msg.textContent=error||message||'목록 갱신 완료';
-     busy=false;importFolder.disabled=refresh.disabled=false;
+     busy=false;installPackage.disabled=importFolder.disabled=refresh.disabled=false;
     }
-    group.append(element('h4','외부 Ulanzi 플러그인'),rowButtons(primary(importFolder),refresh),msg,list);panel.append(group);
+    group.append(element('h4','외부 Ulanzi 플러그인'),rowButtons(primary(installPackage),importFolder,refresh),msg,list);panel.append(group);
     await operation(async()=>{});return;
    }
    if(id==='update'){
