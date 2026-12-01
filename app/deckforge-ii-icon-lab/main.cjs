@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
 const {gif}=require('./fixture.cjs');
-const {createDeviceHost,TestDeck,isConflictingApp}=require('./device-host.cjs');
+const {createDeviceHost,TestDeck,isConflictingApp,validateDisplayPolicy}=require('./device-host.cjs');
 const {createMarqueeEncoder}=require('./marquee-gif.cjs');
 const marqueeEncoder=createMarqueeEncoder((event,value)=>log(event,value));
 const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages}=require('./editor/icon-pack.cjs');
@@ -152,6 +152,9 @@ async function buildFusionPack(){const entries=await fusion.cachedArtwork(),icon
 app.whenReady().then(async()=>{
  fs.mkdirSync(app.getPath('userData'),{recursive:true});logFile=path.join(app.getPath('userData'),'icon-lab.jsonl');packFile=path.join(app.getPath('userData'),'packs.json');installedPacks=await readPacks(packFile);
  readStartup();
+ const displayFile=path.join(app.getPath('userData'),'device-display.json');
+ let displayPolicy={idleSeconds:0,detachSeconds:0};
+ try{displayPolicy=validateDisplayPolicy(JSON.parse(fs.readFileSync(displayFile,'utf8')));}catch{}
  log('start',{version:app.getVersion(),gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
  await startSDK();
  handler('choose-color',(initial,custom)=>colorDialog.select(initial,custom));
@@ -260,7 +263,7 @@ app.whenReady().then(async()=>{
   }
   if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);
  };
- deviceHost=createDeviceHost({send:sendUSB,log});
+ deviceHost=createDeviceHost({send:sendUSB,log,displayPolicy});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
  handler('device-disconnect',()=>deviceHost.detach());
  handler('device-status',()=>deviceHost.status());
@@ -275,6 +278,12 @@ app.whenReady().then(async()=>{
  });
  handler('marquee-start',(...args)=>marqueeEncoder.start(...args));handler('marquee-append',(...args)=>marqueeEncoder.append(...args));handler('marquee-finish',id=>marqueeEncoder.finish(id));handler('marquee-abort',id=>marqueeEncoder.abort(id));
  handler('device-sleep',()=>deviceHost.sleep());
+ handler('device-display-info',()=>deviceHost.displayPolicy());
+ handler('device-display-save',value=>{
+  const next=validateDisplayPolicy(value),prior=deviceHost.displayPolicy(),tmp=displayFile+'.tmp';
+  try{fs.writeFileSync(tmp,JSON.stringify(next));deviceHost.setDisplayPolicy(next);fs.renameSync(tmp,displayFile);return next;}
+  catch(e){try{fs.rmSync(tmp,{force:true});deviceHost.setDisplayPolicy(prior);}catch{}throw e;}
+ });
  handler('device-brightness',value=>deviceHost.brightness(value));
  handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
  handler('choose-path',async kind=>{
@@ -349,6 +358,10 @@ app.whenReady().then(async()=>{
   assert(tabTest.knobIds.includes('system-volume')&&tabTest.knobIds.includes('system-scroll')&&tabTest.knobIds.includes('hotkey')&&!tabTest.knobIds.includes('website'));
   assert.deepEqual([...tabTest.choices].sort(),[...tabTest.knobIds].sort());
   console.log('II_ACTION_CONTROLLER_TABS_OK: button/knob catalogue, auto selection, manual switching and search choices');
+  const categoryToggle=await run("(()=>{const title=document.querySelector('#library-list .ii-group-title'),before=title.getAttribute('aria-expanded');title.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));const changed=title.getAttribute('aria-expanded')!==before;title.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));return changed&&title.getAttribute('aria-expanded')===before;})()");
+  assert(categoryToggle,'Category title whitespace/arrow click must toggle');console.log('CATEGORY_TITLE_CLICK_OK');
+  const dbl=await run("(()=>{const api=window.IIEditorDoubleClick,old=api.get();api.save('properties');document.querySelector('#key-grid .deck-key[data-index=\"0\"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));const opened=!!document.querySelector('dialog.ii-action-dialog[open]');document.querySelector('dialog.ii-action-dialog[open] header button')?.click();api.save('none');document.querySelector('#key-grid .deck-key[data-index=\"0\"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));const disabled=!document.querySelector('dialog.ii-action-dialog[open]');api.save(old);return {opened,disabled};})()");
+  assert.deepEqual(dbl,{opened:true,disabled:true});console.log('EDITOR_DOUBLE_CLICK_OK: properties and disabled modes');
   assert.equal(await run("!!document.querySelector('.ii-head')"),false);
   const builtins=await packs();
   for(const id of ['ii-test-animation','ii-iot-color','ii-iot-line','ii-logo'])assert(builtins.some(x=>x.id===id&&x.icons?.length>0),'Missing bundled icon pack: '+id);
@@ -377,6 +390,8 @@ app.whenReady().then(async()=>{
   console.log('WIDE_PREVIEW_OK: existing bitmap compositor, three knob descriptors, no ordinary key badge');
   const indicatorPreview=await run(`(async()=>{const host=document.createElement('div');host.style.cssText='position:absolute;width:80px;height:80px';document.body.append(host);try{const item=newAction('indicator'),visual=displayItem(item,0);await window.iconLabPaint(host,{...visual,indicatorNumber:'1'},0,false);const one=host.querySelector('.ii-image').src;await window.iconLabPaint(host,{...visual,indicatorNumber:'2'},0,false);return {changed:one!==host.querySelector('.ii-image').src,number:host.querySelector('.ii-visual').dataset.indicatorNumber};}finally{host.remove();}})()`);
   assert.deepEqual(indicatorPreview,{changed:true,number:'2'});console.log('INDICATOR_PREVIEW_OK: shared compositor and changing page number');
+  const indicatorUI=await run("(()=>{const saved=clone(state);try{inspectorSession=null;currentPage()[0]=newAction('indicator');state.selected=0;render();const rows=[...document.querySelectorAll('#inspector>.indicator-fixed-bindings .indicator-fixed-binding')];const visible=rows.length===3&&rows.every(r=>r.getBoundingClientRect().height>0&&r.querySelector('input').readOnly);showMenu(0,5,5);const pin=[...document.querySelectorAll('#key-menu button')].find(b=>b.textContent==='고정');pin?.click();const pinned=state.pinned[0]?.type==='indicator';showMenu(0,5,5);const unpin=[...document.querySelectorAll('#key-menu button')].find(b=>b.textContent==='고정 해제');unpin?.click();return {visible,pinned,unpinned:!state.pinned[0]&&currentPage()[0]?.type==='indicator'};}finally{state=saved;inspectorSession=null;persist();render();}})()");
+  assert.deepEqual(indicatorUI,{visible:true,pinned:true,unpinned:true});console.log('INDICATOR_PIN_GESTURES_OK: visible fixed gesture rows and context pin/unpin');
   assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
   await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
@@ -857,6 +872,11 @@ app.whenReady().then(async()=>{
    key(6,true);key(6,false);for(let i=0;i<50&&received.length===priorRequests;i++)await wait(100);
    assert.equal(received.at(-1),'/single');assert.equal(received.length,priorRequests+1);
    console.log('DEVICE_PAUSE_OK: connected while paused, input blocked and resumed');
+   const sleepDeck=new TestDeck(),sleepHost=createDeviceHost({send:()=>{},log:()=>{},displayPolicy:{idleSeconds:0,detachSeconds:60}});
+   await sleepHost.attach(sleepDeck);
+   try{assert.equal(sleepDeck.sleepTimes.at(-1),0);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.equal(sleepDeck.sleepTimes.at(-1),0);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}
+   finally{sleepHost.detach();}
+   assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection reset, manual sleep/wake, normal disconnect delay, invalid policy rejected');
    console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
    await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
    assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');

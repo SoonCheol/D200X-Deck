@@ -32,6 +32,10 @@ window.IISettings={
     const values=window.IISettingsPress.get(),inputs={};for(const [key,label] of [['doubleMs','두 번 누르기 (ms)'],['holdMs','길게 누르기 (ms)']]){const row=element('label',label),input=element('input');input.type='number';input.min='50';input.max='5000';input.step='1';input.required=true;input.id='ii-'+key;input.value=values[key];inputs[key]=input;row.append(input);group.append(row);}
     const save=button('적용',()=>{try{if(!Object.values(inputs).every(x=>x.reportValidity()))return;window.IISettingsPress.save({doubleMs:inputs.doubleMs.value,holdMs:inputs.holdMs.value});msg.textContent='누름 판정 설정 적용 완료';}catch(e){msg.textContent=String(e.message||e);}});save.id='ii-press-save';
     group.append(rowButtons(button('기본값',()=>{inputs.doubleMs.value=200;inputs.holdMs.value=600;msg.textContent='적용을 누르면 저장됩니다.';}),primary(save)),msg);panel.append(group);
+    const editorGroup=element('div',null,'ii-settings-group'),editorMsg=element('p','','hint'),doubleClick=element('select');doubleClick.id='ii-editor-doubleclick';
+    for(const [value,name] of [['properties','속성창 열기 (기본값)'],['execute','액션 실행'],['none','사용 안 함']])doubleClick.add(new Option(name,value));
+    doubleClick.value=window.IIEditorDoubleClick.get();const doubleLabel=element('label','버튼 더블클릭 동작');doubleLabel.append(doubleClick);
+    editorGroup.append(element('h4','편집기 조작'),doubleLabel,rowButtons(button('기본값',()=>{doubleClick.value='properties';editorMsg.textContent='적용을 누르면 저장됩니다.';}),primary(button('적용',()=>{try{window.IIEditorDoubleClick.save(doubleClick.value);editorMsg.textContent='전체 공통 설정 저장 완료';}catch(e){editorMsg.textContent=String(e.message||e);}}))),editorMsg);panel.append(editorGroup);
     const categoryGroup=element('div',null,'ii-settings-group'),categoryMsg=element('p','','hint');categoryGroup.append(element('h4','액션 카테고리'),rowButtons(button('기본 순서 복원',()=>{categoryMsg.textContent=window.IIActionCategories.reset()?'기본 순서로 복원했습니다.':'순서 저장 실패';})),categoryMsg);panel.append(categoryGroup);
     const startup=element('div',null,'ii-settings-group'),startupMsg=element('p','','hint');startup.append(element('h4','시작 설정'));
     const login=element('input'),auto=element('input');login.type=auto.type='checkbox';login.id='ii-startup-login';auto.id='ii-startup-auto-connect';
@@ -45,7 +49,17 @@ window.IISettings={
     const connect=button('연결',()=>void operation(async()=>{const info=await window.deckBridge.deviceStatus();if(info.enabled)await window.deckBridge.deviceDisconnect();else await window.deckBridge.deviceConnect();await refresh();}));const apply=button('밝기 적용',()=>void operation(async()=>{if(!brightness.value||!brightness.reportValidity())return;await window.deckBridge.setBrightness(Number(brightness.value));await refresh();msg.textContent+=' · 밝기 전송 요청 완료';}));const sleep=button('화면 절전',()=>void operation(async()=>{await window.deckBridge.sleepDisplay();msg.textContent='절전 요청 완료';}));
     async function operation(fn){if(busy)return;busy=true;try{await fn();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}}
     async function refresh(){const info=await window.deckBridge.deviceStatus();if(!group.isConnected)return;msg.textContent=info.connected?(info.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨'):info.enabled?'장치 연결 대기 중':'D200X 미연결';connect.textContent=info.enabled?'연결 해제':'연결';apply.disabled=sleep.disabled=!info.connected;brightness.value=Number.isInteger(info.brightness)?String(info.brightness):'';}
-    group.append(element('h4','USB 연결'),msg,rowButtons(button('상태 새로고침',()=>void operation(refresh)),connect),label,rowButtons(sleep,primary(apply)));panel.append(group);apply.disabled=sleep.disabled=true;await operation(refresh);return;
+    group.append(element('h4','USB 연결'),msg,rowButtons(button('상태 새로고침',()=>void operation(refresh)),connect),label,rowButtons(sleep,primary(apply)));panel.append(group);apply.disabled=sleep.disabled=true;
+    const displayGroup=element('div',null,'ii-settings-group'),displayMsg=element('p','','hint'),idle=element('select'),detach=element('select');
+    idle.id='ii-display-idle';detach.id='ii-display-detach';
+    for(const [value,name] of [[0,'항상 켜기 (기본값)'],[60,'1분 후'],[300,'5분 후'],[600,'10분 후'],[1800,'30분 후'],[3600,'60분 후']])idle.add(new Option(name,value));
+    for(const [value,name] of [[0,'사용 안 함'],[1,'즉시'],[30,'30초 후'],[60,'1분 후'],[300,'5분 후'],[600,'10분 후']])detach.add(new Option(name,value));
+    const idleLabel=element('label','기기 연결 중 화면 절전'),detachLabel=element('label','연결 해제 및 종료 후 화면 끄기');idleLabel.append(idle);detachLabel.append(detach);
+    const saveDisplay=primary(button('적용',async()=>{if(busy)return;busy=true;try{const p=await window.deckBridge.deviceDisplaySave({idleSeconds:Number(idle.value),detachSeconds:Number(detach.value)});idle.value=String(p.idleSeconds);detach.value=String(p.detachSeconds);displayMsg.textContent='절전 설정 저장 완료';}catch(e){displayMsg.textContent=String(e.message||e);}finally{busy=false;}}));
+    displayGroup.append(element('h4','화면 및 절전'),idleLabel,detachLabel,element('p','기기 재연결 시 화면 켜기. 연결 해제 후 절전은 기기 자체 타이머를 사용합니다.','hint'),rowButtons(button('기본값',()=>{idle.value=detach.value='0';displayMsg.textContent='적용을 누르면 저장됩니다.';}),saveDisplay),displayMsg);panel.append(displayGroup);
+    idle.disabled=detach.disabled=saveDisplay.disabled=true;
+    try{const p=await window.deckBridge.deviceDisplayInfo();idle.value=String(p.idleSeconds);detach.value=String(p.detachSeconds);idle.disabled=detach.disabled=saveDisplay.disabled=false;}catch(e){displayMsg.textContent=String(e.message||e);}
+    await operation(refresh);return;
    }
    if(id==='profiles'){
     const group=element('div',null,'ii-settings-group'),select=element('select'),msg=element('p','','hint');select.id='ii-settings-profile-list';for(const p of state.profileNames)select.add(new Option(p.name,p.id));select.value=state.profileId;

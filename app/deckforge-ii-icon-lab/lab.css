@@ -339,3 +339,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 
 /* The wide preview uses the same bitmap compositor as device output. */
 .deck-key.wide .ii-wide-preview{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+
+#app>.library .ii-category-header .ii-group-title{cursor:pointer}
+#inspector.indicator-inspector>.indicator-fixed-bindings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:none;gap:6px;margin:0 0 6px;flex:0 0 auto}
+#inspector.indicator-inspector>.indicator-fixed-bindings>.indicator-fixed-binding{display:flex;flex-direction:column;gap:4px;min-width:0}
+#inspector.indicator-inspector .indicator-fixed-binding .compound{display:flex;gap:4px;min-width:0}
+#inspector.indicator-inspector .indicator-fixed-binding input{min-width:0;width:100%}

@@ -240,8 +240,8 @@ window.iconLabRenderLibrary=()=>{
   const visible=entries.filter(([id,label])=>window.IIActionPanel.includes(id)&&actionSearchMatches(id,category+' '+label+' '+(PANEL_SHORTCUTS[id]||''),query));
   if(!visible.length)continue;
   const section=document.createElement('section');section.className='group ii-action-category';section.style.setProperty('--ii-category-icon',categoryColors[category]||'#DCE1EA');
-  const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.append(sourceMark(['Fusion','GitHub','Home Assistant'].includes(category)?'deckforge':'builtin'),document.createTextNode(category));categoryName.style.cursor='pointer';title.style.cursor='default';title.append(categoryName);
-  const body=document.createElement('div');section.dataset.category=category;body.hidden=folds.has(category)&&!query;title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=event=>{if(event.detail!==0&&!categoryName.contains(event.target))return;body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
+  const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.append(sourceMark(['Fusion','GitHub','Home Assistant'].includes(category)?'deckforge':'builtin'),document.createTextNode(category));categoryName.style.cursor='pointer';title.style.cursor='pointer';title.append(categoryName);
+  const body=document.createElement('div');section.dataset.category=category;body.hidden=folds.has(category)&&!query;title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   for(const [id,label] of visible){
    const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=id;
    const icon=document.createElement('span');icon.className='action-icon';icon.append(window.D200XPanelIcons.create(id));
@@ -468,7 +468,26 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };
 window.iiUpdateSafe=()=>!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open]');
-window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual,:scope > .inspector-visual-placeholder');if(visual)visual.classList.add('ii-icon-outline');};
+const doubleClickKey='deckforge-ii-editor-doubleclick-v1';
+window.IIEditorDoubleClick={
+ get(){const v=localStorage.getItem(doubleClickKey);return ['properties','execute','none'].includes(v)?v:'properties';},
+ save(v){if(!['properties','execute','none'].includes(v))throw Error('잘못된 더블클릭 설정');localStorage.setItem(doubleClickKey,v);return v;},
+ activate(index){
+  const mode=this.get();if(mode==='none'||index===13||!Number.isInteger(index)||index<0||index>18)return;
+  if(state.selected!==index){
+   if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>{choose(index);this.activate(index);});return;}
+   choose(index);
+  }
+  if(state.selected!==index)return;
+  const item=index<13?DeckCore.visibleActions(state)[index]:DeckCore.controlBinding(state,index)?.down;
+  if(mode==='properties'){
+   const button=document.querySelector('#inspector #ii-action-settings');
+   if(button&&!button.disabled){button.click();return;}
+   if(index>=14)document.getElementById('inspector')?.scrollIntoView({block:'nearest'});
+  }else if(index>=14||item)runActionPreview('down');
+ }
+};
+window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');const bindings=root.querySelector('.indicator-fixed-bindings');if(bindings&&toolbar)toolbar.before(bindings);if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual,:scope > .inspector-visual-placeholder');if(visual)visual.classList.add('ii-icon-outline');};
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false)=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
