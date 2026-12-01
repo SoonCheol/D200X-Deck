@@ -124,10 +124,10 @@ change('editor.js',s=>{
     const prior=deckKeyPaints.get(button);
     if(!prior||prior.scope!==scope||prior.owner!==owner)window.iconLabClear(button);
     deckKeyPaints.set(button,{scope,owner});
-    if(item?.type==='wide-display'&&index===13){
+    if(item?.type==='wide-display'&&index===13&&window.iiPaintWidePreview){
       window.iconLabClear(button);window.iiPaintWidePreview(button,visual,index);return;
     }
-    window.iiClearWidePreview(button);
+    window.iiClearWidePreview?.(button);
     if(!item||index===13){
       window.iconLabClear(button);
       const glyph=iconNode(visual,ACTIONS.get(item?.type)?.icon||'+');glyph.classList.add('glyph');

@@ -689,6 +689,7 @@
   // Wide-mode changes share the same single-flight scheduler. The old full
   // page remains the safe fallback if page identity has changed.
   window.scheduleD200XWideSync=()=>requestSlots([13]);
+  window.renderGridWideClock?.();
   bridge.ready();
   schedule();
   // CSS preview and the firmware GIF loop require no recurring image transfer.
