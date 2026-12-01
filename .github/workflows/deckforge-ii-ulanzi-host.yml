@@ -53,3 +53,15 @@ jobs:
         run: |
           & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/window-services-electron.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Checkout pinned official HTML example
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: UlanziTechnology/UlanziDeckPlugin-SDK
+          ref: 550ab80c69285ecf259bd494a7fff767c14f0c0f
+          path: official-ulanzi-sdk
+          persist-credentials: false
+      - name: Verify unchanged official Analog Clock HTML main
+        shell: pwsh
+        run: |
+          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/html-main-electron.test.cjs official-ulanzi-sdk/UlanziDeckSimulator/plugins/com.ulanzi.analogclock.ulanziPlugin host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

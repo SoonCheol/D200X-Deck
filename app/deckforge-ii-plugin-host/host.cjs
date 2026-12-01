@@ -30,8 +30,10 @@ function inspectPlugin(folder){
   if(typeof a?.UUID!=='string'||!idParts.test(a.UUID)||!a.UUID.startsWith(uuid+'.')||actions.has(a.UUID))throw Error('Invalid or duplicate action UUID');
   actions.set(a.UUID,a);
  }
- const supported=(manifest.Type===undefined||manifest.Type==='JavaScript')&&typeof manifest.CodePath==='string'&&/\.(?:js|cjs|mjs)$/i.test(manifest.CodePath);
- return {root,uuid,manifest,actions,supported,entry:supported?localFile(root,manifest.CodePath):null};
+ const runtime=(manifest.Type===undefined||manifest.Type==='JavaScript')&&typeof manifest.CodePath==='string'?
+  (/\.(?:js|cjs|mjs)$/i.test(manifest.CodePath)?'node':/\.html?$/i.test(manifest.CodePath)?'html':null):null;
+ const supported=runtime!==null;
+ return {root,uuid,manifest,actions,supported,runtime,entry:supported?localFile(root,manifest.CodePath):null};
 }
 function identity(c){
  if(!c||['uuid','key','actionid'].some(k=>typeof c[k]!=='string'||!c[k]||c[k].includes('___')))throw Error('Invalid action context');
@@ -41,10 +43,10 @@ const inputEvents=new Set(['run','keydown','keyup','dialdown','dialup','dialrota
 const directions=new Set(['left','right','hold-left','hold-right']);
 const visualEvents=new Set(['setState','setImage','setTitle','setFeedbackLayout','setFeedback','showAlert']);
 class UlanziHost extends EventEmitter{
- constructor({WebSocketServer,node=process.execPath,language='en',connectTimeout=10000,settingsFile=null,system=null}={}){
+ constructor({WebSocketServer,node=process.execPath,language='en',connectTimeout=10000,settingsFile=null,system=null,BrowserWindow=null}={}){
   super();if(!WebSocketServer)throw Error('WebSocketServer required');
   this.WSS=WebSocketServer;this.node=node;this.language=language;this.connectTimeout=connectTimeout;
-  this.plugins=new Map();this.closed=false;this.settings=new SettingsStore(settingsFile);this.system=system;
+  this.plugins=new Map();this.closed=false;this.settings=new SettingsStore(settingsFile);this.system=system;this.BrowserWindow=BrowserWindow;
  }
  inspect(folder){return inspectPlugin(folder);}
  _report(plugin,message){this.emit('diagnostic',{plugin:plugin.uuid,message});}
@@ -52,12 +54,13 @@ class UlanziHost extends EventEmitter{
  async start(folder,{trusted=false}={}){
   if(this.closed)throw Error('Host closed');
   if(!trusted)throw Error('Explicit plugin trust required');
-  const meta=inspectPlugin(folder);if(!meta.supported)throw Error('Unsupported entry type in Node host phase');
+  const meta=inspectPlugin(folder);if(!meta.supported)throw Error('Unsupported entry type');
+  if(meta.runtime==='html'&&!this.BrowserWindow)throw Error('HTML runtime not connected');
   if(this.plugins.has(meta.uuid))throw Error('Plugin already started');
-  const p={...meta,contexts:new Map(),inspectors:new Map(),socket:null,child:null,server:null,stopping:false,stopPromise:null};
+  const p={...meta,contexts:new Map(),inspectors:new Map(),socket:null,child:null,mainPage:null,mainWindow:null,server:null,stopping:false,stopPromise:null};
   this.plugins.set(p.uuid,p);
   try{
-   p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>!info.origin||[...p.inspectors.values()].some(i=>i.origin===info.origin&&!i.closed)});
+   p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>(p.runtime==='node'&&!info.origin)||(p.runtime==='html'&&!!p.mainPage&&!p.mainPage.closed&&p.mainPage.origin===info.origin)||[...p.inspectors.values()].some(i=>i.origin===info.origin&&!i.closed)});
    await new Promise((ok,fail)=>{p.server.once('listening',ok);p.server.once('error',fail);});
    p.server.on('error',e=>this._report(p,e.message));
    if(p.stopping||this.closed)throw Error('Start cancelled');
@@ -67,7 +70,7 @@ class UlanziHost extends EventEmitter{
     const timer=setTimeout(()=>finish(Error('Plugin registration timeout')),this.connectTimeout);
     p.cancelStart=()=>finish(Error('Start cancelled'));
     p.server.on('connection',(ws,req)=>{
-     if(req.headers.origin){this._inspectorSocket(p,ws,req.headers.origin);return;}
+     if(req.headers.origin&&req.headers.origin!==p.mainPage?.origin){this._inspectorSocket(p,ws,req.headers.origin);return;}
      ws.on('error',e=>this._report(p,e.message));
      if(p.stopping||p.socket){ws.close(4409,'Unavailable');return;}
      ws.on('message',raw=>{
@@ -82,6 +85,10 @@ class UlanziHost extends EventEmitter{
      });
      ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this._report(p,'Plugin disconnected');void this.stop(p.uuid);}}});
     });
+    if(p.runtime==='html'){
+     void this._launchHTML(p).catch(finish);
+     return;
+    }
     try{
      const env={...process.env};
      if(process.versions.electron&&this.node===process.execPath)env.ELECTRON_RUN_AS_NODE='1';
@@ -90,8 +97,25 @@ class UlanziHost extends EventEmitter{
      p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited before registration'));this.emit('exit',{plugin:p.uuid,code,signal});if(!p.stopping)void this.stop(p.uuid);});
     }catch(e){finish(e);}
    });
-   if(p.stopping)throw Error('Start cancelled');return {uuid:p.uuid,port:p.server.address().port,pid:p.child.pid};
+   if(p.stopping)throw Error('Start cancelled');return {uuid:p.uuid,port:p.server.address().port,pid:p.child?.pid??null,runtime:p.runtime};
   }catch(e){await this.stop(p.uuid);throw e;}
+ }
+ async _launchHTML(p){
+  const handle=await createInspector({root:p.root,relative:p.manifest.CodePath,query:{address:'127.0.0.1',port:String(p.server.address().port),language:this.language,uuid:p.uuid}});
+  if(p.stopping||this.closed){handle.close();throw Error('Start cancelled');}
+  p.mainPage=handle;
+  try{
+   const win=new this.BrowserWindow({show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:false,partition:'ulanzi-main-'+require('node:crypto').randomUUID()}});
+   p.mainWindow=win;
+   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+   const origin=handle.origin;
+   win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
+   win.webContents.on('will-redirect',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
+   win.webContents.on('render-process-gone',(_e,details)=>{this._report(p,'HTML main renderer gone: '+details.reason);if(!p.stopping)void this.stop(p.uuid);});
+   win.once('closed',()=>{handle.close();if(!p.stopping)void this.stop(p.uuid);});
+   await win.loadURL(handle.url);
+   if(p.stopping)throw Error('Start cancelled');
+  }catch(e){handle.close();if(p.mainWindow&&!p.mainWindow.isDestroyed())p.mainWindow.destroy();throw e;}
  }
  _plugin(uuid){const p=this.plugins.get(uuid);if(!p||p.stopping||!p.socket)throw Error('Plugin not connected');return p;}
  _context(p,c){const target=p.contexts.get(contextKey(identity(c)));if(!target)throw Error('Unknown action context');return target;}
@@ -231,6 +255,7 @@ class UlanziHost extends EventEmitter{
    try{await this.system?.closePlugin?.(p.uuid);}catch(e){this._report(p,e.message);}
    for(const inspector of p.inspectors.values())inspector.close();p.inspectors.clear();
    for(const ws of p.server?.clients||[])ws.terminate();
+   p.mainPage?.close();if(p.mainWindow&&!p.mainWindow.isDestroyed())p.mainWindow.destroy();
    const child=p.child;
    if(child&&child.exitCode===null&&child.signalCode===null){
     await new Promise(resolve=>{

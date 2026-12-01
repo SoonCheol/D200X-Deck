@@ -90,7 +90,7 @@ class PluginRegistry{
   const plugins=found.map(p=>{
    const m=p.manifest,windows=!Array.isArray(m.OS)||!m.OS.length||m.OS.some(o=>o.Platform==='windows');
    return {uuid:p.uuid,name:m.Name||p.uuid,version:m.Version||'',author:m.Author||'',description:m.Description||'',category:m.Category||m.Name||p.uuid,icon:m.Icon||null,categoryIcon:m.CategoryIcon||null,softwareMinVersion:m.Software?.MinVersion||m.Software?.MinimumVersion||null,
-    os:m.OS||[],trusted:trust.some(v=>sameId(v,p.uuid)),running:this.host.plugins.has(p.uuid),supported:p.supported&&windows,
+    os:m.OS||[],trusted:trust.some(v=>sameId(v,p.uuid)),running:this.host.plugins.has(p.uuid),supported:p.supported&&windows,runtime:p.runtime,
     reason:!windows?'Windows not listed':!p.supported?'Runtime not yet supported':null,
     actions:[...p.actions.values()].filter(a=>actionMatches(a,options)).map(a=>({uuid:a.UUID,name:a.Name||a.UUID,icon:a.Icon||null,tooltip:a.Tooltip||'',controllers:a.Controllers||['Keypad'],devices:a.Devices||[],states:a.States||[],state:a.state??0,propertyInspector:a.PropertyInspectorPath||null,encoder:a.Encoder||null,disableAutomaticStates:a.DisableAutomaticStates===true,supportedInMultiActions:a.SupportedInMultiActions!==false}))};
   }).sort((a,b)=>a.name.localeCompare(b.name));

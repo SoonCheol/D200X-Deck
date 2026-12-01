@@ -3,10 +3,6 @@
 - 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
 - 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
 
-- #51 실패: Qt 직접 컴파일/확인/취소 성공, Electron 색상창 표시 검사 종료코드 3. 라이브러리/마퀴 간격 CI 통과. GUI 자식 windowsHide 해제, 명시적 native show, 단일 이벤트 루프, 최대 2초 표시 검증 및 세부 오류 기록. 0.3.14 유지, 재빌드 요청. 실제 표시 미검증.
-
-- #52 실패: Qt 실제 표시/선택/프로세스 종료 복구/USB 충돌 이름 검사 통과, 이후 액션 속성 dialog 제거 대기 시간 초과. 새 show→hide 시험에 따른 숨김 렌더러 close 이벤트 지연 가능성. 실제 표시·강제종료 시험을 전체 기존 UI/USB 시험 마지막으로 이동, 재열기 검증 유지. 제품 기능 변경 없음. 0.3.14 재빌드 요청.
-
 - #53(0.3.14) Windows CI 성공 및 설치본 게시. 0.3.15: 사용자 요청으로 아이콘 미리보기 좌측 배경색 체크박스, 우측 기존 팔레트 SVG 복원(Qt 선택창·색상 보존·선택 시 자동 활성화 유지). 기존 글꼴 색상 견본 및 USB/마퀴 변경 없음. 관련 CI 갱신, 실기 미확인.
 
 - #54(0.3.15) Windows CI 성공. 0.3.16: 승인 시안대로 상태별 아이콘 미리보기 밖 하단에 배경색 체크박스·라벨·팔레트 배치. 기존 정사각형/5개 버튼 열·좌우 카드 유지, 일반·상태·누름·페이지 표시 카드 적용, 단독 미리보기 유지. Qt/USB/마퀴 변경 없음. 배치·색상 회귀 CI 추가. 실기 미확인.
@@ -25,3 +21,4 @@
 - 외부 호스트 04b Windows CI #5 성공: 원본 GIF/마퀴 크기 변환 및 delay/loop/frame count 보존, 원본 크기 통과, 기존 PAGE/KEY ZIP·중복 회귀 통과. 05a: II HID 인덱스/gesture 및 공식 시뮬레이터 keydown→run→keyup 순서를 근거로 페이지 라우터 구현(등록/비활성·복원/삭제, 중복 DOWN 및 늦은 UP 차단, 노브 직접 전달, 신뢰 철회). 실제 Probe SDK Windows CI 추가. 노브/측면 key 문자열은 II 내부 임시 규칙(Studio 원본 미확인); 본체 IPC/UI/실기 미연결. 0.3.16·Probe 원본 불변. 05a CI 미확인.
 - 05a Windows CI #6: 입력/페이지 라우터 및 이전 Node/PI 시험 성공, 전체 실패(ImageDecoder is not defined in about:blank raster). 06a: 로컬 고정 HTML secure context 및 WebCodecs 기능 검사로 출력 시험 재시도; 공식 Node hotkey/openurl/toast/logMessage 공통 요청 라우팅 및 검증된 기존 단축키 파서 재사용, 실제 Probe 24/25 → 주입 콜백 시험 추가. 로컬 URL은 패키지 상대 리소스 우선, 실제 OS 실행·창/파일선택·HTML 메인·본체 연결 미완료. 0.3.16/Probe 불변. CI 미확인.
 - 06a Windows CI #7 전체 성공: GIF secure raster 수정 및 원본 SDK hotkey/openurl 요청 회귀 통과. 06b 공식 SDK apiTypes/시뮬레이터 clients·static/index.js 근거로 selectdialog REQUEST path 응답(취소 무응답), Qt식 파일필터, 원본 HTML openview 독립 Electron 창 크기/파라미터·자체 닫기·플러그인 종료 정리 구현. 실제 창+주입 파일 선택 및 PI WebSocket 계약 CI 추가. native 파일 선택 사용자 조작·실제 OS API·HTML/Python 메인·본체 IPC/UI 미검증. 0.3.16/Probe 불변. CI 미확인.
+- 06b Windows CI #8 전체 성공: picker 계약, Electron 독립 창 및 기존 회귀 단계 성공. 06c 공식 SDK manifest/시뮬레이터 및 Analog Clock 원본 근거 HTML main(숨김 Chromium, 원본 URL 인자·WebSocket origin 분리·타이머·종료/재시작), 원본 공식 예제 CI 추가. Python 공식 SDK sys.argv 1~3 확인, 공식 manifest에는 .html/.js만 명시되어 원본 Python 배포 엔트리 규격 확인 보류. 본체 연결/실기 미구현, 0.3.16/Probe 불변. CI 미확인.
