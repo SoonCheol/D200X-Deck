@@ -18,7 +18,7 @@
   let lastSentWideMode='blank',lastSentPageStamp=null;
   let online = false,inputPaused=false;
   const pageSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
-  let pageEntry=null,pageGeneration=0,displayedPageToken=null;
+  let pageEntry=null,pageGeneration=0,displayedPageToken=null,externalUsed=false;
   const physicalDownTokens=new Map();
   const PAGE_ENTRY_MAX_MS=500;
   const pressedKeys=new Map();
@@ -567,6 +567,8 @@
     const serial=renderSerial;
     let failed=false;
     try{
+      const entry=pageEntry;if(entry?.externalTask)await entry.externalTask;
+      if(entry!==pageEntry||serial!==renderSerial){fullPending=true;return;}
       const stamp=warningPageStamp(),mode=window.getD200XWideMode?.()||'blank';
       const changed=new Map(dirtyNativeSlots);
       const partial=nativeOnly&&changed.size>0&&lastSentImages?.length===14&&lastSentPageStamp===stamp&&
@@ -614,10 +616,12 @@
   }
   // A scope transition owns one bounded initial collection window.
   function observePageEntry(){
-    const scope=pageStamp();
+    const external=window.IIExternalAssignments,entries=external?.descriptors(sdkCommittedSource())||[];
+    const scope=pageStamp()+(entries.length?':external:'+JSON.stringify([external.revision(),entries]):'');
     if(pageEntry?.scope===scope)return false;
     const initial=window.D200XInitialNativeImagesReady?.()||{count:0,ready:true};
     pageEntry={scope,token:pageSession+'-'+(++pageGeneration),deadline:Date.now()+PAGE_ENTRY_MAX_MS,collecting:initial.count>0&&!initial.ready};
+    if(entries.length||externalUsed){externalUsed=true;pageEntry.externalTask=external.enter(pageEntry.token,entries);}
     dirtyNativeSlots.clear();++renderSerial;fullPending=true;renderRetryCount=0;
     pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();
     return true;

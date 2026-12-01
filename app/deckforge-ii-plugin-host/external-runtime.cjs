@@ -56,16 +56,23 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   // built-in action while the plugin is starting or unavailable.
   return handled||slots.has(h.slot);
  }
- async function inspector(slot){
-  const m=router.active.get(slot);if(!m||router.token!==page)throw Error('External action unavailable');
-  const win=await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad'});
+ async function inspector(slot,instanceId){
+  const m=router.active.get(slot);if(!m||router.token!==page||(instanceId&&m.context.actionid!==instanceId))throw Error('External action unavailable');
+  const plugin=registry.list().plugins.find(p=>p.uuid===m.plugin),action=plugin?.actions.find(a=>a.uuid===m.context.uuid);
+  const win=await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad',title:action?.name});
   if(closed||router.active.get(slot)!==m){win.destroy();throw Error('External action changed');}
   inspectors.add(win);win.once('closed',()=>inspectors.delete(win));return true;
+ }
+ function preview(slot,instanceId,gesture){
+  const m=router.active.get(slot);if(!m||router.token!==page||m.context.actionid!==instanceId)throw Error('External action unavailable');
+  if(slot>=16&&['left','right','hold-left','hold-right'].includes(gesture)){host.input(m.plugin,m.context,'dialrotate',{rotateEvent:gesture});return true;}
+  if(gesture!=='down')return false;
+  host.input(m.plugin,m.context,slot>=16?'dialdown':'keydown');if(slot<13)host.input(m.plugin,m.context,'run');host.input(m.plugin,m.context,slot>=16?'dialup':'keyup');return true;
  }
  return {
   list:options=>registry.list(options),install:folder=>registry.install(folder),
   trust:(uuid,trusted)=>registry.setTrusted(uuid,trusted),remove:uuid=>registry.remove(uuid),
-  reconcile,compose,input,inspector,
+  reconcile,compose,input,inspector,preview,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),
   async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();visuals.close();output.clear();raster.close();await host.close();}
  };

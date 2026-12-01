@@ -2,8 +2,6 @@
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
 - 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
-- 외부 호스트 01: 공식 SDK/시뮬레이터 및 Deck Open MIT 소스 비교, 별도 Node 원본 실행/등록/컨텍스트/이벤트/표시 라우팅/종료 모듈과 Windows CI 추가. 본체 연결·설치/속성·저장·USB·실기 미구현, CI 미확인. POP 후속 목표 문서화. 0.3.16 본체 불변.
-- 외부 호스트 01 Windows CI #1 성공: 동일 Probe 0.1.4 실제 프로세스/SDK 등록·이벤트·독립 컨텍스트·종료/재시작 시험 통과. 02: II userData 전용 원본 폴더 복사·SHA256 검증·중복 방지·manifest 목록/장치·컨트롤러 필터·신뢰 저장/철회·종료 후 복구용 이동 구현 및 자동 시험 추가. ZIP 설치·UI·실기 미구현, 본체 0.3.16 및 Probe/SDK 불변. 02 CI 미확인.
 - 외부 호스트 02 Windows CI #2 성공: 원본 복사/필터/신뢰/실제 설치 실행/삭제 백업 시험 통과. 03: 개별·전역 설정 원자 저장, 안정 actionid 복원, 공식 PI 메시지·전달, loopback 원본 HTML 제공 및 격리 Electron 창 어댑터 구현. Node 통신/실제 Electron 원본 PI 저장·재시작 CI 추가. 본체 UI 연결·ZIP·실기 미구현, CI 미확인. 0.3.16/Probe/SDK 불변. 사용자 기존 로드맵 범위 내 별도 승인 없이 진행 허용.
 - 외부 호스트 03 Windows CI #3 성공: 원본 Node SDK/HTML Electron 속성창 저장 및 재시작 복원 통과. 04a: 기존 sdk-state 파서 재사용 출력 모델, manifest 상태/제목/PNG·GIF path/Base64 및 원본 마퀴 바이트, encoder layout/feedback, 문서의 setImage path/Base64/clear, active/clear·중복 표시 제어. 공식 README 기준 setSettings 양쪽 전달/비활성 저장 방지 및 전역 알림 보완. 원본 Probe CI 추가. 실제 편집기/USB 연결, setImage source=state 및 기타 규격 확인 미완료. CI 미확인. 본체 0.3.16 불변.
 - 외부 호스트 04a Windows CI #4 성공(원본 Probe 표시, 설정/PI 회귀). 04b: 96px 등 원본 GIF를 196px 전체 프레임 변환, 원래 GIF delay/loop 및 frame count 유지 검증, 196px 무제목 원본 그대로, 정적 PNG 캔버스, 기존 II device-host/page/transport를 변경 없이 복사한 CI에서 PAGE/KEY ZIP·중복 갱신 검증 추가. 변환 시 팔레트 양자화, 제목 스타일 임시 raster callback; 편집기 본체 compositor/페이지 바인딩·노브 화면·실기 연결 미완료. 04b CI 미확인, 0.3.16/Probe 불변.
@@ -17,3 +15,4 @@
 - 07c: 기존 설정창에 플러그인 관리(폴더 원본 가져오기, 명시적 신뢰/철회, 삭제 백업, 오류/버전/컨트롤러 수), 외부 manifest 탭별 원본 아이콘/검색 목록 구현. 할당은 아직 연결하지 않아 비활성+이유 표시; 프로필/드래그 후속. 원본 Probe UI import/승인/24+1 분류/삭제 자동 시험 추가. #57 진행 중, 신규 CI 미확인, 실기 보류, 0.3.16 릴리스 유지.
 - 본체 CI #57·#58 및 호스트 #11 성공. 사용자 승인: 작은 출처 아이콘(내장=회색 레이어, DeckForge=청색 마름모, Ulanzi=주황 원, Stream Deck=보라 격자 정의만), 제목/개별 액션 스타일 유지. 외부 플러그인과 기본 카테고리 공통 드래그 순서·저장·탭 공유, 기존 Alt+방향키는 현재 표시된 카테고리 기준. 원본 Probe UI 드래그 왕복/저장/탭/초기화 CI 추가. Stream Deck 실제 목록·외부 액션 할당은 미연결, 실기 보류, 0.3.16 릴리스 유지, 신규 CI 미확인.
 - 사용자 요청: 속성창 규격화, 두 번/길게 미등록 시 상단 액션명 누락 수정. 공통 heading 생성, 미등록에도 표시/비활성 속성편집, 기존 4칸 및 아이콘 테두리/안내 정렬, 공통 모달 아이콘 사용. 등록/미등록 5상태 geometry·이름·버튼·4칸 CI 추가. #59 최종 설치본 단계 진행 중 확인, 신규 CI 미확인. 0.3.16/실기 보류, 외부 원본 속성창 본체 연결 후속.
+- 07d: 원본 Ulanzi 액션 클릭/드래그, 기존 sd-plugin 프로필 ID에 runtime 구분, 일반 키/전체 노브 전용 할당, 원본 PI 자동/수동 호출(선언된 경우), legacy SDK 경로 배제, 커밋된 페이지 descriptor→기존 token/USB 전송, 원본 frame 미리보기 및 실행 테스트 연결. 노브 기존 회전값 보존·외부 전용 표시. Probe 프로필 roundtrip·실행/모의 HID CI 추가. #60 패키지 검증 진행 중; 신규 CI 미확인. 실제 OS·실기·노브 피드백·PI 설정의 프로필 백업/복사 이관 미검증. 0.3.16 릴리스 유지.

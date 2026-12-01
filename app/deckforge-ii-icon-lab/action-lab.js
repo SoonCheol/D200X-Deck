@@ -39,6 +39,7 @@ const log=record=>window.deckBridge.labLog(record).catch(()=>{});
 function configureHA(id,index){if(id==='fusion-command'){document.querySelector('#ii-action-settings')?.click();return;}const page=window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
 window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
+ if(String(id).startsWith('ulanzi::'))return window.IIExternalAssignments.assign(id,index,confirmed);
  if(!supported(id)||!Number.isInteger(index)||index<0)return;
  if(index>=14&&index<=18){const rotation=index>=16&&controllerTab==='Encoder'&&knobActionIds.has(id)&&['system-volume','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom','previous','next'].includes(id);controlDrop(index,id,rotation?'down':controlGesture,rotation);return;}
  if(index>=13)return;
@@ -79,7 +80,9 @@ async function refreshExternalCatalog(){
  const revision=++catalogRevision;
  const value=await window.deckBridge.externalList({device:'D200X',includeIcons:true});
  if(revision!==catalogRevision)return value;
+ const oldSignature=JSON.stringify(externalCatalog.map(p=>[p.uuid,p.trusted,p.supported,p.version,p.actions.map(a=>a.uuid)]));
  externalCatalog=value.plugins;
+ if(oldSignature!==JSON.stringify(externalCatalog.map(p=>[p.uuid,p.trusted,p.supported,p.version,p.actions.map(a=>a.uuid)]))){externalGeneration++;window.scheduleDeckSync?.(0);}
  if(exactActionId?.startsWith('ulanzi::')&&!externalChoices().some(v=>v.id===exactActionId)){
   exactActionId=null;document.getElementById('action-search').value='';document.getElementById('action-search-clear').hidden=true;
  }
@@ -89,6 +92,79 @@ function externalChoices(){
  return externalCatalog.flatMap(p=>p.actions.filter(a=>window.IIActionPanel.externalIncludes(a)).map(a=>({id:externalId(p,a),label:a.name,group:p.name})));
 }
 window.IIExternalCatalog={refresh:refreshExternalCatalog,choices:externalChoices};
+// The existing SDK action model already has persistent UUIDs and instance IDs.
+// A runtime discriminator keeps these out of the old Stream Deck SDK route.
+const isExternal=item=>item?.type==='sd-plugin'&&item.settings?.runtime==='ulanzi-original';
+const externalInfo=item=>externalCatalog.flatMap(p=>p.actions.map(a=>({p,a}))).find(({p,a})=>p.uuid===item?.settings?.pluginUUID&&a.uuid===item?.settings?.actionUUID);
+const externalAt=(source,slot)=>slot<13?DeckCore.visibleActions(source)[slot]:slot>=16&&slot<=18?DeckCore.controlBinding(source,slot)?.down:null;
+const externalFrames=new Map();
+let externalToken=null,externalTask=Promise.resolve(null),externalGeneration=0;
+function externalEntries(source){
+ const result=[];for(const slot of [...Array(13).keys(),16,17,18]){
+  const item=externalAt(source,slot);if(isExternal(item))result.push({slot,pluginUUID:item.settings.pluginUUID,actionUUID:item.settings.actionUUID,instanceId:item.instanceId,settings:item.settings.pluginSettings||{}});
+ }return result;
+}
+async function openExternalInspector(slot,item){
+ const info=externalInfo(item);if(!info?.p.trusted||!info.p.supported||!info.a.propertyInspector)return false;
+ if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return false;}
+ await externalTask;
+ if(!isExternal(externalAt(state,slot))||externalAt(state,slot).instanceId!==item.instanceId)return false;
+ return window.deckBridge.externalInspector(slot,item.instanceId);
+}
+function assignExternal(id,index,confirmed=false){
+ const info=externalCatalog.flatMap(p=>p.actions.map(a=>({p,a}))).find(({p,a})=>externalId(p,a)===id);
+ if(!info?.p.trusted||!info.p.supported)return false;
+ if(!Number.isInteger(index)||!(index>=0&&index<13||index>=16&&index<=18)||!info.a.controllers.includes(index>=16?'Encoder':'Keypad')){status('이 액션을 지원하는 버튼 또는 노브를 선택하세요.');return false;}
+ if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>assignExternal(id,index,confirmed));return false;}
+ if(inspectorEditing||busy||activeRuns.size)return false;
+ const occupied=externalAt(state,index),binding=index>=16?DeckCore.controlBinding(state,index):null;
+ if(occupied?.settings?.runtime==='ulanzi-original'&&occupied.settings.pluginUUID===info.p.uuid&&occupied.settings.actionUUID===info.a.uuid){choose(index);return true;}
+ if(!confirmed&&(occupied||binding?.autoAssign||binding?.left||binding?.right||binding?.holdLeft||binding?.holdRight||binding?.mode==='stack')&&!confirm(index>=16?'이 노브의 전체 입력을 외부 플러그인에 할당하시겠습니까? 기존 회전 설정은 유지됩니다.':'기존 버튼 액션을 변경하시겠습니까?'))return false;
+ const item=DeckCore.createAction('sd-plugin');item.title=info.a.name;item.settings={...item.settings,runtime:'ulanzi-original',pluginUUID:info.p.uuid,actionUUID:info.a.uuid,actionName:info.a.name};
+ const page=currentPage(),previous=page[index],oldDown=binding?.down,oldSelection=state.selected,oldSession=inspectorSession,oldTab=activePressTab,oldGesture=controlGesture;
+ inspectorSession=null;state.selected=index;activePressTab='single';controlGesture='down';
+ if(binding)binding.down=item;else page[index]=item;
+ if(!persist(false)){if(binding)binding.down=oldDown;else page[index]=previous;state.selected=oldSelection;inspectorSession=oldSession;activePressTab=oldTab;controlGesture=oldGesture;render();return false;}
+ render();
+ if(info.a.propertyInspector)void openExternalInspector(index,item).catch(e=>status(String(e.message||e)));
+ return true;
+}
+window.IIExternalAssignments={
+ is:isExternal,info:externalInfo,at:externalAt,assign:assignExternal,descriptors:externalEntries,
+ revision:()=>externalGeneration,
+ enter(token,entries){
+  externalToken=token;externalFrames.clear();
+  externalTask=window.deckBridge.externalReconcile(token,entries).then(result=>{if(token===externalToken&&result.errors?.length)status(result.errors.map(e=>'외부 액션 '+e.slot+': '+e.message).join(' · '));return result;}).catch(e=>{status(String(e.message||e));return {errors:[{message:String(e.message||e)}]};});
+  return externalTask;
+ },
+ visual(item,index){
+  const info=externalInfo(item),frame=externalFrames.get(index);
+  const live=frame?.context?.actionid===item.instanceId?frame:null,art=live?live.image:info?.a.iconData;
+  return {...item,icon:art?{kind:'file',value:art}:item.icon,title:live?live.title:item.title,titleStyle:{...item.titleStyle,visible:live?live.showTitle!==false:item.titleStyle?.visible!==false}};
+ },
+ availability(item){const info=externalInfo(item);return !info?'플러그인 미설치 또는 액션 누락':!info.p.supported?'실행 환경 미지원':!info.p.trusted?'실행 승인 필요':'';},
+ inspector:openExternalInspector,
+ async preview(slot,item,gesture='down'){
+  if(inspectorSession?.dirty||!isExternal(item))return false;
+  await externalTask;
+  if(externalAt(state,slot)?.instanceId!==item.instanceId)return false;
+  return window.deckBridge.externalPreview(slot,item.instanceId,gesture);
+ },
+ renderKnob(root,index,binding){
+  const item=binding.down;actionHeading(root,item);
+  const area=document.createElement('div');area.className='ii-icon-outline';const message=document.createElement('p');message.className='hint';message.textContent='이 플러그인은 노브의 누름과 모든 회전 이벤트를 직접 처리합니다.';
+  const scopeLabel=document.createElement('label');scopeLabel.textContent='적용 범위 ';const scopeSelect=document.createElement('select');for(const [value,label] of [['global','모든 페이지 공통'],['page','현재 페이지에만']])scopeSelect.add(new Option(label,value));scopeSelect.value=state.controls.scopes[index-14];scopeSelect.onchange=()=>{if(inspectorSession?.dirty)return;const old=clone(state.controls);DeckCore.changeControlScope(state,index,scopeSelect.value);if(!persist(false))state.controls=old;render();};scopeLabel.append(scopeSelect);
+  const remove=createInspectorCommand('노브 액션 삭제',()=>{if(inspectorSession?.dirty||!confirm('외부 노브 액션을 삭제하시겠습니까?'))return;const old=binding.down;binding.down=null;if(!persist(false))binding.down=old;render();});
+  area.append(message,scopeLabel,remove);root.append(area);appendInspectorSaveBar(root);
+  const button=root.querySelector('#ii-action-settings');button.onclick=()=>void openExternalInspector(index,item).catch(e=>status(String(e.message||e)));
+ }
+};
+window.deckBridge.onExternalEvent(event=>{
+ if(event.token!==externalToken)return;
+ if(event.type==='frame')externalFrames.set(event.slot,event.frame);else if(event.type==='removed')externalFrames.delete(event.slot);else return;
+ if(event.slot<13){renderGrid([event.slot]);if(state.selected===event.slot)void window.refreshSelectedVisual?.();window.scheduleNativeDeckSync?.([event.slot]);}
+});
+
 window.addEventListener('DOMContentLoaded',()=>{void refreshExternalCatalog().catch(e=>status('플러그인 목록: '+String(e.message||e)));});
 window.IIActionPanel={
  controller:()=>controllerTab,
@@ -164,12 +240,13 @@ window.iconLabRenderLibrary=()=>{
   title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   const gear=createInspectorCommand('⚙',()=>window.IISettings.open('plugins'),'ii-integration-gear');gear.title='플러그인 관리';gear.setAttribute('aria-label',p.name+' 관리');header.append(title,gear);
   for(const a of visible){
-   const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=externalId(p,a);entry.disabled=true;
+   const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=externalId(p,a);entry.disabled=!p.supported||!p.trusted;entry.draggable=!entry.disabled;
+   if(!entry.disabled){entry.onclick=()=>assignExternal(externalId(p,a),state.selected);entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',externalId(p,a));e.dataTransfer.effectAllowed='copy';};}
    const icon=document.createElement('span');icon.className='action-icon';
    if(a.iconData){const img=document.createElement('img');img.src=a.iconData;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:contain';icon.append(img);}else icon.textContent='◇';
    const caption=document.createElement('span');caption.className='action-caption';caption.textContent=a.name;
-   const note=document.createElement('small');note.textContent=!p.supported?'실행 환경 미지원':!p.trusted?'실행 승인 필요':'할당 연결 예정';
-   entry.title=[a.name,a.tooltip,note.textContent].filter(Boolean).join(' · ');entry.append(icon,caption,note);body.append(entry);
+   const note=document.createElement('small');note.textContent=!p.supported?'실행 환경 미지원':!p.trusted?'실행 승인 필요':'';
+   entry.title=[a.name,a.tooltip,note.textContent].filter(Boolean).join(' · ');entry.append(icon,caption);if(note.textContent)entry.append(note);body.append(entry);
   }
   bindCategoryMove(section,header,category,query,p.name);section.append(header,body);root.append(section);
  }
@@ -300,9 +377,10 @@ window.iconLabCompositeFields=(fields,draft)=>{
 function actionHeading(root,item){
  const row=document.createElement('div');row.className='ii-action-controls';
  const glyph=document.createElement('span');glyph.className='ii-current-action-icon';glyph.setAttribute('aria-hidden','true');
- if(item)glyph.append(window.D200XPanelIcons.create(item.type));else{glyph.textContent='—';glyph.classList.add('ii-empty-action-icon');}
- const name=document.createElement('strong');name.dataset.actionType=item?.type||'';name.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록 액션';name.title=name.textContent;
- const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!item||!supported(item.type);
+ if(isExternal(item)){const info=externalInfo(item);if(info?.a.iconData){const img=document.createElement('img');img.src=info.a.iconData;img.alt='';img.style.cssText='width:20px;height:20px;object-fit:contain';glyph.append(img);}else glyph.append(sourceMark('ulanzi'));}
+ else if(item)glyph.append(window.D200XPanelIcons.create(item.type));else{glyph.textContent='—';glyph.classList.add('ii-empty-action-icon');}
+ const name=document.createElement('strong');name.dataset.actionType=item?.type||'';name.textContent=item?(isExternal(item)?item.settings.actionName||item.title:ACTIONS.get(item.type)?.label||item.type):'미등록 액션';name.title=name.textContent;
+ const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!item||(isExternal(item)?!!window.IIExternalAssignments.availability(item)||!externalInfo(item)?.a.propertyInspector:!supported(item.type));
  if(!item)button.title='액션을 등록한 후 속성을 편집할 수 있습니다.';
  const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.hidden=true;
  row.append(glyph,name,button,notice);
@@ -317,6 +395,7 @@ window.iconLabEmptyPressInspector=root=>{
 };
 window.iconLabBindAction=(root,item,executeButton)=>{
  const {row,button,notice}=actionHeading(root,item);
+ if(isExternal(item)){const slot=state.selected;button.onclick=()=>void openExternalInspector(slot,item).catch(e=>status(String(e.message||e)));executeButton.dataset.blocked=String(!!window.IIExternalAssignments.availability(item));executeButton.disabled=executeButton.dataset.blocked==='true';return;}
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
   if(item.type==='fusion-command'){try{if(await window.IISettings.needsFusion()){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open('fusion',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;try{await window.IIFusion.open(item,session);}catch(e){status(String(e.message||e));}return;}

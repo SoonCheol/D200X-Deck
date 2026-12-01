@@ -245,7 +245,8 @@ app.whenReady().then(async()=>{
   if(typeof token!=='string'||!token||!Array.isArray(entries))throw Error('외부 액션 페이지 형식 오류');
   externalPage=token;return external().reconcile(token,entries,options);
  });
- handler('external-inspector',slot=>external().inspector(slot));
+ handler('external-inspector',(slot,id)=>external().inspector(slot,id));
+ handler('external-preview',(slot,id,gesture)=>external().preview(slot,id,gesture));
  const sendUSB=(event,value)=>{
   if(event==='status'){externalRuntime?.status(value);updateTray();}
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
@@ -887,7 +888,7 @@ app.whenReady().then(async()=>{
     window.IIActionPanel.set('Encoder');const knobCount=entries().length,knobSearch=actionSearchChoices().filter(v=>v.id.startsWith('ulanzi::')).length;
     window.IIActionPanel.set('Keypad');return {keyCount,knobCount,keySearch,knobSearch,icons,disabled};
    })()`);
-   assert.deepEqual(catalogue,{keyCount:24,knobCount:1,keySearch:24,knobSearch:1,icons:true,disabled:true});
+   assert.deepEqual(catalogue,{keyCount:24,knobCount:1,keySearch:24,knobSearch:1,icons:true,disabled:false});
    console.log('EXTERNAL_PLUGIN_CATALOGUE_OK: settings import/approval, original action artwork, controller tabs and search');
    const sourceOrder=await run(`(()=>{
     const root=document.getElementById('library-list'),plugin=root.querySelector('[data-external-plugin]'),id=plugin.dataset.category,first=root.firstElementChild.dataset.category;
@@ -903,22 +904,25 @@ app.whenReady().then(async()=>{
    })()`);
    assert.deepEqual(sourceOrder,{source:{external:'ulanzi',builtin:true,deckforge:true,tooltip:'Ulanzi 원본 플러그인',one:1},moved:true,stored:true,knobFirst:true,keyFirst:true,reverse:true,reset:true});
    console.log('PLUGIN_SOURCE_ORDER_OK: single source mark, unified native/external drag order, persisted and shared between controller tabs, reset');
-   const assignments=[{slot:0,pluginUUID:plugin,actionUUID:plugin+'.titlecounter',instanceId:'ipc-counter'}];
+   const counter='ulanzi::'+plugin+'::'+plugin+'.titlecounter',dial='ulanzi::'+plugin+'::'+plugin+'.dial';
+   const assigned=await run(`(()=>{
+    const a=window.IIExternalAssignments.assign(${JSON.stringify(counter)},0,true),b=window.IIExternalAssignments.assign(${JSON.stringify(dial)},16,true);
+    const entries=window.IIExternalAssignments.descriptors(state),restored=window.IIExternalAssignments.descriptors(DeckCore.migrateState(JSON.parse(JSON.stringify(state))));
+    return {a,b,entries,restored,heading:document.querySelector('#ii-action-settings')?.parentElement.querySelector('strong')?.textContent};
+   })()`);
+   assert(assigned.a&&assigned.b);assert.equal(assigned.entries.length,2);assert.deepEqual(assigned.entries,assigned.restored);assert.equal(assigned.heading,'15 Dial - all events');
+   await until("window.externalCIEvents.some(v=>v.slot===0&&v.frame?.title==='0')");
+   await run("choose(0);true;");assert.equal(await run("document.querySelector('.ii-action-controls strong')?.textContent"),'02 Counter - setTitle');
    await deviceHost.attach(fake);
    try{
-    const activated=await run('window.deckBridge.externalReconcile('+JSON.stringify(token)+','+JSON.stringify(assignments)+')');
-    assert.deepEqual(activated.errors,[]);
-    await until("window.externalCIEvents.some(v=>v.frame?.title==='0')");
-    const png=(width,height)=>nativeImage.createFromBitmap(Buffer.alloc(width*height*4,255),{width,height}).toPNG().toString('base64');
-    const images=Array.from({length:14},(_,index)=>({index,png:png(index===13?392:196,196),format:'png'}));
-    const sync=()=>run('window.deckBridge.syncPage('+JSON.stringify(images)+',"blank",false,'+JSON.stringify(token)+')');
-    for(let i=0;i<30&&!fake.pages.length;i++){await sync();await new Promise(r=>setTimeout(r,100));}
-    assert.equal(fake.pages.length,1);
-    await new Promise(r=>setTimeout(r,100));
+    await until("!window.D200XPageEntryPending()");
+    assert(fake.pages.length>=1);
     fake.emit('key',{kind:1,index:0,pressed:true,state:1});fake.emit('key',{kind:1,index:0,pressed:false,state:0});
-    await until("window.externalCIEvents.some(v=>v.frame?.title==='1')");
-    for(let i=0;i<30&&!fake.keys.length;i++){await sync();await new Promise(r=>setTimeout(r,100));}
-    assert.equal(fake.keys.length,1);
+    await until("window.externalCIEvents.some(v=>v.slot===0&&v.frame?.title==='1')");
+    await until("document.querySelector('#key-grid .deck-key .ii-label')?.textContent.includes('1')");
+    for(let i=0;i<40&&!fake.keys.length;i++)await new Promise(r=>setTimeout(r,100));
+    assert(fake.keys.length>=1);
+    console.log('EXTERNAL_ASSIGNMENT_OK: persistent profile identity, dedicated knob, live preview and real installed SDK via device path');
     await run("window.IISettings.open('plugins');true;");
     await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]:not(:disabled)')");
     await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");

@@ -40,7 +40,7 @@ window.iiFusionArtworkLayout=item=>{
  return {scale:.85,offset:visible?(style.align==='top'?.04:style.align==='middle'?0:-.04):0};
 };
 const dataFor=async v=>{
- if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
+ if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp|svg\\+xml);base64,/.test(v.icon.value))return v.icon.value;
  const art=!v?.icon?.glyph&&window.D200XPanelIcons?.keyArtwork(v?.type);
  if(v?.sensorDisplay&&!v.icon){const c=document.createElement('canvas');c.width=c.height=196;return c.toDataURL('image/png');}
  if(art){if(!artworkCache.has(art))artworkCache.set(art,new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=196;canvas.getContext('2d').drawImage(image,22,22,152,152);resolve(canvas.toDataURL('image/png'));};image.onerror=reject;image.src=art;}));try{return await artworkCache.get(art);}catch{artworkCache.delete(art);}}
