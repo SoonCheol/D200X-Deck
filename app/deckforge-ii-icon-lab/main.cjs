@@ -871,6 +871,20 @@ app.whenReady().then(async()=>{
    })()`);
    assert.deepEqual(catalogue,{keyCount:24,knobCount:1,keySearch:24,knobSearch:1,icons:true,disabled:true});
    console.log('EXTERNAL_PLUGIN_CATALOGUE_OK: settings import/approval, original action artwork, controller tabs and search');
+   const sourceOrder=await run(`(()=>{
+    const root=document.getElementById('library-list'),plugin=root.querySelector('[data-external-plugin]'),id=plugin.dataset.category,first=root.firstElementChild.dataset.category;
+    const marker=plugin.querySelector('.ii-source-mark'),built=root.querySelector('[data-source=builtin]'),deck=root.querySelector('[data-source=deckforge]');
+    const source={external:marker?.dataset.source,builtin:!!built,deckforge:!!deck,tooltip:marker?.title,one:plugin.querySelectorAll('.ii-source-mark').length};
+    const drag=(from,to,after)=>{const a=[...root.children].find(e=>e.dataset.category===from),b=[...root.children].find(e=>e.dataset.category===to),grip=a.querySelector('.ii-category-grip'),head=b.querySelector('.ii-category-header'),rect=head.getBoundingClientRect(),dt=new DataTransfer();grip.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));head.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientY:after?rect.bottom-1:rect.top+1}));grip.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}));};
+    drag(id,first,false);const moved=root.firstElementChild.dataset.category===id,stored=JSON.parse(localStorage.getItem('deckforge-ii-action-category-order-v1'))[0]===id;
+    window.IIActionPanel.set('Encoder');const knobFirst=root.firstElementChild.dataset.category===id;
+    window.IIActionPanel.set('Keypad');const keyFirst=root.firstElementChild.dataset.category===id;
+    drag(first,id,false);const reverse=root.firstElementChild.dataset.category===first;
+    window.IIActionCategories.reset();const reset=root.lastElementChild.dataset.category===id;
+    return {source,moved,stored,knobFirst,keyFirst,reverse,reset};
+   })()`);
+   assert.deepEqual(sourceOrder,{source:{external:'ulanzi',builtin:true,deckforge:true,tooltip:'Ulanzi 원본 플러그인',one:1},moved:true,stored:true,knobFirst:true,keyFirst:true,reverse:true,reset:true});
+   console.log('PLUGIN_SOURCE_ORDER_OK: single source mark, unified native/external drag order, persisted and shared between controller tabs, reset');
    const assignments=[{slot:0,pluginUUID:plugin,actionUUID:plugin+'.titlecounter',instanceId:'ipc-counter'}];
    await deviceHost.attach(fake);
    try{

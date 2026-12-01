@@ -17,16 +17,16 @@ const folds=new Set();try{const saved=JSON.parse(localStorage.getItem(foldKey)||
 const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds]));}catch{}};
 const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E"};
 const orderKey='deckforge-ii-action-category-order-v1';
-function defaultOrder(){return CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name);}
+function defaultOrder(){return [...CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name),...externalCatalog.map(p=>'ulanzi:'+p.uuid)];}
 function categoryOrder(){const defaults=defaultOrder();let saved=[];try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');if(Array.isArray(value))saved=value;}catch{}return [...new Set([...saved.filter(name=>defaults.includes(name)),...defaults])];}
 function storeCategoryOrder(order){try{localStorage.setItem(orderKey,JSON.stringify(order));return true;}catch(e){status('카테고리 순서 저장 실패: '+String(e.message||e));return false;}}
 function moveCategory(from,to,after){const order=categoryOrder();if(from===to||!order.includes(from)||!order.includes(to))return false;const next=order.filter(name=>name!==from);next.splice(next.indexOf(to)+(after?1:0),0,from);if(!storeCategoryOrder(next))return false;const root=document.getElementById('library-list'),rows=[...root.children],before=new Map(rows.map(el=>[el.dataset.category,el.getBoundingClientRect().top]));window.iconLabRenderLibrary();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(const el of root.children){const old=before.get(el.dataset.category);if(old!==undefined){const dy=old-el.getBoundingClientRect().top;if(dy)el.animate([{transform:'translateY('+dy+'px)'},{transform:'translateY(0)'}],{duration:160,easing:'ease-out'});}}return true;}
 window.IIActionCategories={order:categoryOrder,reset(){if(!storeCategoryOrder(defaultOrder()))return false;window.iconLabRenderLibrary();return true;}};
 let draggedCategory=null;
-function bindCategoryMove(section,header,category,query){const grip=document.createElement('button');grip.type='button';grip.className='ii-category-grip';grip.textContent='⠿';grip.title=query?'검색을 지우면 순서를 바꿀 수 있습니다.':'드래그하여 순서 변경 · Alt+↑/↓';grip.setAttribute('aria-label',category+' 순서 이동');grip.draggable=!query;grip.disabled=!!query;header.append(grip);
+function bindCategoryMove(section,header,category,query,label=category){const grip=document.createElement('button');grip.type='button';grip.className='ii-category-grip';grip.textContent='⠿';grip.title=query?'검색을 지우면 순서를 바꿀 수 있습니다.':'드래그하여 순서 변경 · Alt+↑/↓';grip.setAttribute('aria-label',label+' 순서 이동');grip.draggable=!query;grip.disabled=!!query;header.append(grip);
  grip.addEventListener('dragstart',e=>{if(query){e.preventDefault();return;}draggedCategory=category;e.dataTransfer.setData('application/x-deckforge-category',category);e.dataTransfer.effectAllowed='move';section.classList.add('ii-category-dragging');});
  grip.addEventListener('dragend',()=>{draggedCategory=null;document.querySelectorAll('.ii-category-dragging,.ii-category-before,.ii-category-after').forEach(el=>el.classList.remove('ii-category-dragging','ii-category-before','ii-category-after'));});
- grip.addEventListener('keydown',e=>{if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const order=categoryOrder(),delta=e.key==='ArrowUp'?-1:1,target=order[order.indexOf(category)+delta];if(target&&moveCategory(category,target,delta>0))[...document.querySelectorAll('.ii-category-grip')].find(el=>el.getAttribute('aria-label')===category+' 순서 이동')?.focus();});
+ grip.addEventListener('keydown',e=>{if(!e.altKey||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const order=[...document.querySelectorAll('#library-list .ii-action-category')].map(el=>el.dataset.category),delta=e.key==='ArrowUp'?-1:1,target=order[order.indexOf(category)+delta];if(target&&moveCategory(category,target,delta>0))[...document.querySelectorAll('#library-list .ii-action-category')].find(el=>el.dataset.category===category)?.querySelector('.ii-category-grip')?.focus();});
  const accepts=e=>!query&&draggedCategory&&draggedCategory!==category&&Array.from(e.dataTransfer?.types||[]).includes('application/x-deckforge-category');
  const after=e=>{const rect=header.getBoundingClientRect();return e.clientY>=rect.top+rect.height/2;};
  header.addEventListener('dragover',e=>{if(!accepts(e))return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';section.classList.toggle('ii-category-after',after(e));section.classList.toggle('ii-category-before',!after(e));});
@@ -108,16 +108,31 @@ window.IIActionPanel={
   if(next!==controllerTab)this.set(next);
  }
 };
+// Source marks identify the runtime family only, not a separate grouping.
+const sourceMarks={
+ builtin:{label:'내장 액션',color:'#a6b1bf',path:'M2 5l6-3 6 3-6 3z M2 8l6 3 6-3 M2 11l6 3 6-3'},
+ deckforge:{label:'DeckForge 내장 기능 / 플러그인',color:'#78bce9',path:'M8 1.8L14.2 8 8 14.2 1.8 8Z'},
+ ulanzi:{label:'Ulanzi 원본 플러그인',color:'#e99c61',path:'M8 2a6 6 0 1 0 0 12 6 6 0 1 0 0-12'},
+ streamdeck:{label:'Stream Deck 원본 플러그인',color:'#bba6e9',path:'M2 2h4v4H2z M10 2h4v4h-4z M2 10h4v4H2z M10 10h4v4h-4z'}
+};
+function sourceMark(source){
+ const def=sourceMarks[source],wrap=document.createElement('span'),ns='http://www.w3.org/2000/svg';
+ wrap.className='ii-source-mark';wrap.dataset.source=source;wrap.title=def.label;wrap.setAttribute('role','img');wrap.setAttribute('aria-label',def.label);wrap.style.color=def.color;
+ const svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');p.setAttribute('d',def.path);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.6');p.setAttribute('stroke-linejoin','round');p.setAttribute('stroke-linecap','round');svg.append(p);wrap.append(svg);return wrap;
+}
 window.iconLabRenderLibrary=()=>{
  const root=document.getElementById('library-list');root.replaceChildren();
  const query=document.getElementById('action-search').value.trim().toLocaleLowerCase();
- const byName=new Map(CATALOG);
- for(const category of categoryOrder()){const entries=byName.get(category)||[];
+ const byName=new Map(CATALOG),byPlugin=new Map(externalCatalog.map(p=>['ulanzi:'+p.uuid,p]));
+ for(const category of categoryOrder()){
+  if(byPlugin.has(category)){renderExternal(byPlugin.get(category));continue;}
+  const entries=byName.get(category)||[];
   if(category==='플러그인 · Home Assistant')continue;
   const visible=entries.filter(([id,label])=>window.IIActionPanel.includes(id)&&actionSearchMatches(id,category+' '+label+' '+(PANEL_SHORTCUTS[id]||''),query));
   if(!visible.length)continue;
   const section=document.createElement('section');section.className='group ii-action-category';section.style.setProperty('--ii-category-icon',categoryColors[category]||'#DCE1EA');
-  const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.textContent=category;categoryName.style.cursor='pointer';title.style.cursor='default';title.append(categoryName);
+  const title=document.createElement('button');title.type='button';title.className='group-title ii-group-title';const categoryName=document.createElement('span');categoryName.append(sourceMark(['Fusion','GitHub','Home Assistant'].includes(category)?'deckforge':'builtin'),document.createTextNode(category));categoryName.style.cursor='pointer';title.style.cursor='default';title.append(categoryName);
   const body=document.createElement('div');section.dataset.category=category;body.hidden=folds.has(category)&&!query;title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=event=>{if(event.detail!==0&&!categoryName.contains(event.target))return;body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   for(const [id,label] of visible){
    const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=id;
@@ -140,12 +155,12 @@ window.iconLabRenderLibrary=()=>{
   else if(category==='GitHub')window.IISettings.updateGitHub(window.IISettings.githubStatus());
   else if(category==='Home Assistant')window.IISettings.update(window.IISettings.haStatus());
  }
- for(const p of externalCatalog){
+ function renderExternal(p){
   const visible=p.actions.filter(a=>window.IIActionPanel.externalIncludes(a)&&actionSearchMatches(externalId(p,a),p.name+' '+a.name+' '+a.tooltip,query));
-  if(!visible.length)continue;
+  if(!visible.length)return;
   const category='ulanzi:'+p.uuid,section=document.createElement('section'),header=document.createElement('div'),title=document.createElement('button'),name=document.createElement('span'),body=document.createElement('div');
-  section.className='group ii-action-category';section.dataset.externalPlugin=p.uuid;header.className='ii-category-header ii-integration-header';
-  title.type='button';title.className='group-title ii-group-title';name.textContent=p.name;title.append(name);body.hidden=folds.has(category)&&!query;
+  section.className='group ii-action-category';section.dataset.externalPlugin=p.uuid;section.dataset.category=category;header.className='ii-category-header ii-integration-header';
+  title.type='button';title.className='group-title ii-group-title';name.append(sourceMark('ulanzi'),document.createTextNode(p.name));title.append(name);body.hidden=folds.has(category)&&!query;
   title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   const gear=createInspectorCommand('⚙',()=>window.IISettings.open('plugins'),'ii-integration-gear');gear.title='플러그인 관리';gear.setAttribute('aria-label',p.name+' 관리');header.append(title,gear);
   for(const a of visible){
@@ -156,7 +171,7 @@ window.iconLabRenderLibrary=()=>{
    const note=document.createElement('small');note.textContent=!p.supported?'실행 환경 미지원':!p.trusted?'실행 승인 필요':'할당 연결 예정';
    entry.title=[a.name,a.tooltip,note.textContent].filter(Boolean).join(' · ');entry.append(icon,caption,note);body.append(entry);
   }
-  section.append(header,body);root.append(section);
+  bindCategoryMove(section,header,category,query,p.name);section.append(header,body);root.append(section);
  }
 };
 let haStates=new Map(),haOnline=false;

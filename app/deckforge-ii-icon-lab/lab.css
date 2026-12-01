@@ -322,3 +322,7 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-key-preview-cell .ii-key-background-label span{min-width:0;overflow:hidden;text-overflow:clip}
 .ii-key-preview-cell .key-background-control .ii-key-palette{position:static;display:flex;align-items:center;justify-content:center;width:23px;height:23px;min-width:23px;min-height:23px;flex:none;margin:0!important;padding:0!important;border:0!important;border-radius:4px;background:#292d34!important;color:#eee}
 .ii-key-preview-cell .key-background-control .ii-key-palette:hover{background:#46566c!important}
+
+/* Small source glyphs only; category colors, layout and move handles are shared. */
+#app>.library .ii-source-mark{display:inline-flex;vertical-align:-2px;width:13px;height:13px;margin-right:5px;flex:none;align-items:center;justify-content:center}
+#app>.library .ii-source-mark svg{display:block;width:13px;height:13px;pointer-events:none}

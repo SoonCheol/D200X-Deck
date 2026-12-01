@@ -2,8 +2,6 @@
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
 - 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
-- Probe 0.1.2 #3 CI 성공. 사용자 Studio+D200X 12/12 통과(시계·타이머·속성창·재시작 저장 복원·Down/Up·짧게/길게). 0.1.3 기존 14개 유지, Encoder 회전/누름/hold/feedback, Windows 음량/음소거/계산기, 루프백 HTTP, 전역 설정, 페이지 수명, 공식 hotkey/openurl 추가. CI 및 실기 미확인; 본체/기존 SDK 변경 없음.
-- Probe 0.1.3 #4 CI 성공. 사용자 Studio+D200X 17/18 통과: 노브 누름만 실패(유지 중 UP, 뗄 때 DOWN→UP 순식간 표시), 나머지 정상. 원인 미확정. 0.1.4: 25개 액션 및 15번 표시 유지, WebSocket 수신/SDK 콜백/feedback 요청/Down-Up 간격/hold 회전 JSONL 진단, 모의 시간 차이 시험 추가. CI/실기 미확인, 본체 및 SDK 미변경.
 - Probe 0.1.4 #5 시험 코드 변수 중복 실패, 수정 #6 성공. 사용자 로그: DOWN→UP 8.961~12.264ms 5회, hold-left 5/hold-right 7, 선행 DOWN 없음; Studio/펌웨어 구분 미확정. 추가 시험기 개발 중단, 동일 0.1.4 원본 재사용 승인. 공식 시뮬레이터 실제 비교 미완료.
 - 외부 호스트 01: 공식 SDK/시뮬레이터 및 Deck Open MIT 소스 비교, 별도 Node 원본 실행/등록/컨텍스트/이벤트/표시 라우팅/종료 모듈과 Windows CI 추가. 본체 연결·설치/속성·저장·USB·실기 미구현, CI 미확인. POP 후속 목표 문서화. 0.3.16 본체 불변.
 - 외부 호스트 01 Windows CI #1 성공: 동일 Probe 0.1.4 실제 프로세스/SDK 등록·이벤트·독립 컨텍스트·종료/재시작 시험 통과. 02: II userData 전용 원본 폴더 복사·SHA256 검증·중복 방지·manifest 목록/장치·컨트롤러 필터·신뢰 저장/철회·종료 후 복구용 이동 구현 및 자동 시험 추가. ZIP 설치·UI·실기 미구현, 본체 0.3.16 및 Probe/SDK 불변. 02 CI 미확인.
@@ -18,3 +16,4 @@
 - 07a CI #10 전체 성공(원본 Analog Clock HTML main 및 통합 runtime/TestDeck). 07b: 실제 II main/preload IPC, 빌드 runtime 복사, 기존 Windows 단축키/URL·알림, 외부 페이지 합성 및 동일 device-host 입력/전송 연결, 종료 정리, 원본 Probe IPC+가상 HID 시험을 본체 및 패키지 self-test에 추가. 아직 액션 패널/프로필 연결·노브 실제 표시·실기·Python 미완료. 0.3.16 버전 유지, 기존 릴리스 재게시 금지(워크플로 조건). CI 미확인.
 - 본체 CI #56 실패: 기존 USB/마퀴 등 회귀 통과 후 신규 IPC 시험에서 An object could not be cloned. 이벤트 등록 반환 함수가 executeJavaScript 결과가 되는 문제로 판단해 직렬화 가능한 true 반환으로 수정. 사용자 승인: 버튼/노브 탭, 선택 시 자동 전환, 검색·기존 속성·카테고리 유지. 기본 액션 탭 필터 및 회전 클릭 연결, 본체 CI 추가. 외부 manifest 분류 헬퍼만 준비, 외부 액션 목록/UI 등록 미연결. 실기 시험 사용자 사정상 보류, 0.3.16 릴리스 유지, CI 미확인.
 - 07c: 기존 설정창에 플러그인 관리(폴더 원본 가져오기, 명시적 신뢰/철회, 삭제 백업, 오류/버전/컨트롤러 수), 외부 manifest 탭별 원본 아이콘/검색 목록 구현. 할당은 아직 연결하지 않아 비활성+이유 표시; 프로필/드래그 후속. 원본 Probe UI import/승인/24+1 분류/삭제 자동 시험 추가. #57 진행 중, 신규 CI 미확인, 실기 보류, 0.3.16 릴리스 유지.
+- 본체 CI #57·#58 및 호스트 #11 성공. 사용자 승인: 작은 출처 아이콘(내장=회색 레이어, DeckForge=청색 마름모, Ulanzi=주황 원, Stream Deck=보라 격자 정의만), 제목/개별 액션 스타일 유지. 외부 플러그인과 기본 카테고리 공통 드래그 순서·저장·탭 공유, 기존 Alt+방향키는 현재 표시된 카테고리 기준. 원본 Probe UI 드래그 왕복/저장/탭/초기화 CI 추가. Stream Deck 실제 목록·외부 액션 할당은 미연결, 실기 보류, 0.3.16 릴리스 유지, 신규 CI 미확인.
