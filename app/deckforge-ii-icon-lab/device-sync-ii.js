@@ -527,6 +527,23 @@
   }
 
   // Same compositor feeds the inspector preview and the D200X transfer.
+  const widePreviews=new WeakMap();
+  window.iiClearWidePreview=host=>{widePreviews.delete(host);host.querySelector(':scope > .ii-wide-preview')?.remove();};
+  window.iiPaintWidePreview=(host,item,index)=>{
+    const prepared=prepareDeckKeyImage(item,index);
+    let record=widePreviews.get(host);
+    if(!record){
+      const image=document.createElement('img');image.className='ii-wide-preview';image.alt=item.title||'';
+      host.replaceChildren(image);record={image,signature:null,revision:0};widePreviews.set(host,record);
+    }
+    record.image.alt=item.title||'';
+    if(record.signature===prepared.signature)return;
+    record.signature=prepared.signature;const revision=++record.revision;
+    void prepared.render().then(png=>{
+      if(widePreviews.get(host)===record&&record.revision===revision&&host.isConnected)record.image.src='data:image/png;base64,'+png;
+    }).catch(error=>{if(widePreviews.get(host)===record&&record.revision===revision){record.signature=null;console.warn('Wide preview failed',error);}});
+  };
+  setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
   if(bridge.labSelfTest)window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);

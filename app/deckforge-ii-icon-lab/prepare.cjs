@@ -124,13 +124,17 @@ change('editor.js',s=>{
     const prior=deckKeyPaints.get(button);
     if(!prior||prior.scope!==scope||prior.owner!==owner)window.iconLabClear(button);
     deckKeyPaints.set(button,{scope,owner});
+    if(item?.type==='wide-display'&&index===13){
+      window.iconLabClear(button);window.iiPaintWidePreview(button,visual,index);return;
+    }
+    window.iiClearWidePreview(button);
     if(!item||index===13){
       window.iconLabClear(button);
       const glyph=iconNode(visual,ACTIONS.get(item?.type)?.icon||'+');glyph.classList.add('glyph');
       const label=document.createElement('span');label.className='caption';label.textContent=String(visual?.title||'');updateTitleAppearance(label,visual);
       button.replaceChildren(glyph,label);
     }else window.iconLabPaint(button,visual,index,true);
-    appendKeyPressNumber(button,item);
+    if(index!==13)appendKeyPressNumber(button,item);
   }
   function createDeckGridButton(i){
     const b=document.createElement('button');b.type='button';b.className='deck-key';b.dataset.index=i;

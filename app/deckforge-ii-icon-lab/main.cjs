@@ -362,6 +362,14 @@ app.whenReady().then(async()=>{
   const deckGeometry=await run(`(()=>{const canvas=document.querySelector('.canvas'),grid=document.querySelector('#key-grid'),key=grid.querySelector('.deck-key:not(.wide)'),r=key.getBoundingClientRect(),c=canvas.getBoundingClientRect(),g=grid.getBoundingClientRect(),s=getComputedStyle(grid);return {viewport:innerHeight,width:r.width,height:r.height,top:g.top-c.top,gap:parseFloat(s.columnGap)};})()`);
   const expectedEdge=Math.max(56,Math.min(80,deckGeometry.viewport*.11)),expectedGap=Math.max(7,Math.min(11,deckGeometry.viewport*.012));assert(Math.abs(deckGeometry.width-expectedEdge)<=1&&Math.abs(deckGeometry.height-expectedEdge)<=1&&Math.abs(deckGeometry.gap-expectedGap)<=1&&deckGeometry.top>=10&&deckGeometry.top<=18,'DeckForge II keypad geometry: '+JSON.stringify(deckGeometry));
   console.log('DECKFORGE_KEYPAD_SIZE_OK: '+JSON.stringify(deckGeometry));
+  const wideBefore=await run("JSON.stringify(state.wideDisplay)");
+  await run("state.wideDisplay.current='knobs';renderGrid([13]);true;");
+  await until("document.querySelector('#key-grid .wide .ii-wide-preview')?.src.startsWith('data:image/png;base64,')===true");
+  assert.equal(await run("!!document.querySelector('#key-grid .wide .deck-key-press-number')"),false);
+  const wideKnobs=await run("window.D200XKnobInfo()");
+  assert.equal(wideKnobs.length,3);
+  await run("state.wideDisplay=JSON.parse("+JSON.stringify(wideBefore)+");renderGrid([13]);true;");
+  console.log('WIDE_PREVIEW_OK: existing bitmap compositor, three knob descriptors, no ordinary key badge');
   assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
   await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
@@ -738,7 +746,12 @@ app.whenReady().then(async()=>{
   await until("document.querySelector('dialog.ii-action-dialog[open] [data-field=app]')?.value==="+JSON.stringify(probeExe));
   await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] .inspector-save-bar button')).find(b=>b.textContent==='확인').click()");
   await until("!document.querySelector('dialog.ii-action-dialog')");
-  await until("!window.iconLabArtworkPending&&document.querySelector('#inspector .inspector-save')?.disabled===false");
+  // The real Windows metadata and icon helpers have sequential 5s + 8s
+  // timeouts, followed by Electron fallback. Do not conflate that wait with
+  // the dirty/save assertion.
+  for(let attempt=0;attempt<300&&await run("!!window.iconLabArtworkPending");attempt++)await new Promise(r=>setTimeout(r,100));
+  assert.equal(await run("!!window.iconLabArtworkPending"),false,'Windows artwork extraction did not finish');
+  assert.equal(await run("document.querySelector('#inspector .inspector-save')?.disabled"),false,'Program path must be an unsaved inspector change');
   await run("document.querySelector('#inspector .inspector-save').click()");
   await until("document.querySelector('#inspector .action-preview-test')?.disabled===false");
   assert(await run("document.querySelector('#inspector .action-preview-test').getBoundingClientRect().height>0"));
