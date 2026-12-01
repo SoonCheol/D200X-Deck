@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const {createInspector}=require('./inspector.cjs');
+const {ownedBounds,showOwnedWindow}=require('./inspector-window.cjs');
 // Qt-style documented extension list. Unknown filter formats fail explicitly,
 // rather than guessing the requested selection type.
 function dialogFilters(filter){
@@ -17,7 +18,9 @@ function createWindowServices({BrowserWindow,dialog,parent=()=>null,show=true}){
  const views=new Map();
  async function selectDialog({type,filter,current}){
   const options={properties:[type==='folder'?'openDirectory':'openFile'],...(type==='file'?{filters:dialogFilters(filter)}:{})};
-  const owner=parent(),result=await (owner&&!owner.isDestroyed()?dialog.showOpenDialog(owner,options):dialog.showOpenDialog(options));
+  const editor=parent(),focused=BrowserWindow.getFocusedWindow?.();
+  const owner=focused&&!focused.isDestroyed()&&(focused===editor||focused.getParentWindow?.()===editor)?focused:editor;
+  const result=await (owner&&!owner.isDestroyed()?dialog.showOpenDialog(owner,options):dialog.showOpenDialog(options));
   return !current()||result.canceled?null:result.filePaths[0]||null;
  }
  async function openView({plugin,root,relative,query,width,height,x,y,current}){
@@ -25,7 +28,9 @@ function createWindowServices({BrowserWindow,dialog,parent=()=>null,show=true}){
   let win;
   try{
    if(!current())throw Error('Plugin stopped');
-   win=new BrowserWindow({width,height,...(x!==undefined&&y!==undefined?{x,y}:{}),show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,partition:'ulanzi-view-'+randomUUID()}});
+   const owner=parent(),explicit=x!==undefined&&y!==undefined;
+   // Preserve explicitly requested SDK popup coordinates; otherwise center on the editor.
+   win=new BrowserWindow({...(explicit?{width,height,x,y}:ownedBounds(owner,width,height)),...(!explicit&&owner&&!owner.isDestroyed()?{parent:owner}:{}),show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,partition:'ulanzi-view-'+randomUUID()}});
    const entry={win,handle},group=views.get(plugin)||new Set();group.add(entry);views.set(plugin,group);
    win.once('closed',()=>{handle.close();group.delete(entry);if(!group.size&&views.get(plugin)===group)views.delete(plugin);});
    const origin=new URL(handle.url).origin;
@@ -34,7 +39,7 @@ function createWindowServices({BrowserWindow,dialog,parent=()=>null,show=true}){
    win.webContents.on('will-redirect',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
    await win.loadURL(handle.url);
    if(!current()||win.isDestroyed())throw Error('Popup closed during launch');
-   if(show)win.show();
+   if(show)showOwnedWindow(win,explicit?null:owner);
    return true;
   }catch(e){handle.close();if(win&&!win.isDestroyed())win.destroy();throw e;}
  }

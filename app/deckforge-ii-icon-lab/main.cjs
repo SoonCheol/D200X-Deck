@@ -375,6 +375,8 @@ app.whenReady().then(async()=>{
   assert.equal(wideKnobs.length,3);
   await run("state.wideDisplay=JSON.parse("+JSON.stringify(wideBefore)+");renderGrid([13]);true;");
   console.log('WIDE_PREVIEW_OK: existing bitmap compositor, three knob descriptors, no ordinary key badge');
+  const indicatorPreview=await run(`(async()=>{const host=document.createElement('div');host.style.cssText='position:absolute;width:80px;height:80px';document.body.append(host);try{const item=newAction('indicator'),visual=displayItem(item,0);await window.iconLabPaint(host,{...visual,indicatorNumber:'1'},0,false);const one=host.querySelector('.ii-image').src;await window.iconLabPaint(host,{...visual,indicatorNumber:'2'},0,false);return {changed:one!==host.querySelector('.ii-image').src,number:host.querySelector('.ii-visual').dataset.indicatorNumber};}finally{host.remove();}})()`);
+  assert.deepEqual(indicatorPreview,{changed:true,number:'2'});console.log('INDICATOR_PREVIEW_OK: shared compositor and changing page number');
   assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
   await until("document.querySelector('#key-grid .deck-key .ii-text')?.textContent==='SDK TEST'");
@@ -978,6 +980,10 @@ app.whenReady().then(async()=>{
     console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
    }finally{deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
   }
+  const {centeredBounds,ownedBounds}=require('./external/inspector-window.cjs');
+  assert.deepEqual(centeredBounds({x:-1500,y:100,width:980,height:900},{x:-1920,y:0,width:1920,height:1040},420,440),{x:-1220,y:330,width:420,height:440});
+  assert.deepEqual(ownedBounds(win,420,440),centeredBounds(win.getBounds(),screen.getDisplayMatching(win.getBounds()).workArea,420,440));
+  console.log('OWNED_WINDOW_POSITION_OK: editor monitor, negative coordinates and work area');
   // Run visible-window tests last: do not hide a previously visible Electron
   // renderer mid-suite, which can defer HTML dialog close events in Chromium.
   win.show();
