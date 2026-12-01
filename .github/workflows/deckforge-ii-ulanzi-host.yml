@@ -35,3 +35,13 @@ jobs:
         run: |
           & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/inspector-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Stage existing II device transport for output test
+        run: node app/deckforge-ii-plugin-host/stage-device-output.cjs
+      - name: Install pinned II image dependencies
+        working-directory: app/host-output-build
+        run: npm install --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Verify original GIF and existing PAGE/KEY transport
+        shell: pwsh
+        run: |
+          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/device-output-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
