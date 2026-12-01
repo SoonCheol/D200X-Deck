@@ -195,8 +195,11 @@ class UlanziHost extends EventEmitter{
   const current=()=>!p.stopping&&this.plugins.get(p.uuid)===p&&(inspector?inspector.socket===socket:p.socket===socket);
   void Promise.resolve().then(async()=>{
    if(!current())return;
-   await this.system.execute({plugin:p.uuid,root:p.root,message:m,current});
-   if(current())this._sendSocket(socket,{...m,code:0,cmdType:'NOTIFY'});
+   const result=await this.system.execute({plugin:p.uuid,root:p.root,message:m,current});
+   if(!current())return;
+   if(m.cmd==='selectdialog'){
+    if(result?.path)this._sendSocket(socket,{cmd:'selectdialog',uuid:m.uuid,key:m.key,actionid:m.actionid,type:m.type,filter:m.filter||'',path:result.path,code:0,cmdType:'REQUEST'});
+   }else this._sendSocket(socket,{...m,code:0,cmdType:'NOTIFY'});
   }).catch(e=>{
    this._report(p,String(e.message||e));
    if(current())this._sendSocket(socket,{...m,code:1,cmdType:'NOTIFY'});
@@ -225,6 +228,7 @@ class UlanziHost extends EventEmitter{
   if(p.stopPromise)return p.stopPromise;
   p.stopping=true;p.cancelStart?.();
   p.stopPromise=(async()=>{
+   try{await this.system?.closePlugin?.(p.uuid);}catch(e){this._report(p,e.message);}
    for(const inspector of p.inspectors.values())inspector.close();p.inspectors.clear();
    for(const ws of p.server?.clients||[])ws.terminate();
    const child=p.child;

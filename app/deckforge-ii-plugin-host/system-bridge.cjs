@@ -21,8 +21,8 @@ function localPath(root,ref){
  if(!r||path.isAbsolute(r)||r==='..'||r.startsWith('..'+path.sep)||!fs.statSync(file).isFile())throw Error('Local resource outside plugin');
  return file;
 }
-function createSystemBridge({hotkeys,sendHotkey,openExternal,openLocal,toast,log}={}){
- const callbacks={hotkey:sendHotkey,openurl:openExternal,toast,logMessage:log};
+function createSystemBridge({hotkeys,sendHotkey,openExternal,openLocal,toast,log,selectDialog,openView,closePlugin}={}){
+ const callbacks={hotkey:sendHotkey,openurl:openExternal,toast,logMessage:log,selectdialog:selectDialog,openview:openView};
  const supports=cmd=>Object.hasOwn(callbacks,cmd)&&typeof callbacks[cmd]==='function';
  async function execute({plugin,root,message:m,current=()=>true}){
   if(!supports(m.cmd))throw Error('System API not connected');
@@ -46,6 +46,23 @@ function createSystemBridge({hotkeys,sendHotkey,openExternal,openLocal,toast,log
     }
     break;
    }
+   case 'selectdialog':{
+    if(!['file','folder'].includes(m.type))throw Error('Invalid dialog type');
+    const filter=m.filter??'';
+    if(typeof filter!=='string')throw Error('Invalid dialog filter');
+    const selected=await selectDialog({plugin,type:m.type,filter,current});
+    if(selected==null)return null;
+    if(typeof selected!=='string'||!path.isAbsolute(selected))throw Error('Invalid selected path');
+    return {path:selected.replace(/\\/g,'/')};
+   }
+   case 'openview':{
+    const file=localPath(root,m.url);
+    if(!/\.html?$/i.test(file))throw Error('Popup must be HTML');
+    const size=(value,fallback)=>{if(value===undefined)return fallback;const n=Number(value);if(!Number.isSafeInteger(n)||n<=0)throw Error('Invalid popup size');return n;};
+    const coordinate=value=>{if(value===undefined)return undefined;const n=Number(value);if(!Number.isSafeInteger(n))throw Error('Invalid popup coordinate');return n;};
+    const url=params(pathToFileURL(file),m.param);
+    result=await openView({plugin,root,relative:path.relative(root,file),query:Object.fromEntries(url.searchParams),width:size(m.width,200),height:size(m.height,200),x:coordinate(m.x),y:coordinate(m.y),current});break;
+   }
    case 'toast':
     if(typeof m.msg!=='string')throw Error('Invalid toast');
     result=await toast({plugin,message:m.msg});break;
@@ -56,6 +73,6 @@ function createSystemBridge({hotkeys,sendHotkey,openExternal,openLocal,toast,log
   if(result===false)throw Error('System operation failed');
   return result;
  }
- return {supports,execute};
+ return {supports,execute,closePlugin};
 }
 module.exports={createSystemBridge};

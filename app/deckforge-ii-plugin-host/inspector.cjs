@@ -7,7 +7,7 @@ function localFile(root,rel){
  if(!check||path.isAbsolute(check)||check==='..'||check.startsWith('..'+path.sep)||!fs.statSync(file).isFile())throw Error('Inspector file outside plugin');
  return file;
 }
-async function createInspector({root,relative,context,port,language,controller,device}){
+async function createInspector({root,relative,context,port,language,controller,device,query}){
  root=fs.realpathSync(root);
  const entry=localFile(root,relative);
  if(!/\.html?$/i.test(entry))throw Error('Property inspector is not HTML');
@@ -29,7 +29,7 @@ async function createInspector({root,relative,context,port,language,controller,d
  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
  i.origin='http://127.0.0.1:'+server.address().port;
  const url=new URL(prefix+path.relative(root,entry).split(path.sep).map(encodeURIComponent).join('/'),i.origin);
- for(const [k,v] of Object.entries({...context,address:'127.0.0.1',port:String(port),language,controller,device}))url.searchParams.set(k,v);
+ for(const [k,v] of Object.entries(query??{...context,address:'127.0.0.1',port:String(port),language,controller,device}))url.searchParams.set(k,v);
  i.url=url.toString();return i;
 }
 module.exports={createInspector};

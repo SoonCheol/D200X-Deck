@@ -29,6 +29,7 @@ jobs:
       - run: node app/deckforge-ii-plugin-host/visuals.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - run: node app/deckforge-ii-plugin-host/page-router.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - run: node app/deckforge-ii-plugin-host/system-bridge.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+      - run: node app/deckforge-ii-plugin-host/picker-protocol.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - name: Install existing Electron dependencies
         working-directory: app
         run: npm ci
@@ -46,4 +47,9 @@ jobs:
         shell: pwsh
         run: |
           & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/device-output-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify independent HTML popup and picker adapter
+        shell: pwsh
+        run: |
+          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/window-services-electron.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
