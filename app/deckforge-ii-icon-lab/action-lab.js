@@ -111,15 +111,37 @@ async function openExternalInspector(slot,item){
  if(!isExternal(externalAt(state,slot))||externalAt(state,slot).instanceId!==item.instanceId)return false;
  return window.deckBridge.externalInspector(slot,item.instanceId);
 }
+const externalById=id=>externalCatalog.flatMap(p=>p.actions.map(a=>({p,a}))).find(({p,a})=>externalId(p,a)===id);
+function externalCanAssign(id,index){
+ const info=externalById(id);
+ return !!(info?.p.trusted&&info.p.supported&&Number.isInteger(index)&&(index>=0&&index<13||index>=16&&index<=18)&&info.a.controllers.includes(index>=16?'Encoder':'Keypad'));
+}
+// Drag data is protected until drop; MIME markers allow compatible hover without selecting targets.
+function externalDragAllowed(event,index){
+ const types=Array.from(event.dataTransfer?.types||[]);
+ if(!types.includes('application/x-deckforge-external-action'))return true;
+ return index>=0&&index<13?types.includes('application/x-deckforge-external-keypad'):index>=16&&index<=18?types.includes('application/x-deckforge-external-encoder'):false;
+}
 function assignExternal(id,index,confirmed=false){
- const info=externalCatalog.flatMap(p=>p.actions.map(a=>({p,a}))).find(({p,a})=>externalId(p,a)===id);
+ const info=externalById(id);
  if(!info?.p.trusted||!info.p.supported)return false;
- if(!Number.isInteger(index)||!(index>=0&&index<13||index>=16&&index<=18)||!info.a.controllers.includes(index>=16?'Encoder':'Keypad')){status('이 액션을 지원하는 버튼 또는 노브를 선택하세요.');return false;}
+ if(!externalCanAssign(id,index)){status('이 액션을 지원하는 버튼 또는 노브를 선택하세요.');return false;}
  if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>assignExternal(id,index,confirmed));return false;}
  if(inspectorEditing||busy||activeRuns.size)return false;
  const occupied=externalAt(state,index),binding=index>=16?DeckCore.controlBinding(state,index):null;
  if(occupied?.settings?.runtime==='ulanzi-original'&&occupied.settings.pluginUUID===info.p.uuid&&occupied.settings.actionUUID===info.a.uuid){choose(index);return true;}
- if(!confirmed&&(occupied||binding?.autoAssign||binding?.left||binding?.right||binding?.holdLeft||binding?.holdRight||binding?.mode==='stack')&&!confirm(index>=16?'이 노브의 전체 입력을 외부 플러그인에 할당하시겠습니까? 기존 회전 설정은 유지됩니다.':'기존 버튼 액션을 변경하시겠습니까?'))return false;
+ if(!confirmed&&(occupied||binding?.autoAssign||binding?.left||binding?.right||binding?.holdLeft||binding?.holdRight||binding?.mode==='stack')){
+  if(document.querySelector('#ii-replace-action'))return false;
+  const dialog=document.createElement('dialog');dialog.id='ii-replace-action';dialog.className='inspector-unsaved-dialog';
+  const title=document.createElement('strong');title.textContent='액션 변경 확인';
+  const message=document.createElement('p');message.textContent=index>=16?'이 노브의 전체 입력을 외부 플러그인에 할당하시겠습니까? 기존 회전 설정은 유지됩니다.':'기존 버튼 액션을 변경하시겠습니까?';
+  const footer=document.createElement('div');footer.className='inspector-unsaved-actions';
+  const page=currentPage(),snapshot=JSON.stringify(binding||occupied);
+  footer.append(createInspectorCommand('취소',()=>dialog.close()),createInspectorCommand('변경',()=>{
+   dialog.close();if(currentPage()===page&&JSON.stringify(index>=16?DeckCore.controlBinding(state,index):externalAt(state,index))===snapshot)assignExternal(id,index,true);
+  },'primary'));
+  dialog.append(title,message,footer);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return false;
+ }
  const item=DeckCore.createAction('sd-plugin');item.title=info.a.name;item.settings={...item.settings,runtime:'ulanzi-original',pluginUUID:info.p.uuid,actionUUID:info.a.uuid,actionName:info.a.name};
  const page=currentPage(),previous=page[index],oldDown=binding?.down,oldSelection=state.selected,oldSession=inspectorSession,oldTab=activePressTab,oldGesture=controlGesture;
  inspectorSession=null;state.selected=index;activePressTab='single';controlGesture='down';
@@ -130,7 +152,7 @@ function assignExternal(id,index,confirmed=false){
  return true;
 }
 window.IIExternalAssignments={
- is:isExternal,info:externalInfo,at:externalAt,assign:assignExternal,descriptors:externalEntries,
+ is:isExternal,info:externalInfo,at:externalAt,assign:assignExternal,canAssign:externalCanAssign,dragAllowed:externalDragAllowed,descriptors:externalEntries,
  revision:()=>externalGeneration,
  // Use the same $UA1 title/icon contract as the existing wide compositor.
  knobFeedback(index){
@@ -251,7 +273,7 @@ window.iconLabRenderLibrary=()=>{
   const gear=createInspectorCommand('⚙',()=>window.IISettings.open('plugins'),'ii-integration-gear');gear.title='플러그인 관리';gear.setAttribute('aria-label',p.name+' 관리');header.append(title,gear);
   for(const a of visible){
    const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=externalId(p,a);entry.disabled=!p.supported||!p.trusted;entry.draggable=!entry.disabled;
-   if(!entry.disabled){entry.onclick=()=>assignExternal(externalId(p,a),state.selected);entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',externalId(p,a));e.dataTransfer.effectAllowed='copy';};}
+   if(!entry.disabled){entry.onclick=()=>assignExternal(externalId(p,a),state.selected);entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',externalId(p,a));e.dataTransfer.setData('application/x-deckforge-external-action','1');for(const c of a.controllers)e.dataTransfer.setData('application/x-deckforge-external-'+c.toLowerCase(),'1');e.dataTransfer.effectAllowed='copy';};}
    const icon=document.createElement('span');icon.className='action-icon';
    if(a.iconData){const img=document.createElement('img');img.src=a.iconData;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:contain';icon.append(img);}else icon.textContent='◇';
    const caption=document.createElement('span');caption.className='action-caption';caption.textContent=a.name;

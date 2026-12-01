@@ -952,11 +952,31 @@ app.whenReady().then(async()=>{
    const counter='ulanzi::'+plugin+'::'+plugin+'.titlecounter',dial='ulanzi::'+plugin+'::'+plugin+'.dial';
    await until("window.iiUpdateSafe()");
    const assigned=await run(`(()=>{
-    const a=window.IIExternalAssignments.assign(${JSON.stringify(counter)},0,true),b=window.IIExternalAssignments.assign(${JSON.stringify(dial)},16,true);
+    const counter=${JSON.stringify(counter)},dial=${JSON.stringify(dial)};
+    const grid=()=>document.querySelector('#key-grid .deck-key[data-index="0"]'),knob=()=>document.querySelectorAll('#physical-controls .physical-control')[2];
+    const drag=(id,tab,target,accept)=>{
+     window.IIActionPanel.set(tab);
+     const source=[...document.querySelectorAll('[data-external-plugin] [data-action-id]')].find(e=>e.dataset.actionId===id);
+     if(!source)throw Error('Missing action source '+id);
+     const dt=new DataTransfer();source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dt}));
+     const before=JSON.stringify(state),selected=state.selected,dest=target();
+     dest.dispatchEvent(new DragEvent('dragenter',{bubbles:true,cancelable:true,dataTransfer:dt}));
+     const over=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt});dest.dispatchEvent(over);
+     const stable=before===JSON.stringify(state)&&selected===state.selected,highlight=dest.classList.contains('drag-over');
+     if(!stable||highlight!==accept||over.defaultPrevented!==accept)throw Error('Wrong drag hover: '+JSON.stringify({id,stable,highlight,accept,prevented:over.defaultPrevented}));
+     dest.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));
+     source.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}));
+     if(accept)document.querySelector('#ii-replace-action[open] .primary')?.click();
+     else if(JSON.stringify(state)!==before||document.querySelector('#ii-replace-action[open]'))throw Error('Incompatible drop changed state');
+    };
+    drag(dial,'Encoder',grid,false);drag(counter,'Keypad',knob,false);
+    drag(counter,'Keypad',grid,true);drag(dial,'Encoder',knob,true);
+    const a=window.IIExternalAssignments.at(state,0)?.settings?.actionUUID===counter.split('::').at(-1),b=window.IIExternalAssignments.at(state,16)?.settings?.actionUUID===dial.split('::').at(-1);
     const entries=window.IIExternalAssignments.descriptors(state),restored=window.IIExternalAssignments.descriptors(DeckCore.migrateState(JSON.parse(JSON.stringify(state))));
     return {a,b,entries,restored,heading:document.querySelector('#ii-action-settings')?.parentElement.querySelector('strong')?.textContent};
    })()`);
    assert(assigned.a&&assigned.b,'External assignment failed: '+JSON.stringify(assigned));assert.equal(assigned.entries.length,2);assert.deepEqual(assigned.entries,assigned.restored);assert.equal(assigned.heading,'15 Dial - all events');
+   console.log('EXTERNAL_DRAG_DROP_OK: real library drag events, compatible hover without selection, rejected crossed controllers, confirmation and persistence');
    await until("window.externalCIEvents.some(v=>v.slot===0&&v.frame?.title==='0')");
    await run("choose(0);true;");assert.equal(await run("document.querySelector('.ii-action-controls strong')?.textContent"),'02 Counter - setTitle');
    await deviceHost.attach(fake);
