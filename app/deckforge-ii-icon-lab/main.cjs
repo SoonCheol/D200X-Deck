@@ -991,6 +991,44 @@ app.whenReady().then(async()=>{
      await until(matched(slot,'svg+xml'));
     }
     console.log('EXTERNAL_IMAGE_PREVIEW_OK: original SVG states, PNG path/Base64, GIF path/Base64/marquee, stop restoration');
+    // Same $UA1 frame drives the existing 392x196 wide bitmap in editor and USB.
+    const oldWide=await run("JSON.stringify(state.wideDisplay)");
+    await run("state.wideDisplay.current='knobs';renderGrid([13]);window.scheduleD200XWideSync();true;");
+    await until("window.D200XKnobInfo()[0]?.title==='READY'&&!!window.D200XKnobInfo()[0]?.icon");
+    const wideSrc="document.querySelector('#key-grid .wide .ii-wide-preview')?.getAttribute('src')";
+    await until(wideSrc+"?.startsWith('data:image/png;base64,')");
+    const initialWide=await run(wideSrc);
+    const checkWide=async(expected,previous)=>{
+     await until("window.D200XKnobInfo()[0]?.title==="+JSON.stringify(expected));
+     await until("!!("+wideSrc+")&&("+wideSrc+")!=="+JSON.stringify(previous));
+     const image=await run(wideSrc),png=Buffer.from(image.split(',')[1],'base64');
+     assert.equal(png.readUInt32BE(16),392);assert.equal(png.readUInt32BE(20),196);
+     // Wide mode blank uses PNG, so match the actual bytes in emitted PAGE/KEY ZIP.
+     let found=false;
+     for(let n=0;n<100&&!found;n++){
+      for(const bytes of [...fake.pages.slice(-3),...fake.keys.slice(-3)]){
+       const zip=await JSZip.loadAsync(bytes),name=Object.keys(zip.files).find(k=>/^Images\/k13_.*\.png$/.test(k));
+       if(name&&(await zip.file(name).async('nodebuffer')).equals(png)){found=true;break;}
+      }
+      if(!found)await new Promise(r=>setTimeout(r,100));
+     }
+     assert(found,'Wide feedback bitmap missing from actual transport: '+expected);
+     return image;
+    };
+    fake.emit('key',{kind:2,index:17,state:3});
+    let lastWide=await checkWide('R 1',initialWide);
+    fake.emit('key',{kind:2,index:17,state:1});
+    lastWide=await checkWide('DOWN 1',lastWide);
+    await new Promise(r=>setTimeout(r,850));
+    assert.equal(await run("window.D200XKnobInfo()[0]?.title"),'DOWN 1');
+    fake.emit('key',{kind:2,index:17,state:5});
+    lastWide=await checkWide('HR 2',lastWide);
+    fake.emit('key',{kind:2,index:17,state:0});
+    await checkWide('UP 2',lastWide);
+    await run("state.wideDisplay.current='clock';renderGrid([13]);window.scheduleD200XWideSync();true;");
+    assert.equal(await run("window.getD200XWideMode()"),'clock');
+    await run("state.wideDisplay=JSON.parse("+JSON.stringify(oldWide)+");renderGrid([13]);window.scheduleD200XWideSync();true;");
+    console.log('EXTERNAL_DIAL_WIDE_OK: original UA1 title/icon, rotation/down/held rotation/up, same editor and USB bitmap, native clock preserved');
     await run("window.IISettings.open('plugins');true;");
     await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]:not(:disabled)')");
     await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");

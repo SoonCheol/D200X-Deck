@@ -132,6 +132,13 @@ function assignExternal(id,index,confirmed=false){
 window.IIExternalAssignments={
  is:isExternal,info:externalInfo,at:externalAt,assign:assignExternal,descriptors:externalEntries,
  revision:()=>externalGeneration,
+ // Use the same $UA1 title/icon contract as the existing wide compositor.
+ knobFeedback(index){
+  const item=externalAt(state,index),frame=externalFrames.get(index);
+  if(!isExternal(item)||frame?.context?.actionid!==item.instanceId||frame.layout!=='$UA1')return null;
+  const title=frame.feedback?.title?.text,icon=frame.feedback?.icon?.image;
+  return {...(typeof title==='string'?{title}:{}),...(typeof icon==='string'?{icon}:{})};
+ },
  enter(token,entries){
   externalToken=token;externalFrames.clear();
   externalTask=window.deckBridge.externalReconcile(token,entries).then(result=>{if(token===externalToken&&result.errors?.length)status(result.errors.map(e=>'외부 액션 '+e.slot+': '+e.message).join(' · '));return result;}).catch(e=>{status(String(e.message||e));return {errors:[{message:String(e.message||e)}]};});
@@ -163,6 +170,9 @@ window.deckBridge.onExternalEvent(event=>{
  if(event.token!==externalToken)return;
  if(event.type==='frame')externalFrames.set(event.slot,event.frame);else if(event.type==='removed')externalFrames.delete(event.slot);else return;
  if(event.slot<13){renderGrid([event.slot]);if(state.selected===event.slot)void window.refreshSelectedVisual?.();window.scheduleNativeDeckSync?.([event.slot]);}
+ else if(event.slot>=16&&event.slot<=18&&window.D200XWideModeName?.()==='knobs'){
+  window.renderGridWideClock?.();window.scheduleD200XWideSync?.();
+ }
 });
 
 window.addEventListener('DOMContentLoaded',()=>{void refreshExternalCatalog().catch(e=>status('플러그인 목록: '+String(e.message||e)));});

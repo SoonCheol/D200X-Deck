@@ -23,8 +23,8 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  host.on('diagnostic',v=>log('external-host-diagnostic',v));
  host.on('unhandled',v=>log('external-host-unhandled',v));
  visuals.on('diagnostic',v=>log('external-visual-diagnostic',v));
- router.on('frame',v=>{if(v.token!==page)return;frames.set(v.slot,v.frame);serial++;changed({type:'frame',...v});});
- router.on('removed',v=>{if(v.token!==page)return;frames.delete(v.slot);serial++;changed({type:'removed',...v});});
+ router.on('frame',v=>{if(v.token!==page)return;frames.set(v.slot,v.frame);if(v.slot<13)serial++;changed({type:'frame',...v});});
+ router.on('removed',v=>{if(v.token!==page)return;frames.delete(v.slot);if(v.slot<13)serial++;changed({type:'removed',...v});});
  async function reconcile(token,entries,options){
   if(closed)throw Error('External runtime closed');
   page=token;serial++;frames.clear();slots.clear();output.clear();
@@ -39,7 +39,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   const generation=serial,snapshot=[...frames];
   const result=images.map(v=>({...v}));
   for(const [slot,frame] of snapshot){
-   if(slot<0||slot>=13)continue; // encoder/side feedback remains model-only
+   if(slot<0||slot>=13)continue; // encoder feedback uses the shared wide bitmap
    const index=result.findIndex(v=>v.index===slot);
    if(index<0)throw Error('Missing base key image '+slot);
    result[index]=await output.prepare(frame,slot);
