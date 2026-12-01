@@ -852,10 +852,25 @@ app.whenReady().then(async()=>{
   if(process.env.DF_II_EXTERNAL_TEST_PLUGIN){
    const fake=new TestDeck(),token='external-ipc-ci-page';
    await run("window.externalCIEvents=[];window.deckBridge.onExternalEvent(v=>window.externalCIEvents.push(v));true;");
-   const imported=await run('window.deckBridge.externalImport()');
-   assert(imported?.uuid);const plugin=imported.uuid;
-   const list=await run('window.deckBridge.externalList()');assert.equal(list.plugins[0].actions.length,25);assert.equal(list.plugins[0].trusted,false);
-   await run('window.deckBridge.externalTrust('+JSON.stringify(plugin)+',true)');
+   await run("window.IISettings.open('plugins');true;");
+   await until("!!document.querySelector('#ii-external-import:not(:disabled)')");
+   await run("document.querySelector('#ii-external-import').click();true;");
+   await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-uuid] [data-plugin-op=trust]:not(:disabled)')");
+   const list=await run('window.deckBridge.externalList()');assert.equal(list.plugins.length,1);assert.equal(list.plugins[0].actions.length,25);assert.equal(list.plugins[0].trusted,false);
+   const plugin=list.plugins[0].uuid;
+   await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=trust]').click();true;");
+   await until("document.querySelector('#ii-external-plugin-list [data-plugin-op=trust]')?.textContent==='승인 해제'");
+   await run("document.querySelector('#ii-settings-dialog header button').click();true;");
+   await until("!document.querySelector('#ii-settings-dialog')");
+   const catalogue=await run(`(()=>{
+    const entries=()=>[...document.querySelectorAll('[data-external-plugin] [data-action-id]')];
+    window.IIActionPanel.set('Keypad');const keys=entries(),keyCount=keys.length,icons=keys.every(e=>e.querySelector('img')?.src.startsWith('data:image/')),disabled=keys.every(e=>e.disabled);
+    const keySearch=actionSearchChoices().filter(v=>v.id.startsWith('ulanzi::')).length;
+    window.IIActionPanel.set('Encoder');const knobCount=entries().length,knobSearch=actionSearchChoices().filter(v=>v.id.startsWith('ulanzi::')).length;
+    window.IIActionPanel.set('Keypad');return {keyCount,knobCount,keySearch,knobSearch,icons,disabled};
+   })()`);
+   assert.deepEqual(catalogue,{keyCount:24,knobCount:1,keySearch:24,knobSearch:1,icons:true,disabled:true});
+   console.log('EXTERNAL_PLUGIN_CATALOGUE_OK: settings import/approval, original action artwork, controller tabs and search');
    const assignments=[{slot:0,pluginUUID:plugin,actionUUID:plugin+'.titlecounter',instanceId:'ipc-counter'}];
    await deviceHost.attach(fake);
    try{
@@ -872,8 +887,14 @@ app.whenReady().then(async()=>{
     await until("window.externalCIEvents.some(v=>v.frame?.title==='1')");
     for(let i=0;i<30&&!fake.keys.length;i++){await sync();await new Promise(r=>setTimeout(r,100));}
     assert.equal(fake.keys.length,1);
-    await run('window.deckBridge.externalRemove('+JSON.stringify(plugin)+')');
+    await run("window.IISettings.open('plugins');true;");
+    await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]:not(:disabled)')");
+    await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");
+    await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('백업 보존')");
     assert.equal((await run('window.deckBridge.externalList()')).plugins.length,0);
+    await run("document.querySelector('#ii-settings-dialog header button').click();true;");
+    await until("!document.querySelector('#ii-settings-dialog')");
+    assert.equal(await run("document.querySelectorAll('[data-external-plugin]').length"),0);
     console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
    }finally{deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
   }

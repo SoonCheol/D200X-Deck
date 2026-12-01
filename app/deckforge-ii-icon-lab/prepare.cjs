@@ -184,7 +184,7 @@ change('editor.js',s=>{
  s=span(s,'const tabs=document.querySelectorAll(\'.library-tabs button\');','// Poll only when explicitly enabled.',`const tabs=document.querySelectorAll('.library-tabs button');
  tabs.forEach((button,index)=>button.addEventListener('click',()=>window.IIActionPanel.set(index?'Encoder':'Keypad')));
  `);
- s=replace(s,'function actionSearchChoices(){','function actionSearchChoices(){\n  return CATALOG.flatMap(([group,entries])=>group===\'플러그인 · Home Assistant\'?[]:entries.filter(([id])=>window.IIActionPanel.includes(id)).map(([id,label])=>({id,label,group}))).sort((a,b)=>a.label.localeCompare(b.label,\'ko\')||a.group.localeCompare(b.group,\'ko\')||a.id.localeCompare(b.id));');
+ s=replace(s,'function actionSearchChoices(){','function actionSearchChoices(){\n  return CATALOG.flatMap(([group,entries])=>group===\'플러그인 · Home Assistant\'?[]:entries.filter(([id])=>window.IIActionPanel.includes(id)).map(([id,label])=>({id,label,group}))).concat(window.IIExternalCatalog.choices()).sort((a,b)=>a.label.localeCompare(b.label,\'ko\')||a.group.localeCompare(b.group,\'ko\')||a.id.localeCompare(b.id));');
  s=replace(s,'function renderInspector(){','function renderInspector(){\n  window.IIActionPanel.selected(state.selected);');
  s=replace(s,'function renderControlInspector(){','function renderControlInspector(){\n  window.IIActionPanel.selected(state.selected);');
  s=replace(s,'const HIDDEN_BASIC_ACTION_IDS=new Set(["explorer-open","screenshot","clipboard-edit","window-switch","window-state","window-monitor","desktop-switch","brush-size","timeline-step","timeline-zoom"]);','const HIDDEN_BASIC_ACTION_IDS=new Set();');

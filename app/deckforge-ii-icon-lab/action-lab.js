@@ -73,6 +73,23 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
 // press/gesture assignments. Do not invent new executable actions.
 const knobActionIds=new Set(['system-volume','system-mute','system-scroll','system-zoom','edit-history','window-switch','desktop-switch','device-brightness','previous','next','goto','profile','hotkey','hotkey-switch','media','fusion-command']);
 let controllerTab='Keypad',lastPanelSelection=null;
+let externalCatalog=[],catalogRevision=0;
+const externalId=(p,a)=>'ulanzi::'+p.uuid+'::'+a.uuid;
+async function refreshExternalCatalog(){
+ const revision=++catalogRevision;
+ const value=await window.deckBridge.externalList({device:'D200X',includeIcons:true});
+ if(revision!==catalogRevision)return value;
+ externalCatalog=value.plugins;
+ if(exactActionId?.startsWith('ulanzi::')&&!externalChoices().some(v=>v.id===exactActionId)){
+  exactActionId=null;document.getElementById('action-search').value='';document.getElementById('action-search-clear').hidden=true;
+ }
+ window.iconLabRenderLibrary();return value;
+}
+function externalChoices(){
+ return externalCatalog.flatMap(p=>p.actions.filter(a=>window.IIActionPanel.externalIncludes(a)).map(a=>({id:externalId(p,a),label:a.name,group:p.name})));
+}
+window.IIExternalCatalog={refresh:refreshExternalCatalog,choices:externalChoices};
+window.addEventListener('DOMContentLoaded',()=>{void refreshExternalCatalog().catch(e=>status('플러그인 목록: '+String(e.message||e)));});
 window.IIActionPanel={
  controller:()=>controllerTab,
  includes:id=>controllerTab==='Keypad'||(knobActionIds.has(id)&&supported(id)),
@@ -122,6 +139,24 @@ window.iconLabRenderLibrary=()=>{
   if(category==='Fusion')window.IISettings.updateFusion(window.IISettings.fusionStatus());
   else if(category==='GitHub')window.IISettings.updateGitHub(window.IISettings.githubStatus());
   else if(category==='Home Assistant')window.IISettings.update(window.IISettings.haStatus());
+ }
+ for(const p of externalCatalog){
+  const visible=p.actions.filter(a=>window.IIActionPanel.externalIncludes(a)&&actionSearchMatches(externalId(p,a),p.name+' '+a.name+' '+a.tooltip,query));
+  if(!visible.length)continue;
+  const category='ulanzi:'+p.uuid,section=document.createElement('section'),header=document.createElement('div'),title=document.createElement('button'),name=document.createElement('span'),body=document.createElement('div');
+  section.className='group ii-action-category';section.dataset.externalPlugin=p.uuid;header.className='ii-category-header ii-integration-header';
+  title.type='button';title.className='group-title ii-group-title';name.textContent=p.name;title.append(name);body.hidden=folds.has(category)&&!query;
+  title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
+  const gear=createInspectorCommand('⚙',()=>window.IISettings.open('plugins'),'ii-integration-gear');gear.title='플러그인 관리';gear.setAttribute('aria-label',p.name+' 관리');header.append(title,gear);
+  for(const a of visible){
+   const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=externalId(p,a);entry.disabled=true;
+   const icon=document.createElement('span');icon.className='action-icon';
+   if(a.iconData){const img=document.createElement('img');img.src=a.iconData;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:contain';icon.append(img);}else icon.textContent='◇';
+   const caption=document.createElement('span');caption.className='action-caption';caption.textContent=a.name;
+   const note=document.createElement('small');note.textContent=!p.supported?'실행 환경 미지원':!p.trusted?'실행 승인 필요':'할당 연결 예정';
+   entry.title=[a.name,a.tooltip,note.textContent].filter(Boolean).join(' · ');entry.append(icon,caption,note);body.append(entry);
+  }
+  section.append(header,body);root.append(section);
  }
 };
 let haStates=new Map(),haOnline=false;

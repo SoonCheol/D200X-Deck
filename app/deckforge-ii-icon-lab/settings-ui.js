@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const names={general:'일반',device:'장치',profiles:'프로필',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',update:'업데이트',about:'프로그램 정보'};
+const names={general:'일반',device:'장치',profiles:'프로필',ha:'Home Assistant',fusion:'Fusion',github:'GitHub',plugins:'플러그인 관리',update:'업데이트',about:'프로그램 정보'};
 let active=null,haStatus={configured:false,online:false},githubStatus={configured:false,online:false},fusionStatus={configured:false,online:false};
 function element(tag,txt,cls){const el=document.createElement(tag);if(txt)el.textContent=txt;if(cls)el.className=cls;return el;}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=fn;return b;}
@@ -51,6 +51,39 @@ window.IISettings={
     const group=element('div',null,'ii-settings-group'),select=element('select'),msg=element('p','','hint');select.id='ii-settings-profile-list';for(const p of state.profileNames)select.add(new Option(p.name,p.id));select.value=state.profileId;
     const apply=button('선택 프로필로 전환',()=>{if(inspectorSession?.dirty){msg.textContent='먼저 버튼 속성 변경을 저장하거나 취소하세요.';return;}if(DeckCore.switchProfile(state,select.value)){controlGesture='down';persist();render();msg.textContent='프로필 전환 완료';}});
     group.append(element('h4','현재 프로필'),select,rowButtons(primary(apply)),msg);panel.append(group);return;
+   }
+   if(id==='plugins'){
+    const group=element('div',null,'ii-settings-group'),list=element('div'),msg=element('p','목록 확인 중','hint');
+    list.id='ii-external-plugin-list';msg.id='ii-external-plugin-message';msg.setAttribute('role','status');
+    const refresh=button('새로고침',()=>void operation(async()=>{})),importFolder=button('플러그인 폴더 가져오기',()=>void operation(async()=>{const result=await window.deckBridge.externalImport();return result?'원본 복사 완료 · 실행 승인 필요':'취소됨';}));
+    importFolder.id='ii-external-import';
+    function draw(value){
+     if(rev!==revision||!dialog.open)return;
+     list.replaceChildren();
+     if(!value.plugins.length)list.append(element('p','설치된 외부 플러그인이 없습니다.','hint'));
+     for(const p of value.plugins){
+      const row=element('div',null,'ii-settings-group');row.dataset.pluginUuid=p.uuid;
+      row.append(element('h4',p.name),element('p',[p.version,p.author,p.runtime].filter(Boolean).join(' · '),'hint'));
+      const keys=p.actions.filter(a=>a.controllers.includes('Keypad')).length,knobs=p.actions.filter(a=>a.controllers.includes('Encoder')).length;
+      const stateLabel=!p.supported?'실행 환경 미지원':p.trusted?(p.running?'실행 중':'승인됨'):'승인 필요';
+      row.append(element('p',stateLabel+' · 버튼 '+keys+'개 · 노브 '+knobs+'개','hint'));
+      const trust=button(p.trusted?'승인 해제':'실행 승인',()=>void operation(async()=>{const result=await window.deckBridge.externalTrust(p.uuid,!p.trusted);return result?'실행 승인 완료':p.trusted?'실행 승인 해제':'승인 취소';}));
+      trust.dataset.pluginOp='trust';trust.disabled=!p.supported&&!p.trusted;
+      const remove=button('삭제',()=>void operation(async()=>{const result=await window.deckBridge.externalRemove(p.uuid);return result?'삭제 완료 · 복구용 백업 보존':'취소됨';}));remove.dataset.pluginOp='remove';
+      row.append(rowButtons(trust,remove));list.append(row);
+     }
+     for(const e of value.errors)list.append(element('p',e.folder+' · '+e.message,'hint'));
+    }
+    async function operation(fn){
+     if(busy)return;busy=true;importFolder.disabled=refresh.disabled=true;list.querySelectorAll('button').forEach(b=>b.disabled=true);
+     let error=null,message='';
+     try{message=await fn()||'';}catch(e){error=String(e.message||e);}
+     try{draw(await window.IIExternalCatalog.refresh());}catch(e){error=error||String(e.message||e);}
+     if(rev===revision&&dialog.open)msg.textContent=error||message||'목록 갱신 완료';
+     busy=false;importFolder.disabled=refresh.disabled=false;
+    }
+    group.append(element('h4','외부 Ulanzi 플러그인'),rowButtons(primary(importFolder),refresh),msg,list);panel.append(group);
+    await operation(async()=>{});return;
    }
    if(id==='update'){
     const group=element('div',null,'ii-settings-group'),current=element('p','현재 버전 확인 중'),latest=element('p','최신 버전 확인 중'),msg=element('p','','hint'),progress=element('progress');progress.max=100;progress.value=0;progress.hidden=true;current.id='ii-update-current';latest.id='ii-update-latest';
