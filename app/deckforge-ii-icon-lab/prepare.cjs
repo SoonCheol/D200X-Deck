@@ -164,7 +164,7 @@ change('editor.js',s=>{
     dialog.classList.add('ii-action-dialog');
     const head=document.createElement('header');head.className='ii-action-title';
     const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','닫기');close.onclick=()=>dialog.close();
-    const icon=document.createElement('span');icon.textContent=ACTIONS.get(step.type)?.icon||'';
+    const icon=document.createElement('span');icon.className='ii-modal-action-icon';icon.setAttribute('aria-hidden','true');icon.append(window.D200XPanelIcons.create(step.type));
     footer.lastElementChild?.classList.add('ii-button-primary');head.append(icon,title,close);const haTools=fields.querySelector('.ii-ha-sensor-footer-tools'),githubRefresh=fields.querySelector('.ii-github-refresh');if(haTools){footer.prepend(haTools);footer.classList.add('ii-ha-sensor-footer','ii-aligned-footer');}if(githubRefresh){const tools=document.createElement('div');tools.className='ii-github-footer-tools';tools.append(githubRefresh);footer.prepend(tools);footer.classList.add('ii-github-footer','ii-aligned-footer');}dialog.append(head,fields,footer);
     if(!fields.childElementCount){const msg=document.createElement('p');msg.className='hint';msg.textContent='별도 설정 항목이 없습니다.';fields.append(msg);}
   }else dialog.append(title,fields,footer);
@@ -174,6 +174,7 @@ change('editor.js',s=>{
  s=replace(s,"  if(item.type==='gesture-test')renderGestureTestEditor(item,root);","  // Gesture validation settings are edited in the action modal.");
  s=replace(s,"  if(item.type==='timer')renderTimerSettings(item,root);","  // Timer settings are edited in the action modal.");
  s=replace(s,"  if(ordinaryPress)renderPressTabs(rootItem,root);","  if(ordinaryPress)renderPressTabs(rootItem,root);\n  window.iconLabBindAction(root,item,previewButton);\n  window.iconLabArrangeInspector(root);");
+ s=replace(s,"root.prepend(toolbar);renderPressTabs(rootItem,root);return;","root.prepend(toolbar);renderPressTabs(rootItem,root);window.iconLabEmptyPressInspector(root);return;");
  s=replace(s,'const root=$("inspector");root.replaceChildren();','const root=$("inspector");root.replaceChildren();');
  s=replace(s,"  if(event.target.closest('.action-customize, .action-override-controls'))return;","  if(event.target.closest('.action-customize, .action-override-controls, .ii-library-action'))return;");
  s=replace(s,"if(isAssignableAction(id))setPressSlot(state.selected,slot,newAction(id),true);","if(window.iconLabSupports(id)&&setPressSlot(state.selected,slot,newAction(id),true)&&id==='fusion-command')window.iconLabConfigureIntegration(id,state.selected);");

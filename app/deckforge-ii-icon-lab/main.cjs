@@ -482,6 +482,24 @@ app.whenReady().then(async()=>{
   assert.equal(tiles.length,4);assert(tiles.every(x=>Math.abs(x.width-tiles[0].width)<=1&&Math.abs(x.height-tiles[0].height)<=1),JSON.stringify(tiles));
   assert(await run("!!document.querySelector('#inspector .ii-current-action-icon svg')||!!document.querySelector('#inspector .ii-current-action-icon img')||!!document.querySelector('#inspector .ii-current-action-icon').textContent"));
   console.log('BETA_INSPECTOR_TILES_OK: four equal tiles and action icon');
+  // Use a detached draft copy for layout tests; restore the original model.
+  const gestureLayout=await run(`(()=>{
+   const page=currentPage(),i=state.selected,original=page[i],oldSession=inspectorSession,oldTab=activePressTab;
+   const read=()=>{const root=document.getElementById('inspector'),heading=root.querySelector(':scope>.ii-action-controls'),toolbar=root.querySelector(':scope>.action-layout-toolbar'),visual=root.querySelector(':scope>.ii-icon-outline'),h=heading?.getBoundingClientRect(),t=toolbar?.getBoundingClientRect(),v=visual?.getBoundingClientRect();return {name:heading?.querySelector('strong')?.textContent,disabled:heading?.querySelector('#ii-action-settings')?.disabled,heading:h?.height,toolbar:t?.height,top:h?.top,visualTop:v?.top,ordered:!!(h&&t&&v&&h.bottom<=t.top+1&&t.bottom<=v.top+1),tiles:toolbar?.querySelectorAll('.press-tab-tile,.ii-save-tile').length,visible:!!(h?.height&&t?.height&&v?.height)};};
+   try{
+    const sample=DeckCore.createAction('hotkey');pressEnsureMeta(sample);sample.pressActions={double:null,hold:null};page[i]=sample;inspectorSession=null;activePressTab='single';renderInspector();const single=read();
+    activePressTab='double';renderInspector();const emptyDouble=read();
+    activePressTab='hold';renderInspector();const emptyHold=read();
+    sample.pressActions.double=DeckCore.createAction('website');sample.pressActions.hold=DeckCore.createAction('text');sample.pressMeta.enabled.double=true;sample.pressMeta.enabled.hold=true;
+    activePressTab='double';renderInspector();const double=read();
+    activePressTab='hold';renderInspector();const hold=read();
+    return [single,emptyDouble,emptyHold,double,hold];
+   }finally{page[i]=original;inspectorSession=oldSession;activePressTab=oldTab;renderInspector();}
+  })()`);
+  assert.deepEqual(gestureLayout.map(x=>x.name),['단축키','미등록 액션','미등록 액션',await run("ACTIONS.get('website').label"),await run("ACTIONS.get('text').label")]);
+  assert.deepEqual(gestureLayout.map(x=>x.disabled),[false,true,true,false,false]);
+  assert(gestureLayout.every(x=>x.visible&&x.ordered&&x.tiles===4&&Math.abs(x.heading-gestureLayout[0].heading)<=1&&Math.abs(x.toolbar-gestureLayout[0].toolbar)<=1),JSON.stringify(gestureLayout));
+  console.log('PRESS_INSPECTOR_HEADER_OK: consistent heading, edit button, four tiles and icon region across assigned/empty single/double/hold');
 
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");

@@ -296,10 +296,27 @@ window.iconLabCompositeFields=(fields,draft)=>{
  };
  draw();
 };
-window.iconLabBindAction=(root,item,executeButton)=>{
+// All three press slots use the same heading, even before assignment.
+function actionHeading(root,item){
  const row=document.createElement('div');row.className='ii-action-controls';
- const glyph=document.createElement('span');glyph.className='ii-current-action-icon';glyph.append(window.D200XPanelIcons.create(item.type));const name=document.createElement('strong');name.dataset.actionType=item.type;name.textContent=ACTIONS.get(item.type)?.label||item.type;
- const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!supported(item.type);
+ const glyph=document.createElement('span');glyph.className='ii-current-action-icon';glyph.setAttribute('aria-hidden','true');
+ if(item)glyph.append(window.D200XPanelIcons.create(item.type));else{glyph.textContent='—';glyph.classList.add('ii-empty-action-icon');}
+ const name=document.createElement('strong');name.dataset.actionType=item?.type||'';name.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록 액션';name.title=name.textContent;
+ const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!item||!supported(item.type);
+ if(!item)button.title='액션을 등록한 후 속성을 편집할 수 있습니다.';
+ const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.hidden=true;
+ row.append(glyph,name,button,notice);
+ const toolbar=root.querySelector(':scope > .action-layout-toolbar');if(toolbar)toolbar.before(row);else root.prepend(row);
+ return {row,button,notice};
+}
+window.iconLabEmptyPressInspector=root=>{
+ actionHeading(root,null);
+ const visual=root.querySelector(':scope > .inspector-visual-placeholder'),message=root.querySelector(':scope > .press-empty-message');
+ if(visual&&message){visual.removeAttribute('aria-hidden');visual.append(message);}
+ window.iconLabArrangeInspector(root);
+};
+window.iconLabBindAction=(root,item,executeButton)=>{
+ const {row,button,notice}=actionHeading(root,item);
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
   if(item.type==='fusion-command'){try{if(await window.IISettings.needsFusion()){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open('fusion',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;try{await window.IIFusion.open(item,session);}catch(e){status(String(e.message||e));}return;}
@@ -329,8 +346,6 @@ window.iconLabBindAction=(root,item,executeButton)=>{
    },true);
   }catch(e){status('속성편집 실패: '+String(e.message||e));log({event:'action-settings-error',type:item.type,error:String(e.stack||e)});}
  });
- const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.textContent='';notice.hidden=true;
- row.append(glyph,name,button,notice);
  if(composites.has(item.type)){
   const key=DeckCore.runtimeActionKey(state,state.selected,'down'),record=activeRuns.get(key);
   const pause=createInspectorCommand(record?.gate?.paused?'재개':'일시정지',()=>{if(!record?.gate)return;if(record.gate.paused)record.gate.resume();else record.gate.pause();pause.textContent=record.gate.paused?'재개':'일시정지';});pause.disabled=!record?.gate;
@@ -338,12 +353,11 @@ window.iconLabBindAction=(root,item,executeButton)=>{
  }
  if(item.type==='open-app'&&item.settings?.app){const selected=String(item.settings.app);notice.title=selected;notice.textContent='선택: '+selected.split(/[/\\\\]/).pop()+' · 확인 후 저장';}
  if(item.type==='logic'){const select=document.createElement('select');select.id='ii-logic-gesture';for(const [value,label] of [['single','한 번'],['double','두 번'],['hold','길게']])select.add(new Option(label,value));row.append(select);}
- const toolbar=root.querySelector('.action-layout-toolbar');if(toolbar)toolbar.before(row);else root.prepend(row);
  if(deviceKinds.has(item.type)&&(!deviceOnline||item.type==='gesture-test')){executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='D200X 실기 연결 후 실행 검증';notice.textContent='실기 연결 후 검증';}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };
 window.iiUpdateSafe=()=>!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open]');
-window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual');if(visual)visual.classList.add('ii-icon-outline');};
+window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual,:scope > .inspector-visual-placeholder');if(visual)visual.classList.add('ii-icon-outline');};
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false)=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;

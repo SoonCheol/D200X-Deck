@@ -326,3 +326,13 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 /* Small source glyphs only; category colors, layout and move handles are shared. */
 #app>.library .ii-source-mark{display:inline-flex;vertical-align:-2px;width:13px;height:13px;margin-right:5px;flex:none;align-items:center;justify-content:center}
 #app>.library .ii-source-mark svg{display:block;width:13px;height:13px;pointer-events:none}
+
+/* Identical heading and four-tile spacing for populated and empty press slots. */
+#inspector>.ii-action-controls{box-sizing:border-box;flex:0 0 auto;width:100%;min-height:42px;align-items:center}
+#inspector>.ii-action-controls>#ii-action-settings{box-sizing:border-box;height:28px;min-height:28px;min-width:76px;padding:3px 8px;white-space:nowrap}
+#inspector .ii-empty-action-icon{color:#a6a6a6}
+#inspector>.inspector-visual-placeholder.ii-icon-outline{display:grid;place-items:center;min-height:225px;height:auto}
+#inspector>.inspector-visual-placeholder>.press-empty-message{box-sizing:border-box;max-width:100%;margin:0;padding:10px;text-align:center;line-height:1.5}
+.ii-action-title>.ii-modal-action-icon{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px}
+.ii-modal-action-icon svg,.ii-modal-action-icon img{width:20px;height:20px;object-fit:contain}
+.ii-action-dialog>.ii-action-title>strong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
