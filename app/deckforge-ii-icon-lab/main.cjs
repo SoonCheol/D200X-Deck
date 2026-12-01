@@ -829,6 +829,11 @@ app.whenReady().then(async()=>{
    console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
    await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
    assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');
+   // controlDrop edits the selected knob's inspector draft. Commit it through
+   // the normal save path before the independent external assignment test.
+   await run("if(inspectorSession?.dirty)saveInspector();true;");
+   assert.equal(await run("inspectorSession?.dirty===true"),false,'Native knob inspector draft must be saved');
+   assert.equal(await run("DeckCore.controlBinding(JSON.parse(inspectorSession?.snapshot||JSON.stringify(state)),16).target"),'volume');
    assert.equal(await run("typeof window.deckBridge.adjustBrightness"),'function');
    console.log('CONTROL_ASSIGN_OK: knob volume binding and native brightness IPC');
    // Verify a real HA compositor GIF and an independent frame-by-frame decode
@@ -905,6 +910,7 @@ app.whenReady().then(async()=>{
    assert.deepEqual(sourceOrder,{source:{external:'ulanzi',builtin:true,deckforge:true,tooltip:'Ulanzi 원본 플러그인',one:1},moved:true,stored:true,knobFirst:true,keyFirst:true,reverse:true,reset:true});
    console.log('PLUGIN_SOURCE_ORDER_OK: single source mark, unified native/external drag order, persisted and shared between controller tabs, reset');
    const counter='ulanzi::'+plugin+'::'+plugin+'.titlecounter',dial='ulanzi::'+plugin+'::'+plugin+'.dial';
+   await until("window.iiUpdateSafe()");
    const assigned=await run(`(()=>{
     const a=window.IIExternalAssignments.assign(${JSON.stringify(counter)},0,true),b=window.IIExternalAssignments.assign(${JSON.stringify(dial)},16,true);
     const entries=window.IIExternalAssignments.descriptors(state),restored=window.IIExternalAssignments.descriptors(DeckCore.migrateState(JSON.parse(JSON.stringify(state))));
