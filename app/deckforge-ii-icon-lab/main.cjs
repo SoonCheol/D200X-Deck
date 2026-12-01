@@ -910,7 +910,7 @@ app.whenReady().then(async()=>{
     const entries=window.IIExternalAssignments.descriptors(state),restored=window.IIExternalAssignments.descriptors(DeckCore.migrateState(JSON.parse(JSON.stringify(state))));
     return {a,b,entries,restored,heading:document.querySelector('#ii-action-settings')?.parentElement.querySelector('strong')?.textContent};
    })()`);
-   assert(assigned.a&&assigned.b);assert.equal(assigned.entries.length,2);assert.deepEqual(assigned.entries,assigned.restored);assert.equal(assigned.heading,'15 Dial - all events');
+   assert(assigned.a&&assigned.b,'External assignment failed: '+JSON.stringify(assigned));assert.equal(assigned.entries.length,2);assert.deepEqual(assigned.entries,assigned.restored);assert.equal(assigned.heading,'15 Dial - all events');
    await until("window.externalCIEvents.some(v=>v.slot===0&&v.frame?.title==='0')");
    await run("choose(0);true;");assert.equal(await run("document.querySelector('.ii-action-controls strong')?.textContent"),'02 Counter - setTitle');
    await deviceHost.attach(fake);
