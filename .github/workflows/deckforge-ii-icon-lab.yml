@@ -95,6 +95,13 @@ jobs:
       - name: Install Electron tools
         working-directory: app
         run: npm ci
+      - name: Stage unchanged external reference for editor integration tests
+        shell: pwsh
+        run: |
+          node test/fixtures/ulanzi-reference/stage.cjs ii-editor-reference
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $plugin = (Resolve-Path 'ii-editor-reference/com.deckforge.reference.probe.ulanziPlugin').Path
+          "DF_II_EXTERNAL_TEST_PLUGIN=$plugin" >> $env:GITHUB_ENV
       - name: Verify real SDK and editor
         shell: pwsh
         run: |
@@ -164,6 +171,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "Packaged self-test exit: $($process.ExitCode)" }
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
           if ($lines -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Bundled Fusion menu evidence missing' }
+          if ($lines -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Packaged external runtime evidence missing' }
           if ($lines -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Packaged Qt color dialog evidence missing' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -192,6 +200,7 @@ jobs:
           Get-Content $stderr -ErrorAction SilentlyContinue
           if ($proc.ExitCode -ne 0 -or (Get-Content $stdout -Raw) -notmatch 'PROGRAM_OPEN_E2E_OK:') { Get-Content $stdout; throw 'II installer payload self-test failed' }
           if ((Get-Content $stdout -Raw) -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Installer bundled Fusion menu evidence missing' }
+          if ((Get-Content $stdout -Raw) -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Installer external runtime evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Installer Qt color dialog evidence missing' }
           Get-FileHash $file -Algorithm SHA256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -200,8 +209,9 @@ jobs:
           path: app/dist-ii-installer/DeckForge-II-${{ steps.version.outputs.version }}-Setup-win-x64.exe
           archive: false
           if-no-files-found: error
+      # 0.3.16 is already published. Integration-only builds must not replace it.
       - name: Publish II beta installer
-        if: github.ref == 'refs/heads/deckforge-ii'
+        if: github.ref == 'refs/heads/deckforge-ii' && steps.version.outputs.version != '0.3.16'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

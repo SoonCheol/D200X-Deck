@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('deckBridge',{
  startupInfo:()=>invoke('startup-info'),startupSave:v=>invoke('startup-save',v),
  updateStatus:()=>invoke('update-status'),updateInstall:()=>invoke('update-install'),updateFolder:()=>invoke('update-folder'),onUpdateProgress:fn=>{const listener=(_e,n)=>fn(n);ipcRenderer.on('ii:update-progress',listener);return ()=>ipcRenderer.removeListener('ii:update-progress',listener);},
  settingsAbout:()=>invoke('settings-about'),settingsOpenLocation:kind=>invoke('settings-open-location',kind),
+ externalList:options=>invoke('external-list',options),externalImport:()=>invoke('external-import'),externalTrust:(uuid,trusted)=>invoke('external-trust',uuid,trusted),externalRemove:uuid=>invoke('external-remove',uuid),
+ externalReconcile:(token,entries,options)=>invoke('external-reconcile',token,entries,options),externalInspector:slot=>invoke('external-inspector',slot),
+ onExternalEvent:fn=>{const listener=(_e,value)=>fn(value);ipcRenderer.on('ii:external-event',listener);return ()=>ipcRenderer.removeListener('ii:external-event',listener);},
  appVersion:()=>invoke('settings-about').then(info=>info.version),
  labPress:(slot,pressed)=>invoke('press',slot,pressed),labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });

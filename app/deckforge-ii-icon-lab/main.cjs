@@ -22,6 +22,7 @@ const {createGitHub}=require('./github-host.cjs');
 const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
+let externalRuntime=null,externalPage=null,externalQuitReady=false;
 let startupOptions={autoConnect:true};let testLogin=false;
 let colorTestChoice='cancel';
 const colorDialog=createColorDialog({getWindow:()=>win,getTestChoice:()=>selfTest?colorTestChoice:undefined,onError:e=>log('color-dialog-error',{message:String(e.message||e)})});
@@ -207,14 +208,65 @@ app.whenReady().then(async()=>{
  handler('output',output);
  handler('run',runSDK);
  handler('press',pressSDK);
- const sendUSB=(event,value)=>{if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);if(event==='status')updateTray();};
+ // Lazy construction: existing profiles without external actions retain the original path.
+ const external=()=>{
+  if(externalRuntime)return externalRuntime;
+  const {createExternalRuntime}=require('./external/external-runtime.cjs');
+  const {shell,Notification}=require('electron');
+  externalRuntime=createExternalRuntime({userData:app.getPath('userData'),WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./editor/hotkey-keys.js'),language:'ko',log,showWindows:!selfTest,
+   sendHotkey:keys=>selfTest?(log('external-test-hotkey',{keys}),true):windowsAction('send-hotkey',{keys}),
+   openExternal:url=>selfTest?(log('external-test-url',{url}),true):shell.openExternal(url),
+   openLocal:async(file,url)=>{if(selfTest)return true;if(new URL(url).search)await shell.openExternal(url);else{const error=await shell.openPath(file);if(error)throw Error(error);}return true;},
+   toast:({plugin,message})=>{if(selfTest)return true;if(!Notification.isSupported())throw Error('Windows 알림 미지원');new Notification({title:plugin,body:message}).show();return true;},
+   publish:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:external-event',value);}
+  });
+  if(deviceHost)externalRuntime.status(deviceHost.status());
+  return externalRuntime;
+ };
+ handler('external-list',options=>external().list(options));
+ handler('external-import',async()=>{
+  const folder=selfTest?process.env.DF_II_EXTERNAL_TEST_PLUGIN:await pick([],['openDirectory']);
+  return folder?external().install(folder):null;
+ });
+ handler('external-trust',async(uuid,trusted)=>{
+  if(typeof trusted!=='boolean')throw Error('신뢰 설정 형식 오류');
+  if(trusted&&!selfTest){
+   const plugin=external().list().plugins.find(p=>p.uuid===uuid);if(!plugin)throw Error('플러그인 없음');
+   const answer=await dialog.showMessageBox(win,{type:'warning',title:'플러그인 실행 승인',message:plugin.name,detail:'이 플러그인은 사용자 권한으로 파일, 네트워크 및 시스템 기능에 접근할 수 있습니다. 신뢰하는 원본만 승인하세요.',buttons:['취소','승인'],defaultId:0,cancelId:0,noLink:true});
+   if(answer.response!==1)return false;
+  }
+  return external().trust(uuid,trusted);
+ });
+ handler('external-remove',async uuid=>{
+  if(!selfTest){const answer=await dialog.showMessageBox(win,{type:'question',title:'플러그인 삭제',message:'플러그인을 종료하고 복구용 폴더로 이동합니다.',buttons:['취소','삭제'],defaultId:0,cancelId:0,noLink:true});if(answer.response!==1)return null;}
+  return external().remove(uuid);
+ });
+ handler('external-reconcile',async(token,entries,options)=>{
+  if(typeof token!=='string'||!token||!Array.isArray(entries))throw Error('외부 액션 페이지 형식 오류');
+  externalPage=token;return external().reconcile(token,entries,options);
+ });
+ handler('external-inspector',slot=>external().inspector(slot));
+ const sendUSB=(event,value)=>{
+  if(event==='status'){externalRuntime?.status(value);updateTray();}
+  if(event==='synced')externalRuntime?.displayed(value?.pageToken);
+  if(event==='key'&&externalPage!==null&&externalRuntime){
+   try{if(externalRuntime.input(value,externalPage))return;}catch(e){log('external-input-error',{message:String(e.message||e)});return;}
+  }
+  if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);
+ };
  deviceHost=createDeviceHost({send:sendUSB,log});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
  handler('device-disconnect',()=>deviceHost.detach());
  handler('device-status',()=>deviceHost.status());
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
- handler('device-sync',(...args)=>deviceHost.sync(...args));
+ handler('device-sync',async(images,mode,live,token)=>{
+  if(externalPage===null)return deviceHost.sync(images,mode,live,token);
+  if(token!==externalPage)return false;
+  const composed=await externalRuntime.compose(token,images);
+  if(composed.stale||token!==externalPage)return false;
+  return deviceHost.sync(composed.images,mode,live,token);
+ });
  handler('marquee-start',(...args)=>marqueeEncoder.start(...args));handler('marquee-append',(...args)=>marqueeEncoder.append(...args));handler('marquee-finish',id=>marqueeEncoder.finish(id));handler('marquee-abort',id=>marqueeEncoder.abort(id));
  handler('device-sleep',()=>deviceHost.sleep());
  handler('device-brightness',value=>deviceHost.brightness(value));
@@ -782,6 +834,35 @@ app.whenReady().then(async()=>{
    }finally{h2.detach();}
   }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
   console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');
+  // Original fixture is staged outside userData by CI and is never shipped.
+  if(process.env.DF_II_EXTERNAL_TEST_PLUGIN){
+   const fake=new TestDeck(),token='external-ipc-ci-page';
+   await run("window.externalCIEvents=[];window.deckBridge.onExternalEvent(v=>window.externalCIEvents.push(v));");
+   const imported=await run('window.deckBridge.externalImport()');
+   assert(imported?.uuid);const plugin=imported.uuid;
+   const list=await run('window.deckBridge.externalList()');assert.equal(list.plugins[0].actions.length,25);assert.equal(list.plugins[0].trusted,false);
+   await run('window.deckBridge.externalTrust('+JSON.stringify(plugin)+',true)');
+   const assignments=[{slot:0,pluginUUID:plugin,actionUUID:plugin+'.titlecounter',instanceId:'ipc-counter'}];
+   await deviceHost.attach(fake);
+   try{
+    const activated=await run('window.deckBridge.externalReconcile('+JSON.stringify(token)+','+JSON.stringify(assignments)+')');
+    assert.deepEqual(activated.errors,[]);
+    await until("window.externalCIEvents.some(v=>v.frame?.title==='0')");
+    const png=(width,height)=>nativeImage.createFromBitmap(Buffer.alloc(width*height*4,255),{width,height}).toPNG().toString('base64');
+    const images=Array.from({length:14},(_,index)=>({index,png:png(index===13?392:196,196),format:'png'}));
+    const sync=()=>run('window.deckBridge.syncPage('+JSON.stringify(images)+',"blank",false,'+JSON.stringify(token)+')');
+    for(let i=0;i<30&&!fake.pages.length;i++){await sync();await new Promise(r=>setTimeout(r,100));}
+    assert.equal(fake.pages.length,1);
+    await new Promise(r=>setTimeout(r,100));
+    fake.emit('key',{kind:1,index:0,pressed:true,state:1});fake.emit('key',{kind:1,index:0,pressed:false,state:0});
+    await until("window.externalCIEvents.some(v=>v.frame?.title==='1')");
+    for(let i=0;i<30&&!fake.keys.length;i++){await sync();await new Promise(r=>setTimeout(r,100));}
+    assert.equal(fake.keys.length,1);
+    await run('window.deckBridge.externalRemove('+JSON.stringify(plugin)+')');
+    assert.equal((await run('window.deckBridge.externalList()')).plugins.length,0);
+    console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
+   }finally{deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
+  }
   // Run visible-window tests last: do not hide a previously visible Electron
   // renderer mid-suite, which can defer HTML dialog close events in Chromium.
   win.show();
@@ -800,4 +881,6 @@ app.whenReady().then(async()=>{
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>{marqueeEncoder.clear();quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+app.on('before-quit',event=>{
+ if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}
+ marqueeEncoder.clear();quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
