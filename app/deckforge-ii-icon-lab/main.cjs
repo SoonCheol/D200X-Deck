@@ -371,6 +371,17 @@ app.whenReady().then(async()=>{
   assert.equal(await run("document.querySelectorAll('#icon-library .ii-icon-group-name').length>0"),true);
   const cycle=await run("window.iiMarqueeGeometry(180,32,310)");assert(cycle.gap>80&&cycle.gap<180&&cycle.distance===310+cycle.gap);assert.equal(await run("window.iiMarqueeGeometry(180,32,100)"),null);
   console.log('II_LIBRARY_AND_MARQUEE_OK: export controls removed, shared gap shorter than viewport');
+  assert(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).every(x=>x.querySelectorAll('.icon-group-count').length===1&&x.title.includes(' · '))"));
+  await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();true;");
+  assert(await run("JSON.parse(localStorage.getItem('deckforge-ii-icon-pack-expanded-v1')).includes('ii-test-animation')"));
+  await run("closeIconLibrary();expandedIconPacks.clear();document.querySelector('#inspector .sdk-state-buttons button').click();true;");
+  await until("document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch')!==null");
+  await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();true;");
+  assert(await run("!JSON.parse(localStorage.getItem('deckforge-ii-icon-pack-expanded-v1')).includes('ii-test-animation')"));
+  await run("closeIconLibrary();document.querySelector('#inspector .sdk-state-buttons button').click();true;");
+  await until("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).some(x=>x.textContent.includes('GIF 시험'))");
+  assert.equal(await run("document.querySelectorAll('#icon-library .icon-grid:not([hidden])').length"),0);
+  console.log('ICON_PACK_EXPANSION_OK: compact header, persisted open and closed state across reopen');
   await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch').click()");
   await until("document.querySelector('#key-grid .deck-key .ii-visual')?.dataset.sdkType==='3'");
   // Exercise the original UI controls, not direct mutation of the renderer model.
