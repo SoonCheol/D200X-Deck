@@ -19,9 +19,21 @@ async function main(){
  const exec=js=>win.webContents.executeJavaScript(js);
  await until(()=>exec("document.getElementById('save').disabled===false"));
  assert.equal(await exec("typeof require"),'undefined');
- await exec("document.getElementById('label').value='Browser Saved';document.getElementById('save').click()");
+ await exec("$UD.setSettings({label:'Auto Saved'})");
+ await until(()=>visual.some(m=>m.cmd==='setTitle'&&m.param.text==='Auto Saved'));await sleep(350);assert(!win.isDestroyed(),'automatic save must not close');
+ win.show();win.focus();
+ const clickSave=async()=>{
+  const point=await exec("(()=>{const r=document.getElementById('save').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+  const d=win.webContents.debugger;d.attach('1.3');
+  try{await d.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await d.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});}finally{if(!win.isDestroyed()&&d.isAttached())d.detach();}
+ };
+ const original=host.settings.setAction;host.settings.setAction=()=>{throw Error('Injected storage failure');};
+ await exec("document.getElementById('label').value='Failed Save'");await clickSave();await sleep(400);assert(!win.isDestroyed(),'failed save must keep window');
+ host.settings.setAction=original;
+ await exec("document.getElementById('label').value='Browser Saved'");await clickSave();
  await until(()=>visual.some(m=>m.cmd==='setTitle'&&m.param.actionid===context.actionid&&m.param.text==='Browser Saved'));
- win.destroy();owner.destroy();await host.close();
+ await until(()=>win.isDestroyed());console.log('ULANZI_PI_SAVE_CLOSE_OK: automatic save stays open, failed save stays open, explicit successful save closes');
+ owner.destroy();await host.close();
  host=new UlanziHost({WebSocketServer,settingsFile:path.join(temp,'settings.json')});await host.start(root,{trusted:true});host.mount(uuid,context);
  win=await openInspectorWindow({host,uuid,context,BrowserWindow,show:false});
  await until(()=>exec("document.getElementById('label').value==='Browser Saved'"));

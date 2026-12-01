@@ -177,8 +177,9 @@ class UlanziHost extends EventEmitter{
   if(!i||i.socket){ws.close(4403,'Inspector unavailable');return;}
   ws.on('error',e=>this._report(p,e.message));
   ws.on('message',raw=>{
+   let m;
    try{
-    const m=JSON.parse(String(raw));if(!m||typeof m!=='object'||Array.isArray(m))throw Error('Invalid inspector message');
+    m=JSON.parse(String(raw));if(!m||typeof m!=='object'||Array.isArray(m))throw Error('Invalid inspector message');
     if(i.socket!==ws){
      if(i.socket||m.cmd!=='connected'||contextKey(identity(m))!==contextKey(i.context)){ws.close(4403,'Unexpected inspector registration');return;}
      const t=this._context(p,i.context);i.socket=ws;
@@ -187,7 +188,7 @@ class UlanziHost extends EventEmitter{
     }
     if(m.code!==undefined)return;
     if(!this._settingsMessage(p,m,ws,i)&&!this._systemMessage(p,m,ws,i))this.emit('unhandled',{plugin:p.uuid,cmd:m.cmd,source:'inspector'});
-   }catch(e){this._report(p,e.message);}
+   }catch(e){this._report(p,e.message);if(i.socket===ws&&['setSettings','paramfromplugin','setGlobalSettings'].includes(m?.cmd))this.emit('inspector-save-result',{origin:i.origin,ok:false,message:e.message});}
   });
   ws.on('close',()=>{if(i.socket===ws)i.socket=null;});
  }
@@ -209,16 +210,16 @@ class UlanziHost extends EventEmitter{
   if(m.cmd==='getGlobalSettings'){this._sendSocket(source,{cmd:'didReceiveGlobalSettings',...id,settings:this.settings.getGlobal(p.uuid)});return true;}
   if(m.cmd==='setSettings'||m.cmd==='paramfromplugin'){
    const value=m.cmd==='setSettings'?m.settings:m.param;
-   if(m.cmd==='setSettings'&&!t.active){this._sendSocket(source,{...m,code:1,cmdType:'NOTIFY'});return true;}
+   if(m.cmd==='setSettings'&&!t.active){this._sendSocket(source,{...m,code:1,cmdType:'NOTIFY'});if(inspector)this.emit('inspector-save-result',{origin:inspector.origin,ok:false,message:'Action is inactive'});return true;}
    this.settings.setAction(p.uuid,id,value);t.settings=structuredClone(value);
    const result=m.cmd==='setSettings'?{cmd:'didReceiveSettings',...id,settings:t.settings}:{cmd:'paramfromplugin',...id,param:t.settings};
-   ack();this._sendSocket(other,result);if(m.cmd==='setSettings')this._sendSocket(source,result);this.emit('settings',{plugin:p.uuid,context:id,settings:structuredClone(t.settings)});return true;
+   ack();this._sendSocket(other,result);if(m.cmd==='setSettings')this._sendSocket(source,result);this.emit('settings',{plugin:p.uuid,context:id,settings:structuredClone(t.settings)});if(inspector)this.emit('inspector-save-result',{origin:inspector.origin,ok:true});return true;
   }
   if(m.cmd==='setGlobalSettings'){
    this.settings.setGlobal(p.uuid,m.settings);ack();
    this._send(p,{cmd:'didReceiveGlobalSettings',...(inspector?{uuid:p.uuid,key:'',actionid:''}:id),settings:m.settings});
    for(const i of p.inspectors.values())this._sendSocket(i.socket,{cmd:'didReceiveGlobalSettings',...i.context,settings:m.settings});
-   return true;
+   if(inspector)this.emit('inspector-save-result',{origin:inspector.origin,ok:true});return true;
   }
   if((m.cmd==='sendToPlugin'&&!inspector)||(m.cmd==='sendToPropertyInspector'&&inspector))throw Error('Invalid message direction');
   ack();this._sendSocket(other,{cmd:m.cmd,...id,payload:m.payload});return true;

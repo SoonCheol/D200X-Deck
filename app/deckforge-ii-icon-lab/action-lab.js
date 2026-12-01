@@ -140,7 +140,7 @@ window.IIExternalAssignments={
  visual(item,index){
   const info=externalInfo(item),frame=externalFrames.get(index);
   const live=frame?.context?.actionid===item.instanceId?frame:null,art=live?live.image:info?.a.iconData;
-  return {...item,icon:art?{kind:'file',value:art}:item.icon,title:live?live.title:item.title,titleStyle:{...item.titleStyle,visible:live?live.showTitle!==false:item.titleStyle?.visible!==false}};
+  return {...item,icon:art?{kind:'file',value:art}:live?null:item.icon,title:live?live.title:item.title,titleStyle:{...item.titleStyle,visible:live?live.showTitle!==false:item.titleStyle?.visible!==false}};
  },
  availability(item){const info=externalInfo(item);return !info?'플러그인 미설치 또는 액션 누락':!info.p.supported?'실행 환경 미지원':!info.p.trusted?'실행 승인 필요':'';},
  inspector:openExternalInspector,

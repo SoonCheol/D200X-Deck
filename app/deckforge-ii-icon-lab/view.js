@@ -40,7 +40,12 @@ window.iiFusionArtworkLayout=item=>{
  return {scale:.85,offset:visible?(style.align==='top'?.04:style.align==='middle'?0:-.04):0};
 };
 const dataFor=async v=>{
- if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp|svg\\+xml);base64,/.test(v.icon.value))return v.icon.value;
+ if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
+ // Built-in SDK output accepts raster bytes only. External SVGs bypass it.
+ if(v?.icon?.kind==='file'&&/^data:image\/svg\+xml;base64,/.test(v.icon.value)){
+  const image=new Image();image.src=v.icon.value;
+  try{await image.decode();const c=document.createElement('canvas');c.width=c.height=196;const s=Math.min(196/image.naturalWidth,196/image.naturalHeight),w=image.naturalWidth*s,h=image.naturalHeight*s;c.getContext('2d').drawImage(image,(196-w)/2,(196-h)/2,w,h);return c.toDataURL('image/png');}catch(error){console.warn('SVG preview decode failed',error);}
+ }
  const art=!v?.icon?.glyph&&window.D200XPanelIcons?.keyArtwork(v?.type);
  if(v?.sensorDisplay&&!v.icon){const c=document.createElement('canvas');c.width=c.height=196;return c.toDataURL('image/png');}
  if(art){if(!artworkCache.has(art))artworkCache.set(art,new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=196;canvas.getContext('2d').drawImage(image,22,22,152,152);resolve(canvas.toDataURL('image/png'));};image.onerror=reject;image.src=art;}));try{return await artworkCache.get(art);}catch{artworkCache.delete(art);}}
@@ -65,6 +70,7 @@ function paint(host,layer,p,data,text,type,started){
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
   img.src=data;
  }
+ img.hidden=false;label.style.bottom='';
  const geometry=p.artworkLayout||{scale:1,offset:0};
  img.style.inset='auto';img.style.width=img.style.height=(geometry.scale*100)+'%';
  img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
@@ -113,13 +119,28 @@ const revisions=new WeakMap();
 window.iconLabClear=host=>{revisions.set(host,(revisions.get(host)||0)+1);const c=cache.get(host);if(c){c.next=null;c.last=null;}host.querySelector(':scope > .ii-visual')?.remove();};
 window.iconLabPaint=async(host,v,slot,send)=>{
  if(!host||!v)return;
+ // The external host already resolves image state and title. Do not send
+ // these frames through the separate built-in SDK visual round trip.
+ if(v.settings?.runtime==='ulanzi-original'){
+  revisions.set(host,(revisions.get(host)||0)+1);const pending=cache.get(host);if(pending){pending.next=null;pending.last=null;}
+  const layer=makeLayer(host),image=layer.querySelector('.ii-image'),label=layer.querySelector('.ii-label');
+  const data=v.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp|svg\+xml);base64,/.test(v.icon.value)?v.icon.value:'';
+  if(data){if(image.getAttribute('src')!==data)image.src=data;image.hidden=false;}else{image.removeAttribute('src');image.hidden=true;}
+  image.style.cssText='inset:0;width:100%;height:100%;object-fit:contain';
+  const title=v.titleStyle?.visible===false?'':String(v.title||'');
+  const txt=label.querySelector('.ii-text');txt.getAnimations().forEach(a=>a.cancel());delete txt.dataset.repeat;delete label.dataset.signature;
+  label.className='ii-label';label.dataset.align='bottom';label.style.cssText='color:#fff;font-family:Malgun Gothic,Segoe UI,sans-serif;font-weight:700;font-size:14.2857cqw;line-height:1.08;bottom:3.0612%';
+  txt.style.cssText='-webkit-text-stroke:0.75px #000;paint-order:stroke fill';txt.textContent=title;label.hidden=!title;
+  layer.style.backgroundColor='#08090c';layer.querySelector('.ii-ha-readings').hidden=true;layer.dataset.haState='';layer.classList.remove('ii-ha-sensor-live','ii-github-live','ii-fusion-offline');delete layer.dataset.indicatorNumber;delete layer.dataset.sdkType;
+  return;
+ }
  if(v.type==='indicator'&&window.prepareDeckKeyImage){
   const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
   const layer=makeLayer(host),img=layer.querySelector('.ii-image');
   layer.querySelector('.ii-label').hidden=true;layer.querySelector('.ii-ha-readings').hidden=true;
   layer.dataset.haState='';layer.classList.remove('ii-ha-sensor-live','ii-github-live','ii-fusion-offline');
   try{const png=await window.prepareDeckKeyImage(v,slot).render();if(revisions.get(host)!==rev||!layer.isConnected)return;
-   img.style.cssText='inset:0;width:100%;height:100%;object-fit:contain';img.src='data:image/png;base64,'+png;layer.dataset.indicatorNumber=String(v.indicatorNumber??'');layer.dataset.sdkType='1';
+   img.hidden=false;img.style.cssText='inset:0;width:100%;height:100%;object-fit:contain';img.src='data:image/png;base64,'+png;layer.dataset.indicatorNumber=String(v.indicatorNumber??'');layer.dataset.sdkType='1';
   }catch(e){window.d200xActionStatus(String(e));}return;
  }
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);

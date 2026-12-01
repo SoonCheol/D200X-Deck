@@ -969,6 +969,28 @@ app.whenReady().then(async()=>{
     for(let i=0;i<40&&!fake.keys.length;i++)await new Promise(r=>setTimeout(r,100));
     assert(fake.keys.length>=1);
     console.log('EXTERNAL_ASSIGNMENT_OK: persistent profile identity, dedicated knob, live preview and real installed SDK via device path');
+    // Compare actual editor DOM against each latest original SDK host frame.
+    const visualKinds=['counter','path','base64','gifpath','gifbase64','marquee'];
+    for(const [i,kind] of visualKinds.entries()){
+     const id='ulanzi::'+plugin+'::'+plugin+'.'+kind;
+     assert(await run("window.IIExternalAssignments.assign("+JSON.stringify(id)+","+(i+1)+",true)"));
+    }
+    await until("!window.D200XPageEntryPending()");
+    const frameExpr=slot=>"window.externalCIEvents.findLast(e=>e.token===window.D200XPageEntryToken()&&e.slot==="+slot+"&&e.type==='frame')?.frame";
+    const matched=(slot,format,old=null)=>"(()=>{const f="+frameExpr(slot)+",img=document.querySelector('#key-grid .deck-key[data-index=\""+slot+"\"] .ii-image');return !!f?.image&&f.format==="+JSON.stringify(format)+"&&f.image!=="+JSON.stringify(old)+"&&img?.getAttribute('src')===f.image&&img.complete&&img.naturalWidth>0;})()";
+    for(const [i,kind] of visualKinds.entries())await until(matched(i+1,kind==='path'||kind==='base64'?'png':'svg+xml'));
+    for(let slot=1;slot<=6;slot++){
+     const old=await run("("+frameExpr(slot)+").image");
+     fake.emit('key',{kind:1,index:slot,pressed:true,state:1});fake.emit('key',{kind:1,index:slot,pressed:false,state:0});
+     const format=slot===1?'svg+xml':slot<=3?'png':'gif';
+     await until(matched(slot,format,old));
+     if(slot===1)await until("("+frameExpr(1)+")?.title==='1'&&document.querySelector('#key-grid .deck-key[data-index=\"1\"] .ii-label')?.textContent==='1'");
+    }
+    for(let slot=4;slot<=6;slot++){
+     fake.emit('key',{kind:1,index:slot,pressed:true,state:1});fake.emit('key',{kind:1,index:slot,pressed:false,state:0});
+     await until(matched(slot,'svg+xml'));
+    }
+    console.log('EXTERNAL_IMAGE_PREVIEW_OK: original SVG states, PNG path/Base64, GIF path/Base64/marquee, stop restoration');
     await run("window.IISettings.open('plugins');true;");
     await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]:not(:disabled)')");
     await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");

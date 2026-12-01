@@ -6,7 +6,7 @@ for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fix
 // Copy only runtime files; test fixtures and development tests are not distributed.
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');
 fs.mkdirSync(externalOut);
-for(const n of ['host.cjs','registry.cjs','settings.cjs','inspector.cjs','inspector-window.cjs','visuals.cjs','device-output.cjs','device-raster.cjs','device-raster.html','page-router.cjs','system-bridge.cjs','window-services.cjs','external-runtime.cjs'])fs.copyFileSync(path.join(externalSrc,n),path.join(externalOut,n));
+for(const n of ['host.cjs','registry.cjs','settings.cjs','inspector.cjs','inspector-window.cjs','inspector-preload.cjs','visuals.cjs','device-output.cjs','device-raster.cjs','device-raster.html','page-router.cjs','system-bridge.cjs','window-services.cjs','external-runtime.cjs'])fs.copyFileSync(path.join(externalSrc,n),path.join(externalOut,n));
 const basicMenuAsset='fusion-basic-menu.streamDeckIconPack',basicMenuPath=path.join(__dirname,basicMenuAsset);
 if(require('node:crypto').createHash('sha256').update(fs.readFileSync(basicMenuPath)).digest('hex')!=='773cbf6ba757edc4feed4b95bf34464b6359a30bf7f173075e8ddbc0ac6580df')throw Error('Fusion bundled menu pack checksum mismatch');
 fs.copyFileSync(basicMenuPath,path.join(out,basicMenuAsset));
@@ -197,6 +197,7 @@ change('editor.js',s=>{
  s=replace(s,'function renderInspector(){','function renderInspector(){\n  window.IIActionPanel.selected(state.selected);');
  s=replace(s,"function controlDrop(index,id,gesture='down',direct=true){","function controlDrop(index,id,gesture='down',direct=true){\n  if(String(id).startsWith('ulanzi::'))return window.IIExternalAssignments.assign(id,index);\n  if(index>=16&&window.IIExternalAssignments.is(DeckCore.controlBinding(state,index)?.down)){window.d200xActionStatus?.('외부 노브 액션을 먼저 삭제하세요.');return;}");
  s=replace(s,"return sdkMounts.reconcile(scope,DeckCore.sdkMountDescriptors(source));","return sdkMounts.reconcile(scope,DeckCore.sdkMountDescriptors(source).filter(e=>!window.IIExternalAssignments.is(sdkItemAtLocation(source,e.slot,e.gesture))&&!(e.slot>=16&&window.IIExternalAssignments.is(window.IIExternalAssignments.at(source,e.slot)))));");
+ s=replace(s,"function displayKeyPressItem(item,index,editorPreview=false,rawItem=null){","function displayKeyPressItem(item,index,editorPreview=false,rawItem=null){\n  if(window.IIExternalAssignments.is(item))return item;");
  s=replace(s,"function displayItem(item,index,preserveGesture=false){","function displayItem(item,index,preserveGesture=false){\n  if(window.IIExternalAssignments.is(item))return window.IIExternalAssignments.visual(item,index);");
  s=replace(s,"function sdkAvailabilityLabel(item){","function sdkAvailabilityLabel(item){\n  if(window.IIExternalAssignments.is(item))return window.IIExternalAssignments.availability(item);");
  s=replace(s,"const heldDisabled=held&&binding.heldEnabled!==true;","if(knob&&window.IIExternalAssignments.is(binding.down)){window.IIExternalAssignments.renderKnob(root,index,binding);return;}\n  const heldDisabled=held&&binding.heldEnabled!==true;");
