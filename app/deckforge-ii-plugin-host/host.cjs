@@ -41,10 +41,10 @@ const inputEvents=new Set(['run','keydown','keyup','dialdown','dialup','dialrota
 const directions=new Set(['left','right','hold-left','hold-right']);
 const visualEvents=new Set(['setState','setImage','setTitle','setFeedbackLayout','setFeedback','showAlert']);
 class UlanziHost extends EventEmitter{
- constructor({WebSocketServer,node=process.execPath,language='en',connectTimeout=10000,settingsFile=null}={}){
+ constructor({WebSocketServer,node=process.execPath,language='en',connectTimeout=10000,settingsFile=null,system=null}={}){
   super();if(!WebSocketServer)throw Error('WebSocketServer required');
   this.WSS=WebSocketServer;this.node=node;this.language=language;this.connectTimeout=connectTimeout;
-  this.plugins=new Map();this.closed=false;this.settings=new SettingsStore(settingsFile);
+  this.plugins=new Map();this.closed=false;this.settings=new SettingsStore(settingsFile);this.system=system;
  }
  inspect(folder){return inspectPlugin(folder);}
  _report(plugin,message){this.emit('diagnostic',{plugin:plugin.uuid,message});}
@@ -149,7 +149,7 @@ class UlanziHost extends EventEmitter{
      this._send(p,{cmd:'paramfromapp',...identity(t),param:t.settings});return;
     }
     if(m.code!==undefined)return;
-    if(!this._settingsMessage(p,m,ws,i))this.emit('unhandled',{plugin:p.uuid,cmd:m.cmd,source:'inspector'});
+    if(!this._settingsMessage(p,m,ws,i)&&!this._systemMessage(p,m,ws,i))this.emit('unhandled',{plugin:p.uuid,cmd:m.cmd,source:'inspector'});
    }catch(e){this._report(p,e.message);}
   });
   ws.on('close',()=>{if(i.socket===ws)i.socket=null;});
@@ -186,8 +186,25 @@ class UlanziHost extends EventEmitter{
   if((m.cmd==='sendToPlugin'&&!inspector)||(m.cmd==='sendToPropertyInspector'&&inspector))throw Error('Invalid message direction');
   ack();this._sendSocket(other,{cmd:m.cmd,...id,payload:m.payload});return true;
  }
+ _systemMessage(p,m,socket,inspector){
+  if(!this.system?.supports(m.cmd))return false;
+  if(inspector){
+   if(contextKey(identity(m))!==contextKey(inspector.context))throw Error('Inspector context mismatch');
+   this._context(p,m);
+  }else if(m.uuid!==p.uuid){this._context(p,m);}
+  const current=()=>!p.stopping&&this.plugins.get(p.uuid)===p&&(inspector?inspector.socket===socket:p.socket===socket);
+  void Promise.resolve().then(async()=>{
+   if(!current())return;
+   await this.system.execute({plugin:p.uuid,root:p.root,message:m,current});
+   if(current())this._sendSocket(socket,{...m,code:0,cmdType:'NOTIFY'});
+  }).catch(e=>{
+   this._report(p,String(e.message||e));
+   if(current())this._sendSocket(socket,{...m,code:1,cmdType:'NOTIFY'});
+  });
+  return true;
+ }
  _receive(p,m){
-  if(this._settingsMessage(p,m,p.socket))return;
+  if(this._settingsMessage(p,m,p.socket)||this._systemMessage(p,m,p.socket))return;
   // Preserve official payload. Only route to contexts registered for this process.
   if(m.cmd==='state'){
    if(!Array.isArray(m.param?.statelist))throw Error('Invalid statelist');

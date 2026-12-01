@@ -5,7 +5,11 @@ function createRasterWindow(BrowserWindow){
  let win=null,queue=Promise.resolve(),closed=false;
  const enqueue=fn=>{const task=queue.then(async()=>{if(closed)throw Error('Raster closed');if(!win){
   win=new BrowserWindow({show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
-  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));await win.loadURL('about:blank');
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.webContents.on('will-navigate',e=>e.preventDefault());
+  await win.loadFile(require('node:path').join(__dirname,'device-raster.html'));
+  const caps=await win.webContents.executeJavaScript('({secure:isSecureContext,decoder:typeof ImageDecoder})');
+  if(!caps.secure||caps.decoder!=='function'){win.destroy();win=null;throw Error('Raster WebCodecs unavailable: '+JSON.stringify(caps));}
  }return fn(win.webContents);});queue=task.catch(()=>{});return task;};
  const draw=String.raw`(canvas,image,title)=>{
   const ctx=canvas.getContext('2d',{willReadFrequently:true}),w=canvas.width,h=canvas.height;

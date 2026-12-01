@@ -3,10 +3,6 @@
 - 공식 Ulanzi SDK 원본 Node 라이브러리+로컬 WebSocket 이벤트/state 수신 사용. 실제 Studio 엔진·USB 전송·물리 입력·외부 Ulanzi/Elgato 플러그인 실행 미구현/미검증. Dice/Excel 실기 시험 미완료.
 - 이전 버전의 상세 이력은 Git 및 이전 CURRENT-STATUS 버전에 보존.
 
-- 시험기 0.1.2: 기존 비교 유지, 13키 각각 5번과 동일한 마퀴 GIF(번호만 다름), 1개씩 KEY ON/OFF, 활성 수·관찰 로그, 가상 HID 13개 단독 전송 검증 추가. 사용자: 5번 방식 확정, 추가 시험 중단. 동시 실기 한계 미확인.
-
-- 0.3.12 Beta: 실기 승인 5번 196px GIF/100ms 자체 재생, 합성·속도·캐시 유지, 개별 KEY·신규 파일명, 페이지/와이드 변경 PAGE, 기존 5초 유지. 마퀴 장식 축소 생략(별도 Down 유지). #49 Windows CI 성공. 실기 GitHub 마퀴 정상, HA 환풍기 물음표·제어 정상.
-
 - 0.3.13: 0.3.12 로그 HA GIF 623958/589268B(77프레임), KEY ZIP 98246/96448B. HA 토글에 첫 프레임 전체+불투명 변경 사각형·동일 팔레트/100ms, 기타 GIF 유지. 슬롯별 생성·전송 크기 로그 및 독립 디코더 픽셀/시간 비교 CI 추가. 사용자: HA 환풍기 정상 출력 확인. 원인 단정 보류.
 
 - 0.3.14: Qt 강제종료 후 편집기 입력 복구, 이후 USB 끊김 사용자 보고. 메인 비활성화/교차 프로세스 owner 제거·Qt 최상단/현재 화면, USB 충돌 검사 DeckForgeColor.exe 정확히 제외·사유 로그. 라이브러리 3개 내보내기 버튼 제거, 메타 정렬. 공백 있는 연속 마퀴(100ms·HA 압축 유지). 회귀 CI 추가. 외부 플러그인 보류; CI/실기 미확인.
@@ -31,3 +27,4 @@
 - 외부 호스트 03 Windows CI #3 성공: 원본 Node SDK/HTML Electron 속성창 저장 및 재시작 복원 통과. 04a: 기존 sdk-state 파서 재사용 출력 모델, manifest 상태/제목/PNG·GIF path/Base64 및 원본 마퀴 바이트, encoder layout/feedback, 문서의 setImage path/Base64/clear, active/clear·중복 표시 제어. 공식 README 기준 setSettings 양쪽 전달/비활성 저장 방지 및 전역 알림 보완. 원본 Probe CI 추가. 실제 편집기/USB 연결, setImage source=state 및 기타 규격 확인 미완료. CI 미확인. 본체 0.3.16 불변.
 - 외부 호스트 04a Windows CI #4 성공(원본 Probe 표시, 설정/PI 회귀). 04b: 96px 등 원본 GIF를 196px 전체 프레임 변환, 원래 GIF delay/loop 및 frame count 유지 검증, 196px 무제목 원본 그대로, 정적 PNG 캔버스, 기존 II device-host/page/transport를 변경 없이 복사한 CI에서 PAGE/KEY ZIP·중복 갱신 검증 추가. 변환 시 팔레트 양자화, 제목 스타일 임시 raster callback; 편집기 본체 compositor/페이지 바인딩·노브 화면·실기 연결 미완료. 04b CI 미확인, 0.3.16/Probe 불변.
 - 외부 호스트 04b Windows CI #5 성공: 원본 GIF/마퀴 크기 변환 및 delay/loop/frame count 보존, 원본 크기 통과, 기존 PAGE/KEY ZIP·중복 회귀 통과. 05a: II HID 인덱스/gesture 및 공식 시뮬레이터 keydown→run→keyup 순서를 근거로 페이지 라우터 구현(등록/비활성·복원/삭제, 중복 DOWN 및 늦은 UP 차단, 노브 직접 전달, 신뢰 철회). 실제 Probe SDK Windows CI 추가. 노브/측면 key 문자열은 II 내부 임시 규칙(Studio 원본 미확인); 본체 IPC/UI/실기 미연결. 0.3.16·Probe 원본 불변. 05a CI 미확인.
+- 05a Windows CI #6: 입력/페이지 라우터 및 이전 Node/PI 시험 성공, 전체 실패(ImageDecoder is not defined in about:blank raster). 06a: 로컬 고정 HTML secure context 및 WebCodecs 기능 검사로 출력 시험 재시도; 공식 Node hotkey/openurl/toast/logMessage 공통 요청 라우팅 및 검증된 기존 단축키 파서 재사용, 실제 Probe 24/25 → 주입 콜백 시험 추가. 로컬 URL은 패키지 상대 리소스 우선, 실제 OS 실행·창/파일선택·HTML 메인·본체 연결 미완료. 0.3.16/Probe 불변. CI 미확인.
