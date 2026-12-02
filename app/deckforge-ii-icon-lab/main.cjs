@@ -24,13 +24,44 @@ let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
-let startupOptions={autoConnect:true};let testLogin=false;
+let startupOptions={autoConnect:true};
+// Keep the existing production registry name, with a unique disposable entry in CI.
+const startupRegistryName=selfTest?'DeckForge II self-test '+require('node:crypto').randomUUID():'DeckForge II';
 let colorTestChoice='cancel';
 const colorDialog=createColorDialog({getWindow:()=>win,getTestChoice:()=>selfTest?colorTestChoice:undefined,onError:e=>log('color-dialog-error',{message:String(e.message||e)})});
-const loginOptions=()=>({path:process.execPath,args:['--startup'],name:'DeckForge II'});
+const loginOptions=()=>({path:process.execPath,args:['--startup'],name:startupRegistryName});
 function readStartup(){try{const v=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'startup.json'),'utf8'));startupOptions={autoConnect:v.autoConnect!==false};}catch{}}
-function startupInfo(){const supported=process.platform==='win32'&&(app.isPackaged||selfTest);return {...startupOptions,supported,openAtLogin:selfTest?testLogin:supported&&app.getLoginItemSettings(loginOptions()).openAtLogin};}
-function saveStartup(v){if(typeof v?.autoConnect!=='boolean'||typeof v?.openAtLogin!=='boolean')throw Error('시작 설정 형식 오류');const prior=startupInfo();if(v.openAtLogin&&!prior.supported)throw Error('Windows 패키지 실행본에서만 자동 시작을 등록할 수 있습니다.');if(selfTest)testLogin=v.openAtLogin;else if(prior.supported&&prior.openAtLogin!==v.openAtLogin)app.setLoginItemSettings({...loginOptions(),openAtLogin:v.openAtLogin});const next={autoConnect:v.autoConnect},file=path.join(app.getPath('userData'),'startup.json'),tmp=file+'.tmp';try{fs.writeFileSync(tmp,JSON.stringify(next));fs.renameSync(tmp,file);startupOptions=next;}catch(e){try{fs.rmSync(tmp,{force:true});if(selfTest)testLogin=prior.openAtLogin;else if(prior.supported)app.setLoginItemSettings({...loginOptions(),openAtLogin:prior.openAtLogin});}catch{}throw e;}return startupInfo();}
+function startupSupported(){return process.platform==='win32'&&(app.isPackaged||selfTest);}
+function readLoginEntry(){
+ if(!startupSupported())return null;
+ const options=loginOptions();
+ // Electron's legacy openAtLogin getter reads AppUserModelID, not the
+ // custom name used by setLoginItemSettings. Inspect the actual matching
+ // HKCU Run item and its Windows StartupApproved enabled state instead.
+ const result=app.getLoginItemSettings({path:options.path,args:options.args});
+ return (result.launchItems||[]).find(x=>x.scope==='user'&&x.name.toLowerCase()===options.name.toLowerCase())||null;
+}
+function startupInfo(){return {...startupOptions,supported:startupSupported(),openAtLogin:readLoginEntry()?.enabled===true};}
+function saveStartup(v){
+ if(typeof v?.autoConnect!=='boolean'||typeof v?.openAtLogin!=='boolean')throw Error('시작 설정 형식 오류');
+ const supported=startupSupported(),prior=readLoginEntry();
+ if(v.openAtLogin&&!supported)throw Error('Windows 패키지 실행본에서만 자동 시작을 등록할 수 있습니다.');
+ const next={autoConnect:v.autoConnect},file=path.join(app.getPath('userData'),'startup.json'),tmp=file+'.tmp';
+ let touched=false;
+ try{
+  if(supported){
+   touched=true;
+   app.setLoginItemSettings({...loginOptions(),openAtLogin:v.openAtLogin,enabled:true});
+   const entry=readLoginEntry();
+   if(v.openAtLogin?entry?.enabled!==true:entry!==null)throw Error('Windows 시작 프로그램 등록 상태를 확인하지 못했습니다. Windows 시작 앱 설정을 확인하세요.');
+  }
+  fs.writeFileSync(tmp,JSON.stringify(next));fs.renameSync(tmp,file);startupOptions=next;
+ }catch(e){
+  try{fs.rmSync(tmp,{force:true});if(touched)app.setLoginItemSettings({...loginOptions(),openAtLogin:!!prior,enabled:prior?.enabled===true});}catch{}
+  throw e;
+ }
+ return startupInfo();
+}
 function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
 function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));});}
 function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)deviceHost.setPaused(!deviceHost.status().paused);}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)deviceHost.detach();else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
@@ -924,10 +955,26 @@ app.whenReady().then(async()=>{
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-doubleMs')");
   await until("document.querySelector('#ii-startup-auto-connect')?.checked===true");
   assert.equal(await run("document.querySelector('#ii-startup-login').checked"),false);
-  assert.deepEqual(saveStartup({autoConnect:false,openAtLogin:true}),{autoConnect:false,supported:true,openAtLogin:true});
-  readStartup();assert.equal(startupInfo().autoConnect,false);
-  saveStartup({autoConnect:true,openAtLogin:false});
-  console.log('STARTUP_SETTINGS_OK: defaults, stored auto-connect, simulated Windows login option');
+  // Real Windows HKCU registration with a unique self-test name; never
+  // change the installed user's DeckForge II startup entry.
+  const registryKey='HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+  const queryStartup=()=>require('node:child_process').spawnSync('reg.exe',['query',registryKey,'/v',startupRegistryName],{encoding:'utf8',windowsHide:true});
+  try{
+   assert.deepEqual(saveStartup({autoConnect:false,openAtLogin:true}),{autoConnect:false,supported:true,openAtLogin:true});
+   const registered=queryStartup();assert.equal(registered.status,0,registered.stderr);
+   assert(registered.stdout.includes(startupRegistryName)&&registered.stdout.includes(process.execPath)&&registered.stdout.includes('--startup'),'Actual Run entry must point to the executable');
+   readStartup();assert.deepEqual(startupInfo(),{autoConnect:false,supported:true,openAtLogin:true});
+   app.setLoginItemSettings({...loginOptions(),openAtLogin:true,enabled:false});
+   assert.equal(startupInfo().openAtLogin,false,'Respect Windows disabled startup entry');
+   assert.equal(saveStartup({autoConnect:false,openAtLogin:true}).openAtLogin,true);
+   assert.deepEqual(saveStartup({autoConnect:true,openAtLogin:false}),{autoConnect:true,supported:true,openAtLogin:false});
+   assert.notEqual(queryStartup().status,0,'Run entry must be removed');
+   await run("(()=>{document.querySelector('#ii-startup-login').checked=true;document.querySelector('#ii-startup-login').closest('.ii-settings-group').querySelector('button').click();})()");
+   await until("document.querySelector('#ii-startup-login').checked&&document.querySelector('#ii-startup-login').closest('.ii-settings-group').querySelector('.hint').textContent.includes('저장 완료')");
+   assert.equal(startupInfo().openAtLogin,true);
+   saveStartup({autoConnect:true,openAtLogin:false});
+  }finally{app.setLoginItemSettings({...loginOptions(),openAtLogin:false});}
+  console.log('STARTUP_SETTINGS_OK: actual Windows Run entry, enabled/disabled, readback, UI apply, auto-connect and cleanup');
   const fixedSettingsTop=await run("document.getElementById('ii-settings-dialog').getBoundingClientRect().top");
   assert.equal(await run("getComputedStyle(document.getElementById('ii-settings-dialog')).borderTopWidth"),'2px');
   assert.equal(await run("getComputedStyle(document.getElementById('ii-settings-dialog')).borderTopColor"),'rgb(215, 219, 224)');
