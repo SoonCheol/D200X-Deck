@@ -6,6 +6,105 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
+// Core Audio COM ABI: IMMDeviceEnumerator, IMMDevice and IAudioEndpointVolume.
+// https://learn.microsoft.com/windows/win32/coreaudio/endpoint-volume-controls
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IIDeviceEnumerator {
+ [PreserveSig] int EnumAudioEndpoints(int flow, uint stateMask, out IntPtr devices);
+ [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IIDevice device);
+}
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IIDevice {
+ [PreserveSig] int Activate(ref Guid iid, uint context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object result);
+ [PreserveSig] int OpenPropertyStore(uint access, out IntPtr store);
+ [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+}
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IIEndpointVolume {
+ [PreserveSig] int RegisterControlChangeNotify(IntPtr callback);
+ [PreserveSig] int UnregisterControlChangeNotify(IntPtr callback);
+ [PreserveSig] int GetChannelCount(out uint count);
+ [PreserveSig] int SetMasterVolumeLevel(float db, ref Guid eventContext);
+ [PreserveSig] int SetMasterVolumeLevelScalar(float value, ref Guid eventContext);
+ [PreserveSig] int GetMasterVolumeLevel(out float db);
+ [PreserveSig] int GetMasterVolumeLevelScalar(out float value);
+ [PreserveSig] int SetChannelVolumeLevel(uint channel, float db, ref Guid eventContext);
+ [PreserveSig] int SetChannelVolumeLevelScalar(uint channel, float value, ref Guid eventContext);
+ [PreserveSig] int GetChannelVolumeLevel(uint channel, out float db);
+ [PreserveSig] int GetChannelVolumeLevelScalar(uint channel, out float value);
+ [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+ [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}
+internal sealed class IIAudio : IDisposable {
+ IIDeviceEnumerator enumerator;
+ IIEndpointVolume endpoint;
+ string endpointId;
+ readonly Guid eventId=Guid.NewGuid();
+ static void Check(int hr) { if(hr<0) Marshal.ThrowExceptionForHR(hr); }
+ static void Release(object value) { if(value!=null&&Marshal.IsComObject(value))Marshal.ReleaseComObject(value); }
+ void ClearEndpoint() { var old=endpoint; endpoint=null; endpointId=null; Release(old); }
+ IIEndpointVolume DefaultEndpoint() {
+  if(enumerator==null)enumerator=(IIDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"),true));
+  IIDevice device=null;
+  try {
+   // eRender / eMultimedia: follow the current default playback device, not a fixed device.
+   Check(enumerator.GetDefaultAudioEndpoint(0,1,out device));
+   string id;Check(device.GetId(out id));
+   if(endpoint!=null&&String.Equals(endpointId,id,StringComparison.Ordinal))return endpoint;
+   ClearEndpoint();
+   Guid iid=typeof(IIEndpointVolume).GUID;object activated;
+   Check(device.Activate(ref iid,23,IntPtr.Zero,out activated));
+   try {endpoint=(IIEndpointVolume)activated;}catch {Release(activated);throw;}
+   endpointId=id;
+   return endpoint;
+  } finally {Release(device);}
+ }
+ internal static int ParseDelta(string line) {
+  if(line=="A|M")return 0;
+  int delta;
+  if(!line.StartsWith("A|",StringComparison.Ordinal)||
+     !Int32.TryParse(line.Substring(2),NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out delta)||
+     (delta!=1&&delta!=-1&&delta!=2&&delta!=-2&&delta!=5&&delta!=-5&&delta!=10&&delta!=-10))throw new FormatException();
+  return delta;
+ }
+ internal static float NextVolume(float current,int delta) {
+  // Work in displayed percentage points, avoiding floating point accumulation.
+  if(Single.IsNaN(current)||Single.IsInfinity(current)||current<0||current>1)throw new ArgumentOutOfRangeException("current");
+  int percent=(int)Math.Round(current*100.0,MidpointRounding.AwayFromZero);
+  return Math.Max(0,Math.Min(100,percent+delta))/100f;
+ }
+ internal void Run(int delta) {
+  try {
+   var audio=DefaultEndpoint();
+   Guid context=eventId;
+   if(delta==0) {
+    bool muted;Check(audio.GetMute(out muted));Check(audio.SetMute(!muted,ref context));
+   } else {
+    float current;Check(audio.GetMasterVolumeLevelScalar(out current));
+    float next=NextVolume(current,delta);
+    if(Math.Abs(current-next)>0.00001f)Check(audio.SetMasterVolumeLevelScalar(next,ref context));
+   }
+  } catch { // No replay after an ambiguous write; reconnect on the next request.
+   Dispose();throw;
+  }
+ }
+ public void Dispose() { ClearEndpoint();var old=enumerator;enumerator=null;Release(old); }
+ internal static void SelfTest() {
+  foreach(int start in new int[]{0,1,5,49,50,95,99,100})
+   foreach(int delta in new int[]{-10,-5,-2,-1,1,2,5,10}) {
+    float next=NextVolume(start/100f,delta);
+    int got=(int)Math.Round(next*100.0);
+    if(got!=Math.Max(0,Math.Min(100,start+delta)))throw new Exception("Audio step mismatch");
+   }
+  float value=0.5f;
+  for(int i=0;i<50;i++)value=NextVolume(value,1);
+  if(value!=1f)throw new Exception("Audio upper clamp mismatch");
+  for(int i=0;i<100;i++)value=NextVolume(value,-1);
+  if(value!=0f)throw new Exception("Audio lower clamp mismatch");
+  Console.WriteLine("II_AUDIO_PERCENT_OK: 64 boundary/step combinations and 150 sequential increments/decrements, no OS changes");
+ }
+}
+
 internal static class IIInput {
  [StructLayout(LayoutKind.Sequential)] struct Keyboard {
   public ushort vk, scan;
@@ -67,18 +166,25 @@ internal static class IIInput {
   if(down.Count>0) {var releases=new List<Input>(down.Values);releases.Reverse();SendInput((uint)releases.Count,releases.ToArray(),40);}
   return false;
  }
+ [MTAThread]
  static int Main(string[] args) {
   if(IntPtr.Size!=8||Marshal.SizeOf(typeof(Input))!=40)return 2;
+  if(args.Length==1&&args[0]=="--audio-self-test"){IIAudio.SelfTest();return 0;}
   bool validate=args.Length==1&&args[0]=="--validate";
   if(args.Length!=0&&!validate)return 2;
+  using(var audio=new IIAudio()) {
   Console.WriteLine("READY");
   string line;
   while((line=Console.ReadLine())!=null) {
    try {
     if(line=="P"){Console.WriteLine("OK");continue;}
+    if(line.StartsWith("A|",StringComparison.Ordinal)) {
+     int delta=IIAudio.ParseDelta(line);if(!validate)audio.Run(delta);Console.WriteLine("OK");continue;
+    }
     Input[] input=Parse(line);
     Console.WriteLine(validate||Execute(input)?"OK":"ERR");
    } catch(Exception) {Console.WriteLine("ERR");}
+  }
   }
   return 0;
  }

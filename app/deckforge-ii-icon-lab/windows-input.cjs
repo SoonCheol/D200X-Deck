@@ -31,10 +31,11 @@ function plan(name,a,resolveHotkey){
    const c=countOf(a);
    if(a.target==='mute'||a.target==='zoom-reset'){
     if(a.direction!==0||c!==1)bad();
-    rows=a.target==='mute'?chord([],0xad):chord([0x11],0x30);break;
+    if(a.target==='mute')return {wire:'A|M'};
+    rows=chord([0x11],0x30);break;
    }
    const d=dirOf(a);
-   if(a.target==='volume')rows=chord([],d>0?0xaf:0xae,c);
+   if(a.target==='volume')return {wire:'A|'+(d*c)};
    else if(a.target==='zoom')rows=chord([0x11],d>0?0xbb:0xbd,c);
    else bad();
    break;

@@ -5,6 +5,9 @@ if(process.platform!=='win32'||!source||!directory)throw Error('Usage: build-win
 const compiler=path.join(process.env.SystemRoot||'C:\\Windows','Microsoft.NET','Framework64','v4.0.30319','csc.exe');
 const exe=path.resolve(directory,'ii-input-helper.exe');
 execFileSync(compiler,['/nologo','/target:exe','/platform:x64','/optimize+','/out:'+exe,path.resolve(source)],{stdio:'inherit',windowsHide:true});
-const result=execFileSync(exe,['--validate'],{input:'P\nK|175,0,0;175,0,2\nW|2048,-120\nK|0,0,4;0,0,6\nW|0,120\n',encoding:'utf8',windowsHide:true,timeout:5000}).trim().split(/\r?\n/);
-if(result.join(',')!=='READY,OK,OK,OK,OK,ERR')throw Error('Native input protocol validation failed: '+result.join(','));
+const result=execFileSync(exe,['--validate'],{input:'P\nK|175,0,0;175,0,2\nW|2048,-120\nK|0,0,4;0,0,6\nW|0,120\nA|1\nA|-2\nA|5\nA|-10\nA|M\nA|0\nA|3\nA|11\n',encoding:'utf8',windowsHide:true,timeout:5000}).trim().split(/\r?\n/);
+if(result.join(',')!=='READY,OK,OK,OK,OK,ERR,OK,OK,OK,OK,OK,ERR,ERR,ERR')throw Error('Native input protocol validation failed: '+result.join(','));
+const audio=execFileSync(exe,['--audio-self-test'],{encoding:'utf8',windowsHide:true,timeout:5000});
+if(!audio.includes('II_AUDIO_PERCENT_OK:'))throw Error('Audio calculation test failed');
+console.log(audio.trim());
 console.log('II_NATIVE_INPUT_BUILD_OK: x64 compiled helper, validated wire format without injecting input');

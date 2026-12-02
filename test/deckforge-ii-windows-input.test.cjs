@@ -3,9 +3,11 @@ const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitt
 const {plan,createTransport,createInputActions}=require('../app/deckforge-ii-icon-lab/windows-input.cjs');
 const p=(name,args)=>plan(name,args,()=>({held:[17],key:65}));
 test('volume, mute, zoom, wheel, history, switches and hotkeys preserve direction and count',()=>{
- assert.equal(p('adjust-windows',{target:'volume',direction:1,count:2}).wire,'K|175,0,0;175,0,2;175,0,0;175,0,2');
- assert.equal(p('adjust-windows',{target:'volume',direction:-1}).wire,'K|174,0,0;174,0,2');
- assert.equal(p('adjust-windows',{target:'mute',direction:0}).wire,'K|173,0,0;173,0,2');
+ assert.equal(p('adjust-windows',{target:'volume',direction:1,count:2}).wire,'A|2');
+ assert.equal(p('adjust-windows',{target:'volume',direction:-1}).wire,'A|-1');
+ assert.equal(p('adjust-windows',{target:'mute',direction:0}).wire,'A|M');
+ for(const count of [1,2,5,10])for(const direction of [-1,1])assert.equal(p('adjust-windows',{target:'volume',direction,count}).wire,'A|'+direction*count);
+ assert.throws(()=>p('adjust-windows',{target:'volume',direction:0,count:1}));
  assert.equal(p('adjust-windows',{target:'zoom',direction:1}).wire,'K|17,0,0;187,0,0;187,0,2;17,0,2');
  assert.equal(p('scroll-windows',{axis:'vertical',direction:1,count:5}).wire,'W|2048,-600');
  assert.equal(p('scroll-windows',{axis:'horizontal',direction:-1}).wire,'W|4096,-120');
@@ -34,7 +36,7 @@ test('one worker, FIFO including clipboard, failure no replay, next call recover
   const paste=engine.run('paste-text',{text:'last',enter:false});
   assert.equal(children.length,1);assert.equal(commands.length,0);assert.deepEqual(writes,[]);
   children[0].stdout.write('READY\n');await warm;
-  for(let i=0;i<100;i++){assert.equal(commands.length,i+1);assert.match(commands[i],i%2?/^K\|175,/:/^K\|174,/);children[0].stdout.write('OK\n');}
+  for(let i=0;i<100;i++){assert.equal(commands.length,i+1);assert.equal(commands[i],i%2?'A|1':'A|-1');children[0].stdout.write('OK\n');}
   assert.deepEqual(writes,['last']);children[0].stdout.write('OK\n');assert((await Promise.all([...pending,paste])).every(Boolean));
   const failed=Promise.allSettled([engine.run('media-control',{operation:'mute'}),engine.run('media-control',{operation:'up'})]);
   children[0].emit('close',1);assert((await failed).every(x=>x.status==='rejected'));assert.equal(commands.length,102);
@@ -43,6 +45,6 @@ test('one worker, FIFO including clipboard, failure no replay, next call recover
 });
 test('compiled Windows helper validation-mode round trips', {skip:!process.env.II_INPUT_TEST_EXE},async()=>{
  const transport=createTransport({launch:()=>spawn(process.env.II_INPUT_TEST_EXE,['--validate'],{windowsHide:true,stdio:['pipe','pipe','pipe']})});
- try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'K|175,0,0;175,0,2':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));assert(await transport.probe());console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
+ try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'A|1':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));await assert.rejects(transport.send('A|3'));assert(await transport.send('A|M'));assert(await transport.probe());console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
  finally{transport.close();}
 });
