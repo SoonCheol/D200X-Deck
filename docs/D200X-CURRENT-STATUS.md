@@ -1,7 +1,8 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
-- 0.3.43 소스: Elgato 원본 패키지의 layout JSON 선언 key/type·초깃값·enabled 읽기, 패키지 경계 검사. 내장 번호형 icon/indicator 및 사용자 정의 text/pixmap/bar/gbar 값의 기존 D200X 와이드 축약 표시. 공식 Layout Previews 내장/사용자 정의 전환 호스트·편집기 시험 추가. 그래프/정확한 배치/다중 이미지/터치는 미구현. 신규 CI/실기 미확인.
+- 0.3.44 소스: 사용자 지시 UI 표준 복원. 980×900 복원, LCD 전문 액션도 기존 공통 누름 3칸과 취소/저장 1칸 유지, 미등록 슬롯 비활성 카드, 페이지 표시 고정 동작 및 번호 스타일 속성 모달, 노브 일반/누른 회전 3칸과 내장/외부 공통 속성 영역·미사용 비활성화. 전 LCD 카탈로그 및 노브 모드 좌표·세로 넘침 시험 추가. 신규 CI/실기 미확인.
+- 0.3.43 소스: Elgato 원본 패키지의 layout JSON 선언 key/type·초깃값·enabled 읽기, 패키지 경계 검사. 내장 번호형 icon/indicator 및 사용자 정의 text/pixmap/bar/gbar 값의 기존 D200X 와이드 축약 표시. 공식 Layout Previews 내장/사용자 정의 전환 호스트·편집기 시험 추가. 그래프/정확한 배치/다중 이미지/터치는 미구현. Windows #96 성공; Elgato #14 $C1 전환 시험 타임아웃; 실기 미확인.
 - 0.3.42 소스: Stream Deck Encoder 목록/등록, 3개 노브 좌표·누름/해제·회전/누른 회전 공식 이벤트 연동, D200X 와이드 기존 $UA1로 제목/값/아이콘 축약 표시. 공식 Layout Previews 원본 Feedback 혼합 호스트/편집기 CI 추가. 원래 터치스트립 전체 레이아웃/그래프/터치·장치 유형 호환 및 측면은 후속. Windows #95/Ulanzi #23/Elgato #13 성공; 실기 미확인.
 - 0.3.41 소스: II 본체 공통 PageRouter에 Elgato/Ulanzi 연결, 오른쪽 제조사 표시·일반 LCD 버튼 등록, 원본 PI, 설정 파일 분리·프로필 형식 유지, Elgato manifest 원본 이미지·hardware target 출력. Elgato 노브·측면 미연결로 등록 차단. 공식 Counter/Probe 혼합 본체·PI·가상 장치 시험 추가. Windows #94/Ulanzi #22/Elgato #12 성공; 실기 미확인.
 - 0.3.40 소스: 사용자 실행 오류 ERR_UNHANDLED_ERROR / ULANZIDECK MAIN WEBSOCKET ERROR. 내장 원본 SDK가 Events.ERROR를 emit하나 기존 main에 onError 누락 확인. 원본 유지, 연결 전 error/close 및 server/peer 오류 처리, 요청 3종 정리, 기존 loopback→127.0.0.1 재시도·동시 재접속 공유, 초기 실패해도 편집기 유지, 종료 정리. 원본 SDK 소켓 OPEN 전 강제 종료→오류 이벤트→실제 정상 재연결 CI 추가. 최초 연결 실패 원인은 사용자 로그 없이는 미확인; Windows #93 성공, 사용자 PC 실행 정상 확인(12/02).
@@ -19,4 +20,3 @@
 - 0.3.32 소스: 사용자 로고 아이콘 축소 요청. 하단 빈 속성 영역 아이콘 34→26px, 간격 11→8px, 글자 22px/불투명도 .48/기존 UI 및 앱 아이콘 유지. 실제 DOM 크기 회귀 추가; CI 미확인.
 - Elgato 04: 공식 CLI .streamDeckPlugin 단일 .sdPlugin ZIP 규격, 원본 파일 SHA256 검증 설치/백업/복원·중복/경로 충돌 거부·신뢰 분리. Ulanzi 기존 레지스트리 기본값 보존, Elgato 전용 경로/설정. Counter 원본 빌드 파일로 구성한 ZIP+실제 Node 실행 시험 추가; #5 원본 설치·백업·복원 성공, Ulanzi #19 회귀 성공. Node만, EXE/HTML 및 본체 후속.
 - 0.3.31 소스: 사용자 승인 빈 속성 영역 안내 문구 제거, 기존 DeckForge 앱 PNG+DeckForge II 글자(34px/22px, opacity .48), 빈 상태만 표시. 기존 I과 동일 PNG blob 재사용, 기존 ICO 생성 스크립트, II 창/portable/NSIS 설치·제거 아이콘 지정, EXE 리소스 편집 활성(서명 강제 없음), 기존 트레이 아이콘 및 II 앱 ID 유지. 실제 UI/EXE 아이콘 자동 검증 추가. #82 시험/설치본 성공, 릴리스 403; 주석만 수정한 #83 최종 배포 성공, 원인 미확정. Elgato #4 실제 PI 성공; 설치 관리 후속.
-- 0.3.30 소스: 사용자 최초 실행 창이 지나치게 높다고 보고. 기본 980×900→980×760 DIP, 최소 높이 640(작은 모니터 작업영역 제한 유지), 기존 UI/CSS 무변경, 실제 시작 창 좌표·크기 시험 추가. Elgato #3 로그에서 원본 HTML 실제 슬라이더 저장까지 도달했으나 미저장 다른 액션의 fallback을 durable 값으로 비교한 시험 오류 수정. 재시험/실기 미확인.

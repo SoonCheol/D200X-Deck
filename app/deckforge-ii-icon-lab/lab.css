@@ -341,10 +341,17 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .deck-key.wide .ii-wide-preview{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 
 #app>.library .ii-category-header .ii-group-title{cursor:pointer}
-#inspector.indicator-inspector>.indicator-fixed-bindings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:none;gap:6px;margin:0 0 6px;flex:0 0 auto}
-#inspector.indicator-inspector>.indicator-fixed-bindings>.indicator-fixed-binding{display:flex;flex-direction:column;gap:4px;min-width:0}
-#inspector.indicator-inspector .indicator-fixed-binding .compound{display:flex;gap:4px;min-width:0}
-#inspector.indicator-inspector .indicator-fixed-binding input{min-width:0;width:100%}
+/* Page-number-specific controls are in the properties dialog, not a taller card. */
+#inspector.indicator-inspector .state-title-layout .indicator-icon-cards>.sdk-state-icon{grid-template-rows:auto 31px auto}
+#inspector.indicator-inspector .state-title-layout .indicator-icon-cards :is(.sdk-state-preview,.sdk-state-buttons,.ii-key-preview-cell){grid-row:3}
+.ii-indicator-dialog-fields>.state-title-control{display:flex;align-items:center;gap:8px;position:relative}
+.ii-indicator-dialog-fields>.state-title-control .state-title-input{flex:1;min-width:0}
+.ii-indicator-dialog-fields>.state-title-control .state-title-style{flex:none}
+#inspector.knob-inspector .knob-reserved-row{visibility:visible;opacity:.45}
+#inspector.knob-inspector .ii-knob-properties>.ii-action-controls{min-height:42px;flex-wrap:nowrap;box-sizing:border-box}
+#inspector.knob-inspector .ii-knob-properties{min-height:50px}
+#inspector.knob-inspector .ii-knob-properties #ii-action-settings{margin-left:auto;min-width:76px;height:28px}
+#inspector .press-tab-select:disabled{opacity:.65;cursor:default}
 
 /* Empty inspector only: understated original brand, no instructional text. */
 #inspector.empty .ii-empty-brand{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;color:#aeb4bc;opacity:.48;pointer-events:none;user-select:none;white-space:nowrap;font-size:22px;font-weight:500;letter-spacing:-.35px}

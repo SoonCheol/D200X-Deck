@@ -469,7 +469,7 @@ app.whenReady().then(async()=>{
  Menu.setApplicationMenu(null);
  const workArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
  const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
- const preferredHeight=860;
+ const preferredHeight=900;
  const width=Math.min(980,usableWidth),height=Math.min(preferredHeight,usableHeight);
  const bounds={x:workArea.x+Math.max(0,Math.floor((workArea.width-width)/2)),y:workArea.y+Math.max(0,Math.floor((workArea.height-height)/2)),width,height};
  const windowTitle='DeckForge II '+app.getVersion()+' Beta';
@@ -585,7 +585,7 @@ app.whenReady().then(async()=>{
   console.log('WIDE_PREVIEW_OK: existing bitmap compositor, three knob descriptors, no ordinary key badge');
   const indicatorPreview=await run(`(async()=>{const host=document.createElement('div');host.style.cssText='position:absolute;width:80px;height:80px';document.body.append(host);try{const item=newAction('indicator'),visual=displayItem(item,0);await window.iconLabPaint(host,{...visual,indicatorNumber:'1'},0,false);const one=host.querySelector('.ii-image').src;await window.iconLabPaint(host,{...visual,indicatorNumber:'2'},0,false);return {changed:one!==host.querySelector('.ii-image').src,number:host.querySelector('.ii-visual').dataset.indicatorNumber};}finally{host.remove();}})()`);
   assert.deepEqual(indicatorPreview,{changed:true,number:'2'});console.log('INDICATOR_PREVIEW_OK: shared compositor and changing page number');
-  const indicatorUI=await run("(()=>{const saved=clone(state);try{inspectorSession=null;currentPage()[0]=newAction('indicator');state.selected=0;render();const rows=[...document.querySelectorAll('#inspector>.indicator-fixed-bindings .indicator-fixed-binding')];const visible=rows.length===3&&rows.every(r=>r.getBoundingClientRect().height>0&&r.querySelector('input').readOnly);showMenu(0,5,5);const pin=[...document.querySelectorAll('#key-menu button')].find(b=>b.textContent==='고정');pin?.click();const pinned=state.pinned[0]?.type==='indicator';showMenu(0,5,5);const unpin=[...document.querySelectorAll('#key-menu button')].find(b=>b.textContent==='고정 해제');unpin?.click();return {visible,pinned,unpinned:!state.pinned[0]&&currentPage()[0]?.type==='indicator'};}finally{state=saved;inspectorSession=null;persist();render();}})()");
+  const indicatorUI=await run("(()=>{const saved=clone(state);try{inspectorSession=null;currentPage()[0]=newAction('indicator');state.selected=0;render();const rows=[...document.querySelectorAll('#inspector .press-tab-tile')];const visible=rows.length===3&&rows.every(r=>r.getBoundingClientRect().height===46&&r.querySelector('input').disabled&&r.querySelector('input').checked)&&document.querySelectorAll('#inspector .ii-save-tile').length===1&&!document.querySelector('#inspector .indicator-fixed-bindings');showMenu(0,5,5);const pin=[...document.querySelectorAll('#key-menu button')].find(b=>b.textContent==='고정');pin?.click();const pinned=state.pinned[0]?.type==='indicator';showMenu(0,5,5);const unpin=[...document.querySelectorAll('#key-menu button')].find(b=>b.textContent==='고정 해제');unpin?.click();return {visible,pinned,unpinned:!state.pinned[0]&&currentPage()[0]?.type==='indicator'};}finally{state=saved;inspectorSession=null;persist();render();}})()");
   assert.deepEqual(indicatorUI,{visible:true,pinned:true,unpinned:true});console.log('INDICATOR_PIN_GESTURES_OK: visible fixed gesture rows and context pin/unpin');
   assert(await run("document.querySelector('#profile-trigger').getBoundingClientRect().height>0&&document.querySelector('.page-controls').getBoundingClientRect().height>0&&document.querySelector('#key-grid .wide').getBoundingClientRect().width>0"));
   await run("document.querySelector('#inspector .state-title-input').value='SDK TEST';document.querySelector('#inspector .state-title-input').dispatchEvent(new Event('input',{bubbles:true}));");
@@ -760,6 +760,29 @@ app.whenReady().then(async()=>{
   assert.deepEqual(gestureLayout.map(x=>x.disabled),[false,true,true,false,false]);
   assert(gestureLayout.every(x=>x.visible&&x.ordered&&x.tiles===4&&Math.abs(x.heading-gestureLayout[0].heading)<=1&&Math.abs(x.toolbar-gestureLayout[0].toolbar)<=1),JSON.stringify(gestureLayout));
   console.log('PRESS_INSPECTOR_HEADER_OK: consistent heading, edit button, four tiles and icon region across assigned/empty single/double/hold');
+  const fullKeyAudit=await run(`(()=>{
+   const saved=clone(state),session=inspectorSession,tab=activePressTab,ids=[...new Set(CATALOG.flatMap(([,entries])=>entries.map(e=>e[0])))],out=[];
+   try{
+    state.selected=0;activePressTab='single';
+    for(const id of ids){
+     const item=newAction(id);if(!item)continue;
+     currentPage()[0]=item;inspectorSession=null;renderInspector();
+     const root=document.getElementById('inspector'),tiles=[...root.querySelectorAll('.press-tab-tile,.ii-save-tile')],cards=[...root.querySelectorAll('.sdk-state-icon')],visual=root.querySelector(':scope>.ii-icon-outline'),head=root.querySelector(':scope>.ii-action-controls');
+     const box=e=>{const r=e?.getBoundingClientRect();return r?[r.x,r.y,r.width,r.height].map(Math.round):null;};
+     out.push({id,tiles:tiles.map(box),cards:cards.map(box),visual:box(visual),head:box(head),scroll:root.scrollHeight-root.clientHeight});
+    }
+    return out;
+   }finally{state=saved;inspectorSession=session;activePressTab=tab;render();}
+  })()`);
+  assert(fullKeyAudit.length>=49,'Incomplete LCD catalogue audit');
+  const canonical=fullKeyAudit.find(x=>x.id==='hotkey');
+  assert(canonical?.tiles.length===4,'Missing common LCD reference');
+  for(const x of fullKeyAudit){
+   assert.equal(x.tiles.length,4,'LCD '+x.id+' missing fixed press/save cells');
+   assert(x.tiles.every((v,i)=>v&&v.every((n,j)=>Math.abs(n-canonical.tiles[i][j])<=1)), 'LCD '+x.id+' tile geometry: '+JSON.stringify(x));
+   assert(x.scroll<=1,'LCD '+x.id+' inspector overflow: '+JSON.stringify(x));
+  }
+  console.log('LCD_COMMON_LAYOUT_OK: '+JSON.stringify(fullKeyAudit.map(x=>({id:x.id,scroll:x.scroll,cards:x.cards.length}))));
 
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
@@ -1145,6 +1168,23 @@ app.whenReady().then(async()=>{
    assert.equal(await run("DeckCore.controlBinding(JSON.parse(inspectorSession?.snapshot||JSON.stringify(state)),16).target"),'volume');
    assert.equal(await run("typeof window.deckBridge.adjustBrightness"),'function');
    console.log('CONTROL_ASSIGN_OK: knob volume binding and native brightness IPC');
+   const knobLayoutAudit=await run(`(()=>{
+    const saved=clone(state),session=inspectorSession,tab=knobTab,gesture=controlGesture,out=[];
+    try{
+     for(const index of [16,17,18]){
+      state.selected=index;inspectorSession=null;
+      for(const mode of ['normal','held']){
+       knobTab=mode;controlGesture=mode==='held'?'holdLeft':'left';renderControlInspector();
+       const root=document.getElementById('inspector'),rect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round);};
+       out.push({index,mode,tiles:[...root.querySelectorAll('.control-tile-holder')].map(rect),props:rect(root.querySelector('.ii-knob-properties')),save:rect(root.querySelector('.inspector-save-bar')),scroll:root.scrollHeight-root.clientHeight});
+      }
+     }
+     return out;
+    }finally{state=saved;inspectorSession=session;knobTab=tab;controlGesture=gesture;render();}
+   })()`);
+   const knobRef=knobLayoutAudit[0];
+   assert(knobLayoutAudit.every(x=>x.tiles.length===3&&JSON.stringify(x.tiles)===JSON.stringify(knobRef.tiles)&&JSON.stringify(x.props)===JSON.stringify(knobRef.props)&&JSON.stringify(x.save)===JSON.stringify(knobRef.save)&&x.scroll<=1),'Knob layout: '+JSON.stringify(knobLayoutAudit));
+   console.log('KNOB_COMMON_LAYOUT_OK: '+JSON.stringify(knobLayoutAudit));
    // Verify a real HA compositor GIF and an independent frame-by-frame decode
    // of a complex stationary background with a moving strip.
    const haMoving=await run(`(async()=>{const a={type:'ha-toggle',title:'화장실 환풍기 동작 확인',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'},haState:'on'};return await window.iiTestDeviceImage(a,9);})()`);

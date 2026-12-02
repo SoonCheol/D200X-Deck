@@ -211,6 +211,10 @@ window.IIExternalAssignments={
   if(externalAt(state,slot)?.instanceId!==item.instanceId)return false;
   return window.deckBridge.externalPreview(slot,item.instanceId,gesture);
  },
+ removeKnob(index,binding){
+  if(inspectorSession?.dirty||!confirm('외부 노브 액션을 삭제하시겠습니까?'))return false;
+  const old=binding.down;binding.down=null;if(!persist(false)){binding.down=old;return false;}render();return true;
+ },
  renderKnob(root,index,binding){
   const item=binding.down;actionHeading(root,item);
   const area=document.createElement('div');area.className='ii-icon-outline';const message=document.createElement('p');message.className='hint';message.textContent='이 플러그인은 노브의 누름과 모든 회전 이벤트를 직접 처리합니다.';
@@ -438,7 +442,7 @@ window.iconLabCompositeFields=(fields,draft)=>{
  draw();
 };
 // All three press slots use the same heading, even before assignment.
-function actionHeading(root,item){
+function actionHeading(root,item,host=null){
  const row=document.createElement('div');row.className='ii-action-controls';
  const glyph=document.createElement('span');glyph.className='ii-current-action-icon';glyph.setAttribute('aria-hidden','true');
  if(isExternal(item)){const info=externalInfo(item);if(info?.a.iconData){const img=document.createElement('img');img.src=info.a.iconData;img.alt='';img.style.cssText='width:20px;height:20px;object-fit:contain';glyph.append(img);}else glyph.append(sourceMark(item.settings.runtime==='elgato-original'?'streamdeck':'ulanzi'));}
@@ -448,20 +452,32 @@ function actionHeading(root,item){
  if(!item)button.title='액션을 등록한 후 속성을 편집할 수 있습니다.';
  const notice=document.createElement('span');notice.id='ii-action-status';notice.setAttribute('role','status');notice.hidden=true;
  row.append(glyph,name,button,notice);
- const toolbar=root.querySelector(':scope > .action-layout-toolbar');if(toolbar)toolbar.before(row);else root.prepend(row);
+ const toolbar=root.querySelector(':scope > .action-layout-toolbar');if(host)host.append(row);else if(toolbar)toolbar.before(row);else root.prepend(row);
  return {row,button,notice};
 }
 window.iconLabEmptyPressInspector=root=>{
  actionHeading(root,null);
  const visual=root.querySelector(':scope > .inspector-visual-placeholder'),message=root.querySelector(':scope > .press-empty-message');
- if(visual&&message){visual.removeAttribute('aria-hidden');visual.append(message);}
+ if(visual){
+  message?.remove();root.classList.add('state-title-inspector');visual.removeAttribute('aria-hidden');visual.className='state-title-layout';
+  const section=document.createElement('section');section.className='inspector-icon-section';const cards=document.createElement('div');cards.className='sdk-state-icons';
+  for(const name of ['Key Up','Key Down']){
+   const {card,heading,preview}=createStateIconCard(name,'sdk-state-icon single-basic-disabled-card');card.inert=true;card.setAttribute('aria-disabled','true');
+   const row=document.createElement('div');row.className='state-title-control';
+   const check=document.createElement('input');check.type='checkbox';check.className='state-title-visible';check.disabled=true;const input=document.createElement('input');input.className='state-title-input';input.disabled=true;const style=document.createElement('button');style.type='button';style.className='state-title-style';style.textContent='T⌄';style.disabled=true;row.append(check,input,style);
+   const palette=document.createElement('button');palette.type='button';palette.className='key-background-trigger ii-key-palette';palette.innerHTML=II_KEY_COLOR_ICON;palette.disabled=true;preview.append(palette);
+   card.append(heading,row,iiKeyPreviewCell(preview),createStateIconButtons());cards.append(card);
+  }
+  section.append(cards);const preview=document.createElement('div');preview.className='preview';preview.inert=true;preview.setAttribute('aria-disabled','true');const card=document.createElement('div');card.className='action-preview-card';const title=document.createElement('strong');title.textContent='미리보기';const image=document.createElement('div');image.className='preview-key';card.append(title,image);const test=createInspectorCommand('▶ 실행',()=>{});test.className='action-preview-test';test.dataset.blocked='true';test.disabled=true;preview.append(card,test);visual.append(section,preview);
+ }
  window.iconLabArrangeInspector(root);
 };
-window.iconLabBindAction=(root,item,executeButton)=>{
- const {row,button,notice}=actionHeading(root,item);
+window.iconLabBindAction=(root,item,executeButton,host=null)=>{
+ const {row,button,notice}=actionHeading(root,item,host);
  if(isExternal(item)){const slot=state.selected;button.onclick=()=>void openExternalInspector(slot,item).catch(e=>status(String(e.message||e)));executeButton.dataset.blocked=String(!!window.IIExternalAssignments.availability(item));executeButton.disabled=executeButton.dataset.blocked==='true';return;}
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
+  if(item.type==='indicator'){openIndicatorProperties(root,item,session);return;}
   if(item.type==='fusion-command'){try{if(await window.IISettings.needsFusion()){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open('fusion',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;try{await window.IIFusion.open(item,session);}catch(e){status(String(e.message||e));}return;}
   if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item)){const gh=window.IIGitHub.isGitHub(item);try{if(await (gh?window.IISettings.needsGitHub():window.IISettings.needsHA())){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open(gh?'github':'ha',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;}
   if(document.querySelector('dialog.ii-action-dialog[open]'))return;
@@ -519,7 +535,42 @@ window.IIEditorDoubleClick={
   }else if(index>=14||item)runActionPreview('down');
  }
 };
-window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');const bindings=root.querySelector('.indicator-fixed-bindings');if(bindings&&toolbar)toolbar.before(bindings);if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual,:scope > .inspector-visual-placeholder');if(visual)visual.classList.add('ii-icon-outline');};
+function openIndicatorProperties(root,item,session){
+ if(document.querySelector('dialog.ii-action-dialog[open]')||!inspectorTargetCurrent(session,item))return;
+ const before=clone(state),dirty=session.dirty,holder=root.querySelector('.ii-indicator-number-settings');
+ if(!holder)return;
+ let confirmed=false;
+ orderedMultiDialog(item,()=>{confirmed=true;},true,{
+  fields(fields){
+   fields.classList.add('ii-indicator-dialog-fields');
+   fields.append(...Array.from(holder.children));
+  },
+  onClose(){
+   if(!confirmed){state=DeckCore.migrateState(before);inspectorSession=session;session.dirty=dirty;}
+   render();
+  }
+ });
+}
+window.iconLabKnobProperties=(root,item,test,gesture)=>{
+ const host=document.createElement('div');host.className='control-action-editor ii-knob-properties';root.append(host);
+ if(!item||!test){actionHeading(root,null,host);return;}
+ if(isExternal(item)){window.iconLabBindAction(root,item,test,host);return;}
+ const {button}=actionHeading(root,item,host),index=state.selected;
+ button.onclick=()=>{
+  const session=inspectorSession;
+  if(document.querySelector('dialog.ii-action-dialog[open]'))return;
+  if(item.type==='fusion-command'){void window.IIFusion.open(item,session).catch(e=>status(String(e.message||e)));return;}
+  orderedMultiDialog(item,draft=>{
+   if(state.selected!==index||DeckCore.controlAction(DeckCore.controlBinding(state,index),gesture)!==item||inspectorSession!==session)return;
+   item.settings=clone(draft.settings);persistInspectorChange();renderControlInspector();
+  },true);
+ };
+};
+window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope > .action-layout-toolbar'),grid=toolbar?.querySelector('.press-tabs-grid'),save=toolbar?.querySelector('.inspector-save-bar');if(root.classList.contains('indicator-inspector')){
+ const holder=document.createElement('div');holder.className='ii-indicator-number-settings';holder.hidden=true;
+ for(const [i,row] of Array.from(root.querySelectorAll('.indicator-number-row')).entries()){const title=document.createElement('strong');title.textContent=i===0?'Key Up 번호':'Key Down 번호';holder.append(title,row);}
+ root.append(holder);
+ }if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual,:scope > .inspector-visual-placeholder');if(visual)visual.classList.add('ii-icon-outline');};
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false)=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
