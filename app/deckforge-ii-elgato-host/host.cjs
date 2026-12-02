@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto'),{spawn}=require('node:child_process'),{EventEmitter}=require('node:events');
 const {SettingsStore}=require('../deckforge-ii-plugin-host/settings.cjs');
+const {createInspector}=require('../deckforge-ii-plugin-host/inspector.cjs');
 const uuid=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const clone=v=>JSON.parse(JSON.stringify(v));
@@ -48,17 +49,18 @@ class ElgatoNodeHost extends EventEmitter{
   if(this.current)throw Error('Host already started');
   const meta=inspectNodePackage(folder);
   if(Number(meta.version)!==this.nodeMajor)throw Error('Declared Node runtime not available');
-  const p={...meta,registration:randomUUID(),contexts:new Map(),server:null,child:null,socket:null,stopping:false};this.current=p;
+  const p={...meta,registration:randomUUID(),contexts:new Map(),inspectors:new Map(),server:null,child:null,socket:null,stopping:false};this.current=p;
   try{
-   p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>!info.origin});
+   p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>!info.origin||p.inspectors.has(info.origin)});
    await new Promise((ok,fail)=>{p.server.once('listening',ok);p.server.once('error',fail);});
    p.server.on('error',e=>this.emit('diagnostic',e.message));
-   const info={...clone(this.info),plugin:{uuid:p.manifest.UUID,version:p.manifest.Version}};
+   const info={...clone(this.info),plugin:{uuid:p.manifest.UUID,version:p.manifest.Version}};p.info=info;
    await new Promise((ok,fail)=>{
     let done=false;const finish=error=>{if(done)return;done=true;clearTimeout(timer);error?fail(error):ok();};
     const timer=setTimeout(()=>finish(Error('Plugin registration timeout')),this.connectTimeout);
     p.cancelStart=()=>finish(Error('Plugin start cancelled'));
-    p.server.on('connection',ws=>{
+    p.server.on('connection',(ws,req)=>{
+     if(req.headers.origin){this.inspectorSocket(p,ws,req.headers.origin);return;}
      ws.on('error',e=>this.emit('diagnostic',e.message));
      ws.on('message',raw=>{
       let m;try{m=JSON.parse(String(raw));if(!object(m))throw Error('Invalid message');}catch{ws.close(4400,'Invalid JSON');return;}
@@ -99,6 +101,7 @@ class ElgatoNodeHost extends EventEmitter{
  }
  unmount(id){
   const p=this.active(),c=p.contexts.get(id);if(!c)return false;
+  for(const i of p.inspectors.values())if(i.c===c)this.closeInspector(p,i);
   this.event(p,c,'willDisappear');p.contexts.delete(id);return true;
  }
  input(id,event,extra={}){
@@ -108,18 +111,81 @@ class ElgatoNodeHost extends EventEmitter{
   if(event==='dialRotate'&&(!Number.isInteger(extra.ticks)||!extra.ticks||typeof extra.pressed!=='boolean'))throw Error('Invalid dial rotation');
   this.event(p,c,event,event==='dialRotate'?{ticks:extra.ticks,pressed:extra.pressed}:{});
  }
+ // Official PI registration is independent of the plugin registration token.
+ async openInspector(id){
+  const p=this.active(),c=p.contexts.get(id);if(!c)throw Error('Unknown action context');
+  const a=p.actions.get(c.uuid),relative=a.PropertyInspectorPath??p.manifest.PropertyInspectorPath;
+  if(typeof relative!=='string'||!relative||!/\.html?$/i.test(relative))throw Error('No original HTML property inspector');
+  packageFile(p.root,relative);
+  for(const i of p.inspectors.values())if(i.c===c)this.closeInspector(p,i);
+  const handle=await createInspector({root:p.root,relative,query:{}});
+  if(this.current!==p||p.stopping||p.contexts.get(id)!==c){handle.close();throw Error('Action changed while opening inspector');}
+  const i={c,handle,registration:randomUUID(),socket:null};p.inspectors.set(handle.origin,i);
+  const info={...clone(p.info)},actionInfo={action:c.uuid,context:c.actionid,device:c.device,payload:this.payload(c,'willAppear')};
+  return {url:handle.url,origin:handle.origin,port:p.server.address().port,uuid:i.registration,registrationEvent:'registerPropertyInspector',info,actionInfo,close:()=>this.closeInspector(p,i)};
+ }
+ closeInspector(p,i){
+  if(p.inspectors.get(i.handle.origin)!==i)return;
+  p.inspectors.delete(i.handle.origin);
+  if(i.socket&&!p.stopping&&p.socket?.readyState===1)this.send(p,{event:'propertyInspectorDidDisappear',action:i.c.uuid,context:i.c.actionid,device:i.c.device});
+  i.handle.close();i.socket=null;
+ }
+ inspectorSocket(p,ws,origin){
+  const i=p.inspectors.get(origin);
+  if(!i||p.stopping||i.socket){ws.close(4403,'Unknown inspector');return;}
+  ws.on('error',e=>this.emit('diagnostic',e.message));
+  ws.on('message',raw=>{
+   let m;try{m=JSON.parse(String(raw));if(!object(m))throw Error('Invalid message');}catch{ws.close(4400,'Invalid JSON');return;}
+   if(i.socket!==ws){
+    if(p.inspectors.get(origin)!==i||i.socket||p.stopping||m.event!=='registerPropertyInspector'||m.uuid!==i.registration){ws.close(4403,'Unexpected inspector registration');return;}
+    i.socket=ws;i.handle.socket=ws;
+    this.send(p,{event:'propertyInspectorDidAppear',action:i.c.uuid,context:i.c.actionid,device:i.c.device});
+    return;
+   }
+   try{this.receiveInspector(p,i,m);}catch(e){this.emit('diagnostic',e.message);}
+  });
+  ws.on('close',()=>{if(i.socket===ws)this.closeInspector(p,i);});
+ }
+ sendInspector(i,m){if(i.socket?.readyState===1)i.socket.send(JSON.stringify(m));}
+ sendInspectorSettings(i,id){
+  const c=i.c;this.sendInspector(i,{event:'didReceiveSettings',action:c.uuid,context:c.actionid,device:c.device,payload:this.payload(c,'didReceiveSettings'),...(typeof id==='string'?{id}:{})});
+ }
+ globalMessage(p,id){return {event:'didReceiveGlobalSettings',payload:{settings:this.settings.getGlobal(p.manifest.UUID)},...(typeof id==='string'?{id}:{})};}
+ receiveInspector(p,i,m){
+  const c=i.c;
+  if(p.contexts.get(c.actionid)!==c||p.inspectors.get(i.handle.origin)!==i)throw Error('Inactive inspector context');
+  if(['getGlobalSettings','setGlobalSettings'].includes(m.event)){
+   if(m.context!==i.registration&&m.context!==p.registration)throw Error('Unknown inspector registration');
+   if(m.event==='getGlobalSettings')this.sendInspector(i,this.globalMessage(p,m.id));
+   else{
+    this.settings.setGlobal(p.manifest.UUID,m.payload);this.send(p,this.globalMessage(p));
+    for(const pi of p.inspectors.values())this.sendInspector(pi,this.globalMessage(p));
+   }
+   return;
+  }
+  if(m.context!==c.actionid||m.action!==c.uuid)throw Error('Inspector action context mismatch');
+  if(m.event==='getSettings'){this.sendInspectorSettings(i,m.id);return;}
+  if(m.event==='setSettings'){
+   this.settings.setAction(p.manifest.UUID,c,m.payload);c.settings=clone(m.payload);
+   this.event(p,c,'didReceiveSettings');this.sendInspectorSettings(i);
+   this.emit('settings',{context:c.actionid,settings:clone(c.settings)});return;
+  }
+  if(m.event==='sendToPlugin'){this.send(p,{event:'sendToPlugin',action:c.uuid,context:c.actionid,payload:m.payload});return;}
+  this.emit('diagnostic','Unsupported official inspector event '+String(m.event));
+ }
  receive(p,m){
   if(m.event==='logMessage')return;
   if(['getGlobalSettings','setGlobalSettings'].includes(m.event)){
    if(m.context!==p.registration)throw Error('Unknown plugin registration');
-   if(m.event==='setGlobalSettings')this.settings.setGlobal(p.manifest.UUID,m.payload);
-   else this.send(p,{event:'didReceiveGlobalSettings',payload:{settings:this.settings.getGlobal(p.manifest.UUID)},...(typeof m.id==='string'?{id:m.id}:{})});
+   if(m.event==='setGlobalSettings'){this.settings.setGlobal(p.manifest.UUID,m.payload);for(const i of p.inspectors.values())this.sendInspector(i,this.globalMessage(p));}
+   else this.send(p,this.globalMessage(p,m.id));
    return;
   }
   const c=p.contexts.get(m.context);
   if(!c){this.emit('diagnostic','Unknown action context for '+String(m.event));return;}
   if(m.event==='getSettings'){this.event(p,c,'didReceiveSettings',{},m.id);return;}
-  if(m.event==='setSettings'){this.settings.setAction(p.manifest.UUID,c,m.payload);c.settings=clone(m.payload);this.emit('settings',{context:c.actionid,settings:clone(c.settings)});return;}
+  if(m.event==='setSettings'){this.settings.setAction(p.manifest.UUID,c,m.payload);c.settings=clone(m.payload);for(const i of p.inspectors.values())if(i.c===c)this.sendInspectorSettings(i);this.emit('settings',{context:c.actionid,settings:clone(c.settings)});return;}
+  if(m.event==='sendToPropertyInspector'){for(const i of p.inspectors.values())if(i.c===c)this.sendInspector(i,{event:m.event,action:c.uuid,context:c.actionid,payload:m.payload});return;}
   if(m.event==='setState'){
    if(!Number.isInteger(m.payload?.state)||m.payload.state<0||m.payload.state>=c.states)throw Error('Invalid action state');
    c.state=m.payload.state;
@@ -135,6 +201,7 @@ class ElgatoNodeHost extends EventEmitter{
   p.stopping=true;p.cancelStart?.();
   p.stopPromise=(async()=>{
    try{
+    for(const i of p.inspectors.values())this.closeInspector(p,i);
     for(const ws of p.server?.clients||[])ws.terminate();
     if(p.child?.pid&&p.child.exitCode===null&&p.child.signalCode===null){
      const child=p.child;
