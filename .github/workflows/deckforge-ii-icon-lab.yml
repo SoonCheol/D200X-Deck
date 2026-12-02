@@ -23,5 +23,9 @@ jobs:
         run: node app/deckforge-ii-seal/verify.cjs
       - name: Verify independent file association dispatch
         run: node --test app/deckforge-ii-icon-lab/windows-file-open.test.cjs
+      - name: Verify independent program requests
+        run: node --test app/deckforge-ii-icon-lab/windows-program.test.cjs
+      - name: Compile independent program helper and exercise real Windows processes
+        run: node app/deckforge-ii-icon-lab/windows-program-verify.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
