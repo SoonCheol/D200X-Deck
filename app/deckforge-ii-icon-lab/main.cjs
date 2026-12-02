@@ -265,9 +265,9 @@ app.whenReady().then(async()=>{
   if(externalRuntime)return externalRuntime;
   const {createExternalRuntime}=require('./external/external-runtime.cjs');
   const {shell,Notification}=require('electron');
-  const userData=app.getPath('userData'),{ElgatoFleet}=require('./elgato/fleet.cjs'),{createElgatoRegistry}=require('./elgato/registry.cjs'),{createMixedRouting}=require('./elgato/mixed-routing.cjs'),{createBundledNodeResolver}=require('./elgato/node-runtime.cjs');
+  const userData=app.getPath('userData'),{ElgatoFleet}=require('./elgato/fleet.cjs'),{createElgatoRegistry}=require('./elgato/registry.cjs'),{createMixedRouting}=require('./elgato/mixed-routing.cjs'),{createBundledNodeResolver,bundledNodeRoot}=require('./elgato/node-runtime.cjs');
   const registrationInfo={application:{font:'Arial',language:'en',platform:'windows',platformVersion:require('node:os').release(),version:'7.1.0'},colors:{buttonMouseOverBackgroundColor:'#444444',buttonPressedBackgroundColor:'#555555',buttonPressedBorderColor:'#999999',buttonPressedTextColor:'#ffffff',highlightColor:'#ffffff'},devicePixelRatio:1,devices:[{id:'deckforge-ii-virtual',name:'DeckForge II',size:{columns:5,rows:3},type:0}]};
-  const elgatoHost=new ElgatoFleet({WebSocketServer,registrationInfo,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:createBundledNodeResolver(path.join(__dirname,'elgato-node'))});
+  const elgatoHost=new ElgatoFleet({WebSocketServer,registrationInfo,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:createBundledNodeResolver(bundledNodeRoot(__dirname))});
   const elgatoManagement={createMixedRouting,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
   externalRuntime=createExternalRuntime({userData,elgatoManagement,WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./editor/hotkey-keys.js'),language:'ko',log,showWindows:!selfTest,
    sendHotkey:keys=>selfTest?(log('external-test-hotkey',{keys}),true):windowsAction('send-hotkey',{keys}),
@@ -397,7 +397,9 @@ app.whenReady().then(async()=>{
  // Verify the real startup geometry before enlarging the hidden test window
  // for the existing full-height interaction suite.
  if(selfTest){
-  const bundledNode=require('./elgato/node-runtime.cjs').createBundledNodeResolver(path.join(__dirname,'elgato-node'));
+  const {createBundledNodeResolver:resolveBundledNode,bundledNodeRoot:physicalNodeRoot}=require('./elgato/node-runtime.cjs');
+  assert.equal(physicalNodeRoot(path.join(__dirname,'app.asar')),path.join(__dirname,'app.asar.unpacked','elgato-node'));
+  const bundledNode=resolveBundledNode(physicalNodeRoot(__dirname));
   assert.equal(bundledNode(20).nodeMajor,20);assert.equal(bundledNode(24).nodeMajor,24);assert.throws(()=>bundledNode(22),/Unsupported declared/);
   assert.equal(typeof require('./elgato/fleet.cjs').ElgatoFleet,'function');
   assert.equal(typeof require('./elgato/mixed-routing.cjs').createMixedRouting,'function');
