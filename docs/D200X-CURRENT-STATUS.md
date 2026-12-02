@@ -3,7 +3,7 @@
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
 - 0.3.51 소스: Ulanzi #25/Elgato #19 성공, MIXED_NATIVE_AUTO_RECOVERY_OK 확인. 공통 자동 복구 본체 연결(60초 2회, 페이지 변경·철회·삭제 취소). II USB 공통 전송부 절전/재연결 중 입력 보류, 깨우기·기존 hold 뗌 억제, 화면 전송 완료 후 입력 재개, 가상 반복 12회 회귀 추가. UI 배치/원본 변경 없음. Windows #104/Ulanzi #26 성공(가상 12회, II_DEVICE_RESTORE_INPUT_OK); 설치본 0.3.51 배포, 물리 USB/실기 미확인.
 - 내장 액션 후속: Action Dispatch #1 성공(35/35, MULTI_ALLOWED 32개). 0.3.52 소스: HA/GitHub/Fusion 연결 조회 대기 중 페이지·액션·누름 슬롯 변경/비활성·편집·취소 시 이전 동작 방지. 실제 II 실행 진입점 모의 회귀(탐색/복합/직접 연동/장치/타이머 위임 및 잘못된 대상 차단) 추가, UI/제조사 원본 변경 없음. Action Dispatch #2 성공(40/40); Windows #105 진행 중, 설치본·실기 미확인.
-- 혼합 호스트 후속: 40회 반복 페이지 전환, 120회 유효 버튼 입력, 8회 일시정지/재연결 게이트, 임시 액션 삭제 후 설정·컨텍스트 수 유지 및 양쪽 프로세스 동일성 회귀 추가. 신규 CI 미확인; 다시간/물리 실기 별도. Dice/Elgato Excel 동일 원본 미확보.
+- 혼합 호스트 후속: 40회 반복 페이지 전환, 120회 유효 버튼 입력, 8회 일시정지/재연결 게이트, 임시 액션 삭제 후 설정·컨텍스트 수 유지 및 양쪽 프로세스 동일성 회귀 추가. Elgato #20 성공(MIXED_NATIVE_CHURN_OK); 다시간/물리 실기 별도. Dice/Excel 동일 원본 미확보. II 실기 게이트·읽기 전용 원본 식별 절차: docs/DECKFORGE-II-REAL-VERIFICATION.md.
 - 0.3.50 소스: 실행 버튼 점검 후 HA 실제 UI 클릭→모의 서버 HTTP OFF/ON 회귀 추가, 복합 밝기 하위 액션 연결 시 허용, 외부 미처리/대상 변경 실패 안내, Fusion 노브의 계획 unsupported 경로에 기존 명령 실행 함수 연결. UI 배치 변경 없음. NAS 꺼짐으로 HA 연결 시간초과 사용자 확인, HA 네트워크 설정 변경 없음. Windows #103 성공, HA_PREVIEW_RUN_OK 로그 확인; 실기 미확인.
 - 0.3.49 소스: Elgato #14 $C1 실패 원인: 고정 공식 Layout Previews 원본 built-in-layout.ts의 imgs/actions/layout/layout.svg가 원본 트리에 없음. 공통 encoder feedback 이미지 오류 격리/진단, 이전 유효 이미지 또는 기본 아이콘 유지, 제목/숫자 독립 적용. 원본 수정/UUID 예외 없음. 실제 원본 및 유효 이미지 후 오류 회귀 추가. Windows #102/Elgato #15 성공; 실기 미확인.
 - 0.3.48 소스: 업데이트 다운로드 중단 시 최대 3회 자동 재시도, 동일 요청 내 Range 이어받기 및 범위 검증, Range 무시 시 처음부터 안전 재수신, 120초 유휴 타임아웃, 전체 10분 제한 제거, 최종 SHA-256/크기 검사 및 기존 롤백 보존. 중단/재시도/이어받기 회귀 시험 추가. Windows #101 성공; 사용자 PC 미확인.
