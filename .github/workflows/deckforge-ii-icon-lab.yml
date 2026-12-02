@@ -233,6 +233,7 @@ jobs:
           if ($lines -notmatch 'ELGATO_BUNDLED_NODE_OK:') { throw 'Packaged Elgato runtime evidence missing' }
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
           if ($lines -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Bundled Fusion menu evidence missing' }
+          if ($lines -notmatch 'ELGATO_EDITOR_LAYOUT_PROJECTION_OK:') { throw 'Packaged layout projection evidence missing' }
           if ($lines -notmatch 'ELGATO_EDITOR_ENCODER_OK:') { throw 'Packaged encoder evidence missing' }
           if ($lines -notmatch 'ELGATO_EDITOR_KEYPAD_OK:') { throw 'Packaged mixed editor keypad evidence missing' }
           if ($lines -notmatch 'ELGATO_EDITOR_MANAGEMENT_OK:') { throw 'Packaged Elgato management evidence missing' }
@@ -269,6 +270,7 @@ jobs:
           if ((Get-Content $stdout -Raw) -notmatch 'SDK_STARTUP_RECOVERY_OK:') { throw 'Installer SDK startup recovery evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_BUNDLED_NODE_OK:') { throw 'Installer Elgato runtime evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Installer bundled Fusion menu evidence missing' }
+          if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_EDITOR_LAYOUT_PROJECTION_OK:') { throw 'Installer layout projection evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_EDITOR_ENCODER_OK:') { throw 'Installer encoder evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_EDITOR_KEYPAD_OK:') { throw 'Installer mixed editor keypad evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_EDITOR_MANAGEMENT_OK:') { throw 'Installer Elgato management evidence missing' }

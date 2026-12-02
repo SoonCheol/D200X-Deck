@@ -1503,6 +1503,16 @@ app.whenReady().then(async()=>{
        fake.emit('key',{kind:2,index:17,state:0});
        await until("window.D200XKnobInfo()[0]?.title?.endsWith('50')");
        assert.equal(externalRuntime.readSettings([descriptor])[0].value,50);
+       const customId='elgato::'+installed.uuid+'::'+installed.uuid+'.custom-layout';
+       assert(await run("window.IIExternalAssignments.assign("+JSON.stringify(customId)+",17,true)"));
+       await until("!window.D200XPageEntryPending()&&("+frameExpr(17)+")?.originalLayout==='layouts/custom-layout-1.json'");
+       fake.emit('key',{kind:2,index:18,state:3});
+       await until("("+frameExpr(17)+")?.originalLayout==='layouts/custom-layout-2.json'&&window.D200XKnobInfo()[1]?.icon?.startsWith('data:image/png;base64,')");
+       const dog=await run("window.D200XKnobInfo()[1].icon");
+       fake.emit('key',{kind:2,index:18,state:3});
+       await until("("+frameExpr(17)+")?.originalLayout==='layouts/custom-layout-3.json'&&window.D200XKnobInfo()[1]?.title?.endsWith('50')&&window.D200XKnobInfo()[1]?.icon?.startsWith('data:image/svg+xml;base64,')");
+       assert.notEqual(await run("window.D200XKnobInfo()[1].icon"),dog);
+       console.log('ELGATO_EDITOR_LAYOUT_PROJECTION_OK: original custom layout image and value through existing wide feedback');
        console.log('ELGATO_EDITOR_ENCODER_OK: original Layout Previews on existing D200X knob, wide feedback and physical input simulator');
       }finally{
        await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(before)+"));inspectorSession=null;persist();render();true;");

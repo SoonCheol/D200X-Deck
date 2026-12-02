@@ -62,6 +62,32 @@ async function main(){
    assert.deepEqual((await router.reconcile('dial-away',[])).errors,[]);
    assert.deepEqual((await router.reconcile('dial-back',[dial])).errors,[]);
    await until(()=>read()===50&&title()?.endsWith('50'),'encoder page return');
+   const custom={...dial,slot:17,actionUUID:layouts.uuid+'.custom-layout',instanceId:randomUUID(),settings:{value:0}};
+   const built={...dial,slot:18,actionUUID:layouts.uuid+'.built-in-layout',instanceId:randomUUID(),settings:{value:0}};
+   assert.deepEqual((await router.reconcile('layouts',[dial,custom,built])).errors,[]);router.displayedPage('layouts');
+   const current=slot=>frames.get(slot)?.frame;
+   const rotate=(slot,state=3)=>assert(router.input({index:slot+1,kind:2,state},'layouts'));
+   rotate(17);await until(()=>current(17)?.originalLayout==='layouts/custom-layout-2.json'&&current(17)?.feedback?.icon?.image?.startsWith('data:image/png;base64,'),'original custom pixmap');
+   const dog=current(17).feedback.icon.image;
+   rotate(17);await until(()=>current(17)?.originalLayout==='layouts/custom-layout-3.json'&&current(17)?.feedback?.title?.text?.endsWith('50')&&current(17)?.feedback?.icon?.image?.startsWith('data:image/svg+xml;base64,'),'custom gauge and pixmap');
+   assert.notEqual(current(17).feedback.icon.image,dog);
+   rotate(17);await until(()=>current(17)?.originalLayout==='layouts/custom-layout-4.json'&&current(17)?.feedback?.icon?.image?.startsWith('data:image/svg+xml;base64,')&&current(17)?.feedback?.title?.text?.endsWith('0'),'custom multiple items');
+   for(const expected of ['$A0','$A1','$B1','$B2','$C1']){
+    rotate(18);await until(()=>current(18)?.originalLayout===expected&&current(18)?.feedback?.title?.text?.includes('Layout '+expected),'original built-in '+expected);
+   }
+   await until(()=>current(18)?.feedback?.title?.text?.endsWith('25 · 75')&&current(18)?.feedback?.icon?.image?.startsWith('data:image/svg+xml;base64,'),'numbered built-in indicators and icon');
+   const {ElgatoFrames}=require('./frames.cjs'),meta=eHost.lookup(layouts.uuid).meta;
+   const direct=new ElgatoFrames(meta.root,meta.actions.get(custom.actionUUID),'','Encoder');
+   direct.apply('setFeedbackLayout',{layout:'layouts/custom-layout-2.json'});
+   assert.throws(()=>direct.apply('setFeedbackLayout',{layout:'../missing.json'}));
+   assert.equal(direct.snapshot().originalLayout,'layouts/custom-layout-2.json');
+   direct.apply('setFeedback',{'my-image':'imgs/actions/custom-layout/doggo.png'});
+   assert.equal(direct.snapshot().feedback.icon.image,dog);
+   direct.apply('setFeedback',{'my-image':{enabled:false}});
+   assert.notEqual(direct.snapshot().feedback.icon.image,dog);
+   direct.apply('setFeedbackLayout',{layout:'layouts/custom-layout-3.json'});
+   assert(direct.snapshot().feedback.title.text.endsWith('50'));
+   console.log('ELGATO_LAYOUT_PROJECTION_OK: original custom layout keys, images and gauge values, built-in numbered fields, safe layout transitions');
    console.log('ELGATO_NATIVE_ENCODER_OK: unchanged Layout Previews, official dial input and projected feedback, persisted settings');
   }
   console.log('MIXED_NATIVE_ROUTER_OK: original Ulanzi Probe and Elgato Counter, one page router, separate trust and storage, isolated key events and frames, page move, revocation and deletion');
