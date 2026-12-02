@@ -15,7 +15,8 @@ async function main(){
  const eHost=new ElgatoFleet({WebSocketServer,registrationInfo:info,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:bundled||undefined});
  const eRegistry=createElgatoRegistry({userData,host:eHost});
  const mixed=createMixedRouting({ulanzi:{host:uHost,registry:uRegistry,visuals:uVisuals},elgato:{host:eHost,registry:eRegistry,visuals:eHost.visuals}});
- const router=new PageRouter(mixed),frames=new Map();
+ const router=new PageRouter(mixed),frames=new Map(),stops=[];
+ mixed.host.on('plugin-stopped',(uuid,reason)=>stops.push({uuid,reason}));
  router.on('frame',v=>frames.set(v.slot,v));router.on('removed',v=>frames.delete(v.slot));
  const press=(slot,token)=>{assert(router.input({index:slot,kind:1,pressed:true},token));assert(router.input({index:slot,kind:1,pressed:false},token));};
  try{
@@ -57,6 +58,7 @@ async function main(){
   assert(oldChild.kill(),'failed to terminate test Counter');
   await until(()=>!eHost.plugins.has(e.uuid)&&!router.active.has(2)&&!frames.has(2),'crashed plugin context removed');
   assert.equal(uHost.plugins.get(u.uuid),surviving);
+  assert.deepEqual(stops,[{uuid:e.uuid,reason:'unexpected'}]);
   press(0,'p2');await until(()=>title(0,'2'),'Ulanzi remains available after Elgato child exit');
   assert.deepEqual((await router.reconcile('recovery',[a,moved])).errors,[]);
   router.displayedPage('recovery');
@@ -75,6 +77,7 @@ async function main(){
   assert(oldProbe.kill(),'failed to terminate test Probe');
   await until(()=>!uHost.plugins.has(u.uuid)&&!router.active.has(0)&&!router.active.has(3)&&!frames.has(0)&&!frames.has(3),'all crashed Probe contexts removed');
   assert.equal(eHost.lookup(e.uuid).host.current.child,liveCounter);
+  assert.deepEqual(stops,[{uuid:e.uuid,reason:'unexpected'},{uuid:u.uuid,reason:'unexpected'}]);
   press(2,'probe-before-exit');await until(()=>title(2,'12'),'Elgato remains available after Ulanzi child exit');
   assert.deepEqual((await router.reconcile('probe-recovery',[a,moved,config])).errors,[]);
   router.displayedPage('probe-recovery');
@@ -84,6 +87,8 @@ async function main(){
   press(0,'probe-recovery');await until(()=>title(0,'1'),'restarted Probe input');
   console.log('MIXED_NATIVE_ULANZI_RECOVERY_OK: Probe child exit, context cleanup, surviving Elgato process, explicit reconciliation and saved settings');
   await mixed.registry.setTrusted(e.uuid,false);assert.equal(eHost.plugins.size,0);assert.equal(uHost.plugins.size,1);assert(!router.active.has(2));
+  assert.deepEqual(stops,[{uuid:e.uuid,reason:'unexpected'},{uuid:u.uuid,reason:'unexpected'},{uuid:e.uuid,reason:'requested'}]);
+  console.log('MIXED_NATIVE_STOP_REASON_OK: unexpected child exits distinguished from explicit trust revocation');
   press(0,'probe-recovery');await until(()=>title(0,'2'),'other engine continues after revocation');
   assert.notEqual(uRegistry.root,eRegistry.root);assert.notEqual(uRegistry.trustFile,eRegistry.trustFile);
   assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId,config.instanceId]})).errors,[]);

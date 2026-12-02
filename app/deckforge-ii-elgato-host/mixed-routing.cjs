@@ -76,9 +76,9 @@ function createMixedRouting({ulanzi,elgato}){
  visuals.get=c=>{const row=contextOwners.get(key(c));return row?row.e.visuals.get(c):null;};
  for(const e of engines){
   bind(e.visuals,'frame',v=>{const row=contextOwners.get(key(v.context));if(row?.e===e&&row.id===v.plugin)visuals.emit('frame',v);});
-  bind(e.host,'plugin-stopped',id=>{
+  bind(e.host,'plugin-stopped',(id,reason)=>{
    for(const [k,row] of contextOwners)if(row.e===e&&row.id===id)contextOwners.delete(k);
-   if(owner.get(norm(id))===e)host.emit('plugin-stopped',id);
+   if(owner.get(norm(id))===e)host.emit('plugin-stopped',id,reason);
   });
  }
  return {host,registry,visuals,close(){for(const [emitter,event,fn] of listeners)emitter.off(event,fn);contextOwners.clear();owner.clear();visuals.removeAllListeners();host.removeAllListeners();}};

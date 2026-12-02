@@ -21,11 +21,11 @@ class ElgatoFleet extends EventEmitter{
   const runtime=this.resolveNode?this.resolveNode(meta.version):{};
   const host=new ElgatoNodeHost({...this.options,...runtime,settingsStore:this.settings}),record={host,meta};
   host.on('diagnostic',message=>this.emit('diagnostic',{plugin:id,message}));
-  host.on('stopped',()=>{
+  host.on('stopped',(_uuid,reason)=>{
    if(this.plugins.get(id)!==record)return;
    this.plugins.delete(id);
    for(const [k,m] of this.contexts)if(m.plugin===id)this.contexts.delete(k);
-   this.emit('plugin-stopped',id);
+   this.emit('plugin-stopped',id,reason);
   });
   host.on('visual',v=>{
    const m=[...this.contexts.values()].find(m=>m.plugin===id&&m.context.actionid===v.context&&m.visible);

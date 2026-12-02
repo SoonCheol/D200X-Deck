@@ -83,7 +83,7 @@ class UlanziHost extends EventEmitter{
       if(m.code!==undefined)return; // SDK acknowledgements are not plugin commands.
       try{this._receive(p,m);}catch(e){this._report(p,e.message);}
      });
-     ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this._report(p,'Plugin disconnected');void this.stop(p.uuid);}}});
+     ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this._report(p,'Plugin disconnected');void this.stop(p.uuid,'unexpected');}}});
     });
     if(p.runtime==='html'){
      p.mainLaunch=this._launchHTML(p);
@@ -94,8 +94,8 @@ class UlanziHost extends EventEmitter{
      const env={...process.env};
      if(process.versions.electron&&this.node===process.execPath)env.ELECTRON_RUN_AS_NODE='1';
      p.child=spawn(this.node,[p.entry,'127.0.0.1',String(p.server.address().port),this.language],{cwd:p.root,env,stdio:'ignore',windowsHide:true});
-     p.child.once('error',e=>{finish(e);this._report(p,e.message);if(!p.stopping)void this.stop(p.uuid);});
-     p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited before registration'));this.emit('exit',{plugin:p.uuid,code,signal});if(!p.stopping)void this.stop(p.uuid);});
+     p.child.once('error',e=>{finish(e);this._report(p,e.message);if(!p.stopping)void this.stop(p.uuid,'unexpected');});
+     p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited before registration'));this.emit('exit',{plugin:p.uuid,code,signal});if(!p.stopping)void this.stop(p.uuid,'unexpected');});
     }catch(e){finish(e);}
    });
    if(p.mainLaunch)await p.mainLaunch;
@@ -120,8 +120,8 @@ class UlanziHost extends EventEmitter{
    const origin=handle.origin;
    win.webContents.on('will-navigate',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
    win.webContents.on('will-redirect',(e,url)=>{if(new URL(url).origin!==origin)e.preventDefault();});
-   win.webContents.on('render-process-gone',(_e,details)=>{this._report(p,'HTML main renderer gone: '+details.reason);if(!p.stopping)void this.stop(p.uuid);});
-   win.once('closed',()=>{handle.close();if(!p.stopping)void this.stop(p.uuid);});
+   win.webContents.on('render-process-gone',(_e,details)=>{this._report(p,'HTML main renderer gone: '+details.reason);if(!p.stopping)void this.stop(p.uuid,'unexpected');});
+   win.once('closed',()=>{handle.close();if(!p.stopping)void this.stop(p.uuid,'unexpected');});
    await win.loadURL(handle.url);
    if(p.stopping)throw Error('Start cancelled');
   }catch(e){
@@ -261,7 +261,7 @@ class UlanziHost extends EventEmitter{
   // No unimplemented request may report success or execute an OS action.
   this.emit('unhandled',{plugin:p.uuid,cmd:m.cmd});
  }
- async stop(uuid){
+ async stop(uuid,reason='requested'){
   const p=this.plugins.get(uuid);if(!p)return;
   if(p.stopPromise)return p.stopPromise;
   p.stopping=true;p.cancelStart?.();
@@ -279,7 +279,7 @@ class UlanziHost extends EventEmitter{
     });
    }
    if(p.server)await new Promise(resolve=>p.server.close(()=>resolve()));
-   p.contexts.clear();if(this.plugins.get(uuid)===p)this.plugins.delete(uuid);this.emit('plugin-stopped',p.uuid);
+   p.contexts.clear();if(this.plugins.get(uuid)===p)this.plugins.delete(uuid);this.emit('plugin-stopped',p.uuid,reason);
   })();return p.stopPromise;
  }
  async close(){this.closed=true;await Promise.all([...this.plugins.keys()].map(uuid=>this.stop(uuid)));}

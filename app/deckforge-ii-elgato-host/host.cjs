@@ -70,11 +70,11 @@ class ElgatoNodeHost extends EventEmitter{
       }
       try{this.receive(p,m);}catch(e){this.emit('diagnostic',e.message);}
      });
-     ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this.emit('diagnostic','Plugin disconnected');void this.stop();}}});
+     ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this.emit('diagnostic','Plugin disconnected');void this.stop('unexpected');}}});
     });
     p.child=spawn(this.node,['--enable-source-maps','--no-global-search-paths',p.entry,'-port',String(p.server.address().port),'-pluginUUID',p.registration,'-registerEvent','registerPlugin','-info',JSON.stringify(info)],{cwd:p.root,stdio:['ignore','ignore','ignore'],windowsHide:true});
-    p.child.once('error',e=>{finish(e);if(!p.stopping)void this.stop();});
-    p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited: '+code+' '+signal));if(!p.stopping)void this.stop();});
+    p.child.once('error',e=>{finish(e);if(!p.stopping)void this.stop('unexpected');});
+    p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited: '+code+' '+signal));if(!p.stopping)void this.stop('unexpected');});
    });
    p.cancelStart=null;
    if(p.stopping)throw Error('Plugin start cancelled');
@@ -197,7 +197,7 @@ class ElgatoNodeHost extends EventEmitter{
   }
   this.emit('diagnostic','Unsupported official event '+String(m.event));
  }
- async stop(){
+ async stop(reason='requested'){
   const p=this.current;if(!p)return;
   if(p.stopPromise)return p.stopPromise;
   p.stopping=true;p.cancelStart?.();
@@ -214,7 +214,7 @@ class ElgatoNodeHost extends EventEmitter{
      });
     }
     if(p.server)await new Promise(resolve=>p.server.close(()=>resolve()));
-   }finally{p.contexts.clear();if(this.current===p){this.current=null;this.emit('stopped',p.manifest.UUID);}}
+   }finally{p.contexts.clear();if(this.current===p){this.current=null;this.emit('stopped',p.manifest.UUID,reason);}}
   })();return p.stopPromise;
  }
 }
