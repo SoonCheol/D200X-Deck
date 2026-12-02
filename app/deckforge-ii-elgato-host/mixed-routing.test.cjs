@@ -129,6 +129,51 @@ async function main(){
   await router.stopOperation(u.uuid,()=>mixed.registry.setTrusted(u.uuid,false));
   await sleep(650);assert(!uHost.plugins.has(u.uuid));assert(!router.active.has(0));assert(!router.recoveries.has(u.uuid));
   console.log('MIXED_NATIVE_AUTO_RECOVERY_OK: both original processes, persisted settings, isolated restart, rolling budget, page cancellation and trust revocation');
+  // Repeated page visits, temporary action deletion and reconnect gates with
+  // the same two native processes. This is bounded churn, not a multi-hour soak.
+  await mixed.registry.setTrusted(u.uuid,true);await mixed.registry.setTrusted(e.uuid,true);
+  const steadyA={...a,instanceId:randomUUID()},steadyB={...b,instanceId:randomUUID()};
+  const steady=[steadyA,steadyB];
+  const enter=async(token,entries,deleted=[])=>{
+   frames.clear();const result=await router.reconcile(token,entries,{deleted});
+   assert.deepEqual(result.errors,[]);router.displayedPage(token);
+  };
+  await enter('steady',steady);
+  await until(()=>title(0,'0')&&title(1,'0'),'churn baseline');
+  const steadyProbe=uHost.plugins.get(u.uuid),steadyCounter=eHost.lookup(e.uuid).host.current.child;
+  const baseline={mounted:router.mounted.size,ulanzi:steadyProbe.contexts.size,elgato:eHost.contexts.size,visuals:uVisuals.items.size};
+  const initialStops=stops.length;
+  const ctx=v=>({uuid:v.actionUUID,actionid:v.instanceId});
+  for(let round=1;round<=40;round++){
+   const token='churn-'+round,scratchU={...config,instanceId:randomUUID(),settings:{label:'round '+round}},scratchE={...b,slot:4,instanceId:randomUUID()};
+   uHost.settings.setAction(u.uuid,ctx(scratchU),scratchU.settings);
+   await enter(token,[...steady,scratchU,scratchE]);
+   await until(()=>title(0,String(round-1))&&title(1,String((round-1)*2))&&title(3,'round '+round)&&title(4,'0'),'churn mount '+round);
+   // Offline, paused, and old page tokens must not increment the counters.
+   if(round%5===0){
+    router.status({connected:true,paused:true});press(0,token);press(1,token);
+    router.status({connected:false});press(0,token);press(1,token);
+    router.status({connected:true,inputSuspended:true});press(0,token);press(1,token);
+    router.status({connected:true});press(0,token);press(1,token);
+    router.displayedPage(token);
+   }
+   press(0,'obsolete');press(1,'obsolete');
+   press(0,token);press(1,token);press(4,token);
+   await until(()=>title(0,String(round))&&title(1,String(round*2))&&title(4,'2'),'churn input '+round);
+   assert(Object.keys(eHost.settings.getAction(e.uuid,ctx(scratchE))).length>0,'Counter settings saved before deletion');
+   await enter(token+'-return',steady,[scratchU.instanceId,scratchE.instanceId]);
+   await until(()=>title(0,String(round))&&title(1,String(round*2)),'churn return '+round);
+   assert.deepEqual(uHost.settings.getAction(u.uuid,ctx(scratchU)),{});
+   assert.deepEqual(eHost.settings.getAction(e.uuid,ctx(scratchE)),{});
+   assert.equal(router.mounted.size,baseline.mounted);assert.equal(steadyProbe.contexts.size,baseline.ulanzi);
+   assert.equal(eHost.contexts.size,baseline.elgato);assert.equal(uVisuals.items.size,baseline.visuals);
+   assert.equal(router.active.size,2);assert.equal(router.held.size,0);assert.equal(router.blocked.size,0);
+   assert.equal(uHost.plugins.get(u.uuid),steadyProbe);assert.equal(eHost.lookup(e.uuid).host.current.child,steadyCounter);
+   assert.equal(stops.length,initialStops);
+  }
+  await enter('churn-clean',[],steady.map(v=>v.instanceId));
+  assert.equal(router.active.size,0);assert.equal(router.mounted.size,baseline.mounted-2);
+  console.log('MIXED_NATIVE_CHURN_OK: 40 repeated page cycles, 120 valid presses, eight pause/reconnect gates, deleted settings and context counts, unchanged children');
   if(process.argv[6]){
    const layouts=mixed.registry.install(path.resolve(process.argv[6]));
    await mixed.registry.setTrusted(layouts.uuid,true);
