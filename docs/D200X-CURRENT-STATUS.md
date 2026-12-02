@@ -1,8 +1,9 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
-- Elgato 04: 공식 CLI .streamDeckPlugin 단일 .sdPlugin ZIP 규격, 원본 파일 SHA256 검증 설치/백업/복원·중복/경로 충돌 거부·신뢰 분리. Ulanzi 기존 레지스트리 기본값 보존, Elgato 전용 경로/설정. Counter 원본 빌드 파일로 구성한 ZIP+실제 Node 실행 시험 추가; CI 미확인. Node만, EXE/HTML 및 본체 후속.
-- 0.3.31 소스: 사용자 승인 빈 속성 영역 안내 문구 제거, 기존 DeckForge 앱 PNG+DeckForge II 글자(34px/22px, opacity .48), 빈 상태만 표시. 기존 I과 동일 PNG blob 재사용, 기존 ICO 생성 스크립트, II 창/portable/NSIS 설치·제거 아이콘 지정, EXE 리소스 편집 활성(서명 강제 없음), 기존 트레이 아이콘 및 II 앱 ID 유지. 실제 UI/EXE 아이콘 자동 검증 추가. CI/사용자 화면 미확인. Elgato #4 실제 PI 성공; 설치 관리 후속.
+- 0.3.32 소스: 사용자 로고 아이콘 축소 요청. 하단 빈 속성 영역 아이콘 34→26px, 간격 11→8px, 글자 22px/불투명도 .48/기존 UI 및 앱 아이콘 유지. 실제 DOM 크기 회귀 추가; CI 미확인.
+- Elgato 04: 공식 CLI .streamDeckPlugin 단일 .sdPlugin ZIP 규격, 원본 파일 SHA256 검증 설치/백업/복원·중복/경로 충돌 거부·신뢰 분리. Ulanzi 기존 레지스트리 기본값 보존, Elgato 전용 경로/설정. Counter 원본 빌드 파일로 구성한 ZIP+실제 Node 실행 시험 추가; #5 원본 설치·백업·복원 성공, Ulanzi #19 회귀 성공. Node만, EXE/HTML 및 본체 후속.
+- 0.3.31 소스: 사용자 승인 빈 속성 영역 안내 문구 제거, 기존 DeckForge 앱 PNG+DeckForge II 글자(34px/22px, opacity .48), 빈 상태만 표시. 기존 I과 동일 PNG blob 재사용, 기존 ICO 생성 스크립트, II 창/portable/NSIS 설치·제거 아이콘 지정, EXE 리소스 편집 활성(서명 강제 없음), 기존 트레이 아이콘 및 II 앱 ID 유지. 실제 UI/EXE 아이콘 자동 검증 추가. #82 시험/설치본 성공, 릴리스 403; 주석만 수정한 #83 최종 배포 성공, 원인 미확정. Elgato #4 실제 PI 성공; 설치 관리 후속.
 - 0.3.30 소스: 사용자 최초 실행 창이 지나치게 높다고 보고. 기본 980×900→980×760 DIP, 최소 높이 640(작은 모니터 작업영역 제한 유지), 기존 UI/CSS 무변경, 실제 시작 창 좌표·크기 시험 추가. Elgato #3 로그에서 원본 HTML 실제 슬라이더 저장까지 도달했으나 미저장 다른 액션의 fallback을 durable 값으로 비교한 시험 오류 수정. 재시험/실기 미확인.
 - Elgato 03: 기존 모니터 위치·모달 창 재사용, 원본 HTML Electron 실행 및 공식 등록 함수 연결, PI UUID 문맥 별칭(등록 소켓 한정), 액션 제거 시 창 종료. 공식 Counter 원본 SDPI 슬라이더 저장/재열기/입력 시험 추가. #4 실제 원본 Electron 슬라이더 저장·독립 설정·입력·재열기·unmount 종료 성공. 본체 통합 및 Excel 후속.
 - Elgato 01 별도 호스트: 공식 Counter 원본 소스+SDK로 Node 20, 등록, DOWN/UP, 제목, 개별 설정·재시작·이동 시험 #1 성공(실제 SDK 프로세스). 02 원본 HTML HTTP/PI 등록·수명·설정 양방향/전역·메시지 구현, 원본 HTML 바이트/PI 문맥 분리·재열기 시험 #2 성공(WS 시험 클라이언트, 실제 HTML 실행 미검증). 본체·Ulanzi·USB 변경 없음. DRM 보호 패키지 우회 없음. 실제 Electron PI·설치·Excel/실기 후속.

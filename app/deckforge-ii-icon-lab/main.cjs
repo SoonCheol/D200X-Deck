@@ -365,8 +365,8 @@ app.whenReady().then(async()=>{
   assert.equal(await run('document.title'),windowTitle);
   assert.equal(await run('window.deckBridge.appVersion()'),app.getVersion());
   // Exercise the exact empty-inspector render path and restore existing state.
-  const brand=await run(`(()=>{const prev=state.selected;try{state.selected=null;renderInspector();const el=document.querySelector('#inspector.empty .ii-empty-brand');return {text:el?.textContent,src:el?.querySelector('img')?.getAttribute('src'),count:document.querySelectorAll('#inspector .ii-empty-brand').length,opacity:el?Number(getComputedStyle(el).opacity):null};}finally{state.selected=prev;renderInspector();}})()`);
-  assert.deepEqual(brand,{text:'DeckForge II',src:'./assets/deckforge-app.png',count:1,opacity:.48});
+  const brand=await run(`(()=>{const prev=state.selected;try{state.selected=null;renderInspector();const el=document.querySelector('#inspector.empty .ii-empty-brand');return {text:el?.textContent,src:el?.querySelector('img')?.getAttribute('src'),count:document.querySelectorAll('#inspector .ii-empty-brand').length,opacity:el?Number(getComputedStyle(el).opacity):null,width:el?.querySelector('img')?.getBoundingClientRect().width,height:el?.querySelector('img')?.getBoundingClientRect().height};}finally{state.selected=prev;renderInspector();}})()`);
+  assert.deepEqual(brand,{text:'DeckForge II',src:'./assets/deckforge-app.png',count:1,opacity:.48,width:26,height:26});
   assert.equal(await run("!!document.querySelector('#inspector .ii-empty-brand')"),false);
   assert(!appIcon.isEmpty());
   console.log('DECKFORGE_BRAND_OK: original app icon, empty inspector only, no instruction, normal properties restored');
