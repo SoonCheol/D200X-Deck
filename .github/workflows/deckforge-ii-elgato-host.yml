@@ -1,0 +1,51 @@
+name: DeckForge II Elgato host
+on:
+  push:
+    branches: [deckforge-ii]
+    paths:
+      - 'app/deckforge-ii-elgato-host/**'
+      - '.github/workflows/deckforge-ii-elgato-host.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  counter:
+    if: github.ref == 'refs/heads/deckforge-ii'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '20'
+      - name: Stage unmodified official Counter source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = '8cc82bad8716c000bacc131285ffcf6805dafff9'
+          $archive = Join-Path $env:RUNNER_TEMP 'elgato-samples.zip'
+          Invoke-WebRequest -Uri "https://codeload.github.com/elgatosf/streamdeck-plugin-samples/zip/$sha" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+          $source = Join-Path $env:RUNNER_TEMP "streamdeck-plugin-samples-$sha/counter"
+          Push-Location $source
+          try {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'Official sample dependency installation failed' }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'Official sample build failed' }
+          } finally { Pop-Location }
+          "ELGATO_COUNTER=$source/com.elgato.counter.sdPlugin" >> $env:GITHUB_ENV
+      - name: Install pinned host test dependency
+        shell: pwsh
+        run: |
+          $deps = Join-Path $env:RUNNER_TEMP 'df-elgato-host-deps'
+          npm install --prefix $deps --no-package-lock --ignore-scripts --no-audit --no-fund ws@8.22.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ELGATO_WS=$deps/node_modules/ws" >> $env:GITHUB_ENV
+      - name: Verify actual official SDK process and persistence
+        shell: pwsh
+        run: |
+          node --check app/deckforge-ii-elgato-host/host.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node app/deckforge-ii-elgato-host/official-counter.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_WS"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
