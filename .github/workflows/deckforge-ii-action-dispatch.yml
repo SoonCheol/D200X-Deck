@@ -1,0 +1,23 @@
+name: DeckForge II action dispatch
+on:
+  push:
+    branches: [deckforge-ii]
+    paths:
+      - 'test/deckforge-ii-action-dispatch.test.cjs'
+      - 'app/deckforge-editor/deck-core.js'
+      - 'app/deckforge-editor/editor.js'
+      - '.github/workflows/deckforge-ii-action-dispatch.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/deckforge-ii'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - run: node --test test/deckforge-ii-action-dispatch.test.cjs
