@@ -1,6 +1,7 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
+- 봉인 후 독립화 3차: 등록 AppID/터미널 요청 모듈, EXE 분기, x64 헬퍼 신규 소스. JS 모의시험 15/15(동일 blob 해시, Linux 독립 단위); Windows 컴파일/무동작 CI 추가, 실제 실행·종료·권한·포커스 및 전체 봉인 검사 미확인. 데스크톱 AppID 식별·UWP 창·터미널 별칭/Preview 미지원 범위 후속. 본체 미연결. 봉인·배포 중단 유지.
 - 봉인 후 독립화 2차: EXE/EXE 바로가기 실행·종료 및 중복 방지 신규 모듈/네이티브 헬퍼 소스 작성. JS 모의시험 17/17(동일 Git blob 해시). 정상 종료 요청과 명시 강제 종료 분리, 전체 경로 일치, 직렬화, 미확인 오류 전파. Windows 컴파일/실동작 CI 추가(미확인), AppID/UWP/터미널·본체 연결 후속. 봉인·배포 중단 유지.
 - 봉인 후 독립화 1차: II 전용 범용 파일 열기 모듈 작성. 공식 Electron shell.openPath/Windows Shell 계약, 확장자 무관, UNC/한글/무확장자, 오류 전파. Linux Node 모의 단위시험 24/24(동일 Git blob SHA 확인). Windows 실동작·본체 연결 미확인. 프로그램/폴더 제어는 후속. 봉인 및 배포 중단 유지.
 - 2026-12-03 봉인 강화: II HEAD에서 기존 I 및 공용 과거 소스 제거, I 브랜치/PR/이력 보존. 허용 경로·봉인 Git blob 해시·직접 참조 검사 추가. 기존 복사형 prepare/prepare-actions/장치 출력 staging 폐쇄. Windows 패키징·신규 릴리스 중단(독립 본체 완성 전); 남은 II 테스트의 참조는 독립 구현으로 수정. 사용자 승인 UI·프로필 요구 유지. 0.3.55 기존 릴리스는 보존. 신규 CI 및 실제 장치 미확인.

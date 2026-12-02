@@ -1,0 +1,204 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+
+internal static class RegisteredAppControl {
+    const string TerminalFamily="Microsoft.WindowsTerminal_8wekyb3d8bbwe";
+    const string TerminalId=TerminalFamily+"!App";
+    const uint Query=0x1000, Sync=0x100000, Kill=1, Waiting=258;
+    [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h,uint ms);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr h,ref uint size,StringBuilder id);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr h,uint exit);
+    [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr h,uint access,out IntPtr token);
+    [DllImport("advapi32.dll",SetLastError=true)] static extern bool GetTokenInformation(IntPtr token,int kind,out int value,int size,out int needed);
+    delegate bool Visitor(IntPtr hwnd,IntPtr state);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool EnumWindows(Visitor visitor,IntPtr state);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int mode);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll",SetLastError=true)] static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr w,IntPtr l);
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    struct ShellRequest {
+        public int Size;public uint Mask;public IntPtr Hwnd;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Verb,File,Parameters,Directory;
+        public int Show;public IntPtr Instance,IdList,Class,ClassKey;public uint HotKey;public IntPtr Icon,Process;
+    }
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool ShellExecuteEx(ref ShellRequest request);
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern int SHParseDisplayName(string name,IntPtr bind,out IntPtr pidl,uint mask,out uint attributes);
+    [StructLayout(LayoutKind.Sequential)] struct PropertyKey {public Guid Format;public uint Id;}
+    [StructLayout(LayoutKind.Explicit,Size=24)] struct PropertyValue {
+        [FieldOffset(0)] public ushort Type;
+        [FieldOffset(8)] public IntPtr Pointer;
+    }
+    [ComImport,Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface PropertyStore {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint i,out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key,out PropertyValue value);
+        [PreserveSig] int SetValue(ref PropertyKey key,ref PropertyValue value);
+        [PreserveSig] int Commit();
+    }
+    [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr hwnd,ref Guid iid,[MarshalAs(UnmanagedType.Interface)] out PropertyStore store);
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropertyValue value);
+    sealed class Match:IDisposable {
+        public int Pid;public IntPtr Handle;public bool CanKill;
+        public void Dispose(){if(Handle!=IntPtr.Zero){CloseHandle(Handle);Handle=IntPtr.Zero;}}
+    }
+    static bool Equal(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
+    static string ProcessId(IntPtr handle){
+        uint n=0;int rc=GetApplicationUserModelId(handle,ref n,null);
+        if(rc!=122||n==0||n>32768)return null;
+        var value=new StringBuilder((int)n);
+        return GetApplicationUserModelId(handle,ref n,value)==0?value.ToString():null;
+    }
+    static bool? Elevated(IntPtr handle){
+        IntPtr token;if(!OpenProcessToken(handle,8,out token))return null;
+        try{int value,needed;return GetTokenInformation(token,20,out value,4,out needed)?(bool?)(value!=0):null;}
+        finally{CloseHandle(token);}
+    }
+    static string WindowId(IntPtr hwnd){
+        Guid iid=typeof(PropertyStore).GUID;PropertyStore store;
+        if(SHGetPropertyStoreForWindow(hwnd,ref iid,out store)<0||store==null)return null;
+        try{
+            var key=new PropertyKey{Format=new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"),Id=5};
+            PropertyValue value;
+            int hr=store.GetValue(ref key,out value);
+            try{return hr>=0&&value.Type==31&&value.Pointer!=IntPtr.Zero?Marshal.PtrToStringUni(value.Pointer):null;}
+            finally{PropVariantClear(ref value);}
+        }finally{Marshal.ReleaseComObject(store);}
+    }
+    static bool Live(Match m){return WaitForSingleObject(m.Handle,0)==Waiting;}
+    static bool Owns(Match m,IntPtr hwnd){uint pid;GetWindowThreadProcessId(hwnd,out pid);return Live(m)&&pid==(uint)m.Pid;}
+    static List<Match> Processes(string id,int parent,bool force,bool terminal,bool admin,out bool uncertain){
+        var result=new List<Match>();uncertain=false;
+        using(Process own=Process.GetCurrentProcess()){
+            try{
+                foreach(Process p in Process.GetProcesses()){
+                    using(p){
+                        try{
+                            if(p.Id==parent||p.Id==own.Id||p.SessionId!=own.SessionId)continue;
+                            bool candidate=terminal&&Equal(p.ProcessName,"WindowsTerminal");
+                            IntPtr h=OpenProcess(Query|Sync|(force?Kill:0),false,p.Id);
+                            bool canKill=force&&h!=IntPtr.Zero;
+                            if(h==IntPtr.Zero&&force)h=OpenProcess(Query|Sync,false,p.Id);
+                            if(h==IntPtr.Zero){if(candidate)uncertain=true;continue;}
+                            var m=new Match{Pid=p.Id,Handle=h,CanKill=canKill};bool keep=false;
+                            try{
+                                if(!Live(m))continue;
+                                string actual=ProcessId(h);
+                                if(!Equal(actual,id)){if(candidate&&actual==null)uncertain=true;continue;}
+                                if(terminal){bool? e=Elevated(h);if(!e.HasValue){uncertain=true;continue;}if(e.Value!=admin)continue;}
+                                result.Add(m);keep=true;
+                            }finally{if(!keep)m.Dispose();}
+                        }catch(InvalidOperationException){}catch(Win32Exception){if(terminal)uncertain=true;}
+                    }
+                }
+                return result;
+            }catch{foreach(Match m in result)m.Dispose();throw;}
+        }
+    }
+    static List<KeyValuePair<IntPtr,Match>> Windows(string id,List<Match> known,int parent,bool terminal){
+        var list=new List<KeyValuePair<IntPtr,Match>>();
+        int ownPid,session;using(Process own=Process.GetCurrentProcess()){ownPid=own.Id;session=own.SessionId;}
+        if(!EnumWindows(delegate(IntPtr hwnd,IntPtr state){
+            try{
+                if(!IsWindowVisible(hwnd))return true;
+                uint pid;GetWindowThreadProcessId(hwnd,out pid);
+                if(pid==0||pid==(uint)parent||pid==(uint)ownPid)return true;
+                string explicitId=terminal?null:WindowId(hwnd);
+                Match m=known.Find(x=>x.Pid==(int)pid);
+                if(!terminal&&explicitId!=null&&!Equal(explicitId,id))return true;
+                if(m==null&&!terminal&&Equal(explicitId,id)){
+                    using(Process p=Process.GetProcessById((int)pid)){if(p.SessionId!=session)return true;}
+                    IntPtr h=OpenProcess(Query|Sync,false,(int)pid);
+                    if(h==IntPtr.Zero)return true;
+                    m=new Match{Pid=(int)pid,Handle=h};known.Add(m);
+                }
+                if(m!=null&&Owns(m,hwnd)&&(terminal||Equal(explicitId,id)||Equal(ProcessId(m.Handle),id)))list.Add(new KeyValuePair<IntPtr,Match>(hwnd,m));
+            }catch(InvalidOperationException){}catch(ArgumentException){}catch(COMException){}catch(Win32Exception){}
+            return true;
+        },IntPtr.Zero))throw new Win32Exception(Marshal.GetLastWin32Error());
+        return list;
+    }
+    static void Execute(string file,string parameters,string verb,bool foreground,IntPtr pidl){
+        var r=new ShellRequest{Size=Marshal.SizeOf(typeof(ShellRequest)),Mask=0x100|0x400|(pidl!=IntPtr.Zero?0xC:0u),Verb=verb,File=file,Parameters=parameters,IdList=pidl,Show=foreground?1:4};
+        if(!ShellExecuteEx(ref r))throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+    static string Launch(string id,bool terminal,bool admin,bool foreground){
+        if(terminal){
+            if(!admin&&Elevated(GetCurrentProcess())!=false)return "NORMAL_TOKEN_UNCONFIRMED";
+            string alias=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps",TerminalFamily,"wt.exe");
+            if(!File.Exists(alias))return "TERMINAL_ALIAS_NOT_FOUND";
+            Execute(alias,"-w new",admin?"runas":"open",foreground,IntPtr.Zero);
+        }else{
+            IntPtr pidl;uint attributes;
+            Marshal.ThrowExceptionForHR(SHParseDisplayName("shell:AppsFolder\\"+id,IntPtr.Zero,out pidl,0,out attributes));
+            if(pidl==IntPtr.Zero)return "APP_NOT_FOUND";
+            try{Execute(null,null,null,foreground,pidl);}finally{Marshal.FreeCoTaskMem(pidl);}
+        }
+        return "LAUNCH_REQUESTED";
+    }
+    static string Control(string mode,string id,bool foreground,bool duplicate,bool admin,int parent){
+        bool terminal=mode=="terminal",opening=terminal||mode=="open";
+        if(terminal)id=TerminalId;
+        if(opening&&!duplicate)return Launch(id,terminal,admin,foreground);
+        bool uncertain;var known=Processes(id,parent,mode=="force",terminal,admin,out uncertain);
+        try{
+            if(uncertain)return "IDENTITY_UNCONFIRMED";
+            if(mode=="force"){
+                if(known.Count==0)return "FORCE_IDENTITY_UNCONFIRMED";
+                foreach(Match m in known)if(Live(m)&&(!m.CanKill||!Equal(ProcessId(m.Handle),id)))return "TERMINATE_DENIED";
+                bool ok=true;
+                foreach(Match m in known)if(Live(m)&&!TerminateProcess(m.Handle,1))ok=false;
+                foreach(Match m in known)if(WaitForSingleObject(m.Handle,1000)!=0)ok=false;
+                return ok?"TERMINATED":"TERMINATE_UNCONFIRMED";
+            }
+            var windows=Windows(id,known,parent,terminal);
+            if(opening){
+                if(known.Count==0)return Launch(id,terminal,admin,foreground);
+                if(!foreground)return "PRESENT";
+                foreach(var pair in windows){
+                    if(!Owns(pair.Value,pair.Key))continue;
+                    if(IsIconic(pair.Key))ShowWindowAsync(pair.Key,9);
+                    if(GetForegroundWindow()==pair.Key||SetForegroundWindow(pair.Key))return "FOCUSED";
+                }
+                return "FOCUS_DENIED";
+            }
+            bool requested=false,failed=false;
+            foreach(var pair in windows)if(Owns(pair.Value,pair.Key)){
+                if(PostMessage(pair.Key,0x10,IntPtr.Zero,IntPtr.Zero))requested=true;else failed=true;
+            }
+            return requested&&!failed?"CLOSE_REQUESTED":"CLOSE_UNCONFIRMED";
+        }finally{foreach(Match m in known)m.Dispose();}
+    }
+    static bool ValidId(string id){
+        if(String.IsNullOrEmpty(id)||id.Length>512||id.Trim()!=id||id=="."||id=="..")return false;
+        foreach(char c in id)if(Char.IsControl(c)||"\\/:\"<>|?*".IndexOf(c)>=0)return false;
+        return true;
+    }
+    [STAThread] static int Main(string[] argv){
+        try{
+            if(argv.Length==1&&argv[0]=="--self-test"){
+                if(IntPtr.Size!=8||!ValidId("Example_abc!App")||ValidId("..")||ValidId("a\\b")||ValidId("a\0b"))throw new Exception("Native validation failed");
+                if(Marshal.SizeOf(typeof(PropertyValue))!=24||Marshal.SizeOf(typeof(ShellRequest))!=112)throw new Exception("Native structure size mismatch");
+                Console.WriteLine("II_REGISTERED_HELPER_SELFTEST_OK");return 0;
+            }
+            int parent;
+            if(argv.Length!=5||(argv[0]!="open"&&argv[0]!="close"&&argv[0]!="force"&&argv[0]!="terminal")||(argv[1]!="0"&&argv[1]!="1")||(argv[2]!="0"&&argv[2]!="1")||(argv[3]!="0"&&argv[3]!="1")||!Int32.TryParse(argv[4],out parent)||parent<=0)throw new ArgumentException("Invalid request");
+            string line=Console.ReadLine();if(line==null)throw new ArgumentException("Missing AppID");
+            string id=new UTF8Encoding(false,true).GetString(Convert.FromBase64String(line));
+            if(argv[0]=="terminal"?id!="":(!ValidId(id)||argv[3]!="0"))throw new ArgumentException("Invalid AppID");
+            Console.WriteLine(Control(argv[0],id,argv[1]=="1",argv[2]=="1",argv[3]=="1",parent));return 0;
+        }catch(Exception e){Console.Error.WriteLine(e.Message);return 1;}
+    }
+}
