@@ -29,7 +29,9 @@ async function main(){
   assert.equal(await win.webContents.executeJavaScript('typeof require'), 'undefined');
   await win.webContents.executeJavaScript("(()=>{const el="+slider+";el.value='4';el.dispatchEvent(new Event('change',{bubbles:true,composed:true}));return true;})()");
   await until(()=>read(id).incrementBy===4,'actual original HTML range save');
-  assert.equal(read(other).incrementBy,1);
+  // The second action has only fallback settings; no plugin write yet.
+  assert.deepEqual(read(other),{});
+  assert.equal(host.current.contexts.get(other).settings.incrementBy,1);
   host.input(id,'keyDown');await sleep(30);host.input(id,'keyUp');
   await until(()=>titles.some(v=>v.context===id&&v.payload.title==='4'),'original SDK receives new setting');
   win.close();await until(()=>win.isDestroyed(),'PI close');

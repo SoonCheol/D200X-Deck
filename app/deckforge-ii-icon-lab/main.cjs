@@ -333,13 +333,20 @@ app.whenReady().then(async()=>{
  Menu.setApplicationMenu(null);
  const workArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
  const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
- const width=Math.min(980,usableWidth),height=Math.min(900,usableHeight);
+ const width=Math.min(980,usableWidth),height=Math.min(760,usableHeight);
  const bounds={x:workArea.x+Math.max(0,Math.floor((workArea.width-width)/2)),y:workArea.y+Math.max(0,Math.floor((workArea.height-height)/2)),width,height};
  const windowTitle='DeckForge II '+app.getVersion()+' Beta';
- win=new BrowserWindow({...bounds,title:windowTitle,minWidth:Math.min(960,width),minHeight:Math.min(760,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
- log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight:900});
- // CI also exercises the intended compact width and full-height layout on a hidden window.
- if(selfTest)win.setSize(980,900);
+ win=new BrowserWindow({...bounds,title:windowTitle,minWidth:Math.min(960,width),minHeight:Math.min(640,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight:760});
+ // Verify the real startup geometry before enlarging the hidden test window
+ // for the existing full-height interaction suite.
+ if(selfTest){
+  const actual=win.getBounds();assert.equal(actual.height,height,'Compact startup height');
+  assert.equal(actual.width,width,'Compact startup width');
+  assert(actual.x>=workArea.x&&actual.y>=workArea.y&&actual.x+actual.width<=workArea.x+workArea.width&&actual.y+actual.height<=workArea.y+workArea.height,'Startup fits work area');
+  console.log('COMPACT_STARTUP_OK: '+JSON.stringify({actual,workArea}));
+  win.setSize(980,900);
+ }
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
