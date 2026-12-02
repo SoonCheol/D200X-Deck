@@ -69,6 +69,7 @@ window.IISettings={
    if(id==='plugins'){
     const group=element('div',null,'ii-settings-group'),list=element('div'),msg=element('p','목록 확인 중','hint');
     list.id='ii-external-plugin-list';msg.id='ii-external-plugin-message';msg.setAttribute('role','status');
+    const backups=element('div',null,'ii-settings-group'),backupList=element('div');backupList.id='ii-external-backup-list';backups.append(element('h4','플러그인 백업 및 복원'),element('p','원본 패키지 보존 · 복원 후 실행 승인 필요 · 설치된 플러그인은 덮어쓰지 않음','hint'),backupList);
     const refresh=button('새로고침',()=>void operation(async()=>{})),importFolder=button('폴더 가져오기',()=>void operation(async()=>{const result=await window.deckBridge.externalImport();return result?'원본 복사 완료 · 실행 승인 필요':'취소됨';}));
     const installPackage=button('플러그인 설치',()=>void operation(async()=>{const result=await window.deckBridge.externalInstallPackage();return result?'원본 설치 완료 · 실행 승인 필요':'취소됨';}));
     installPackage.id='ii-external-install-package';installPackage.title='원본 Ulanzi 플러그인 ZIP 선택';
@@ -86,19 +87,30 @@ window.IISettings={
       const trust=button(p.trusted?'승인 해제':'실행 승인',()=>void operation(async()=>{const result=await window.deckBridge.externalTrust(p.uuid,!p.trusted);return result?'실행 승인 완료':p.trusted?'실행 승인 해제':'승인 취소';}));
       trust.dataset.pluginOp='trust';trust.disabled=!p.supported&&!p.trusted;
       const remove=button('삭제',()=>void operation(async()=>{const result=await window.deckBridge.externalRemove(p.uuid);return result?'삭제 완료 · 복구용 백업 보존':'취소됨';}));remove.dataset.pluginOp='remove';
-      row.append(rowButtons(trust,remove));list.append(row);
+      const backup=button('백업',()=>void operation(async()=>{await window.deckBridge.externalBackup(p.uuid);return '원본 백업 완료';}));backup.dataset.pluginOp='backup';
+      row.append(rowButtons(trust,backup,remove));list.append(row);
      }
      for(const e of value.errors)list.append(element('p',e.folder+' · '+e.message,'hint'));
     }
+    function drawBackups(value,installed){
+     if(rev!==revision||!dialog.open)return;
+     backupList.replaceChildren();
+     if(!value.backups.length)backupList.append(element('p','보존된 백업이 없습니다.','hint'));
+     for(const b of value.backups){
+      const row=element('div',null,'ii-settings-group');row.append(element('h4',b.name),element('p',[b.version,b.author,new Date(b.createdAt).toLocaleString('ko-KR')].filter(Boolean).join(' · '),'hint'));
+      const restore=button('복원',()=>void operation(async()=>{await window.deckBridge.externalRestore(b.id);return '복원 완료 · 실행 승인 필요';}));restore.dataset.pluginOp='restore';restore.disabled=installed.some(p=>p.uuid.toLowerCase()===b.uuid.toLowerCase());if(restore.disabled)restore.title='이미 설치된 플러그인';row.append(rowButtons(restore));backupList.append(row);
+     }
+     for(const e of value.errors)backupList.append(element('p',e.id+' · '+e.message,'hint'));
+    }
     async function operation(fn){
-     if(busy)return;busy=true;installPackage.disabled=importFolder.disabled=refresh.disabled=true;list.querySelectorAll('button').forEach(b=>b.disabled=true);
+     if(busy)return;busy=true;installPackage.disabled=importFolder.disabled=refresh.disabled=true;list.querySelectorAll('button').forEach(b=>b.disabled=true);backupList.querySelectorAll('button').forEach(b=>b.disabled=true);
      let error=null,message='';
      try{message=await fn()||'';}catch(e){error=String(e.message||e);}
-     try{draw(await window.IIExternalCatalog.refresh());}catch(e){error=error||String(e.message||e);}
+     try{const value=await window.IIExternalCatalog.refresh();draw(value);drawBackups(await window.deckBridge.externalBackups(),value.plugins);}catch(e){error=error||String(e.message||e);}
      if(rev===revision&&dialog.open)msg.textContent=error||message||'목록 갱신 완료';
      busy=false;installPackage.disabled=importFolder.disabled=refresh.disabled=false;
     }
-    group.append(element('h4','외부 Ulanzi 플러그인'),rowButtons(primary(installPackage),importFolder,refresh),msg,list);panel.append(group);
+    group.append(element('h4','외부 Ulanzi 플러그인'),rowButtons(primary(installPackage),importFolder,refresh),msg,list);panel.append(group,backups);
     await operation(async()=>{});return;
    }
    if(id==='update'){

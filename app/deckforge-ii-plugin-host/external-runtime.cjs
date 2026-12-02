@@ -70,7 +70,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   host.input(m.plugin,m.context,slot>=16?'dialdown':'keydown');if(slot<13)host.input(m.plugin,m.context,'run');host.input(m.plugin,m.context,slot>=16?'dialup':'keyup');return true;
  }
  return {
-  list:options=>registry.list(options),install:folder=>registry.install(folder),
+  list:options=>registry.list(options),install:folder=>registry.install(folder),backups:()=>registry.backups(),backup:uuid=>registry.backup(uuid),restore:id=>registry.restore(id),
   trust:(uuid,trusted)=>registry.setTrusted(uuid,trusted),remove:uuid=>registry.remove(uuid),
   reconcile,compose,input,inspector,preview,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),

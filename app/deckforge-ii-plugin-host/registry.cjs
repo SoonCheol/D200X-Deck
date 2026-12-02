@@ -101,6 +101,9 @@ class PluginRegistry{
  install(folder){
   const src=ordinaryDir(folder);
   if(within(this.userData,src)||within(src,this.userData))throw Error('Import must be outside II managed data');
+  return this._installCopy(src);
+ }
+ _installCopy(src){
   const meta=inspectPlugin(src),id=meta.uuid.toLowerCase();
   if(this.busy.has(id))throw Error('Plugin operation in progress');
   const existing=this.scan();
@@ -117,6 +120,43 @@ class PluginRegistry{
    fs.renameSync(copy,dst);
    return {uuid:meta.uuid,folder:name,version:check.manifest.Version||'',trusted:false};
   }finally{this.busy.delete(id);fs.rmSync(work,{recursive:true,force:true});}
+ }
+ // Backups are original package trees, not executable installations. Only
+ // registry-generated IDs are accepted; no renderer-supplied filesystem paths.
+ _backupSource(id){
+  if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Invalid backup ID');
+  const dir=ordinaryDir(path.join(this.removed,id));
+  if(!within(this.removed,dir))throw Error('Backup path escapes managed directory');
+  const names=fs.readdirSync(dir);if(names.length!==1||!names[0].endsWith('.ulanziPlugin'))throw Error('Invalid backup package');
+  const src=ordinaryDir(path.join(dir,names[0]));if(!within(dir,src))throw Error('Invalid backup package path');
+  return {dir,src,plugin:inspectPlugin(src)};
+ }
+ backups(){
+  const backups=[],errors=[];
+  for(const id of fs.readdirSync(this.removed)){
+   try{
+    const {dir,plugin}=this._backupSource(id),m=plugin.manifest;
+    backups.push({id,uuid:plugin.uuid,name:m.Name||plugin.uuid,version:m.Version||'',author:m.Author||'',createdAt:fs.statSync(dir).mtime.toISOString()});
+   }catch(e){errors.push({id,message:e.message});}
+  }
+  return {backups:backups.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),errors};
+ }
+ backup(uuid){
+  const p=this._lookup(uuid),id=p.uuid.toLowerCase();
+  if(this.busy.has(id))throw Error('Plugin operation in progress');
+  this.busy.add(id);
+  const backupId=randomUUID(),dest=path.join(this.removed,backupId),work=fs.mkdtempSync(path.join(this.staging,'backup-'));
+  try{
+   const copy=path.join(work,path.basename(p.root));copyTree(p.root,copy);
+   if(inspectPlugin(copy).uuid!==p.uuid)throw Error('Backup UUID mismatch');
+   fs.renameSync(work,dest);
+   return {id:backupId,uuid:p.uuid,version:p.manifest.Version||''};
+  }finally{this.busy.delete(id);fs.rmSync(work,{recursive:true,force:true});}
+ }
+ restore(id){
+  const {src}=this._backupSource(id);
+  // Keep the backup intact and force a new explicit execution approval.
+  return this._installCopy(src);
  }
  async setTrusted(uuid,trusted){
   if(typeof trusted!=='boolean')throw Error('Invalid trust flag');

@@ -228,6 +228,9 @@ app.whenReady().then(async()=>{
   return externalRuntime;
  };
  handler('external-list',options=>external().list(options));
+ handler('external-backups',()=>external().backups());
+ handler('external-backup',uuid=>external().backup(uuid));
+ handler('external-restore',id=>external().restore(id));
  handler('external-import',async()=>{
   const folder=selfTest?process.env.DF_II_EXTERNAL_TEST_PLUGIN:await pick([],['openDirectory']);
   return folder?external().install(folder):null;
@@ -957,6 +960,9 @@ app.whenReady().then(async()=>{
    await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-uuid] [data-plugin-op=trust]:not(:disabled)')");
    const list=await run('window.deckBridge.externalList()');assert.equal(list.plugins.length,1);assert.equal(list.plugins[0].actions.length,25);assert.equal(list.plugins[0].trusted,false);
    const plugin=list.plugins[0].uuid;
+   await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=backup]').click();true;");
+   await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('원본 백업 완료')");
+   assert.equal((await run('window.deckBridge.externalBackups()')).backups.length,1);
    console.log('EXTERNAL_PACKAGE_INSTALL_OK: original ZIP imported via settings, untrusted by default, traversal rejected');
    await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=trust]').click();true;");
    await until("document.querySelector('#ii-external-plugin-list [data-plugin-op=trust]')?.textContent==='승인 해제'");
@@ -1090,6 +1096,16 @@ app.whenReady().then(async()=>{
     await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");
     await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('백업 보존')");
     assert.equal((await run('window.deckBridge.externalList()')).plugins.length,0);
+    const backupList=await run('window.deckBridge.externalBackups()');assert.equal(backupList.backups.length,2);assert(backupList.backups.every(b=>b.uuid===plugin));
+    await until("!!document.querySelector('#ii-external-backup-list [data-plugin-op=restore]:not(:disabled)')");
+    await run("document.querySelector('#ii-external-backup-list [data-plugin-op=restore]').click();true;");
+    await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('복원 완료')");
+    const restored=await run('window.deckBridge.externalList()');assert.equal(restored.plugins.length,1);assert.equal(restored.plugins[0].trusted,false);assert.equal(restored.plugins[0].uuid,plugin);assert.equal(restored.plugins[0].actions.length,25);
+    await assert.rejects(externalRuntime.restore?Promise.resolve().then(()=>externalRuntime.restore(backupList.backups[0].id)):Promise.resolve(),/already installed/);
+    assert.equal((await run('window.deckBridge.externalBackups()')).backups.length,2);
+    await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");
+    await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('백업 보존')");
+    console.log('EXTERNAL_BACKUP_RESTORE_OK: manual and removal backups, no overwrite, explicit trust, backup retained');
     await run("document.querySelector('#ii-settings-dialog header button').click();true;");
     await until("!document.querySelector('#ii-settings-dialog')");
     assert.equal(await run("document.querySelectorAll('[data-external-plugin]').length"),0);
