@@ -10,7 +10,9 @@ async function until(fn,label){for(let i=0;i<150;i++){if(fn())return;await sleep
 async function main(){
  const uHost=new UlanziHost({WebSocketServer,settingsFile:path.join(userData,'ulanzi-plugin-settings.json')});
  const uRegistry=new PluginRegistry({userData,host:uHost}),uVisuals=new VisualStore({host:uHost,parseState});
- const eHost=new ElgatoFleet({WebSocketServer,registrationInfo:info,settingsFile:path.join(userData,'elgato-plugin-settings.json')});
+ const bundled=process.argv[5]?require('./node-runtime.cjs').createBundledNodeResolver(path.resolve(process.argv[5])):null;
+ if(bundled){assert.equal(bundled(20).nodeMajor,20);assert.equal(bundled(24).nodeMajor,24);assert.throws(()=>bundled(22),/Unsupported declared/);console.log('ELGATO_BUNDLED_NODE_OK: both official x64 binaries launch with exact declared major');}
+ const eHost=new ElgatoFleet({WebSocketServer,registrationInfo:info,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:bundled||undefined});
  const eRegistry=createElgatoRegistry({userData,host:eHost});
  const mixed=createMixedRouting({ulanzi:{host:uHost,registry:uRegistry,visuals:uVisuals},elgato:{host:eHost,registry:eRegistry,visuals:eHost.visuals}});
  const router=new PageRouter(mixed),frames=new Map();
@@ -29,6 +31,7 @@ async function main(){
   await until(()=>title(0,'0')&&title(1,'0'),'both native SDKs mounted');
   press(0,'p1');press(1,'p1');await until(()=>title(0,'1')&&title(1,'2'),'independent input and output');
   assert.equal(uHost.plugins.size,1);assert.equal(eHost.plugins.size,1);
+  if(bundled)assert.equal(eHost.plugins.get(e.uuid).host.current.child.spawnfile,bundled(20).node);
   const moved={...b,slot:2};frames.clear();
   assert.deepEqual((await router.reconcile('p2',[a,moved])).errors,[]);router.displayedPage('p2');
   await until(()=>title(0,'1')&&title(2,'2'),'page move retains state');

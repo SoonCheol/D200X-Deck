@@ -6,8 +6,8 @@ const {ElgatoFrames}=require('./frames.cjs');
 const key=c=>JSON.stringify([c.uuid,c.key,c.actionid]);
 // Reuse the editor's internal page-router contract, not the Ulanzi wire protocol.
 class ElgatoFleet extends EventEmitter{
- constructor({WebSocketServer,settingsFile,registrationInfo,node,nodeMajor,connectTimeout}){
-  super();this.options={WebSocketServer,registrationInfo,node,nodeMajor,connectTimeout};
+ constructor({WebSocketServer,settingsFile,registrationInfo,node,nodeMajor,connectTimeout,resolveNode}){
+  super();this.options={WebSocketServer,registrationInfo,node,nodeMajor,connectTimeout};this.resolveNode=resolveNode;
   this.settings=new SettingsStore(settingsFile);this.plugins=new Map();this.starting=new Map();this.contexts=new Map();this.closed=false;
   this.visuals=new EventEmitter();
   this.visuals.get=c=>{const m=this.contexts.get(key(c));return m?.visible?this.snapshot(m):null;};
@@ -18,7 +18,8 @@ class ElgatoFleet extends EventEmitter{
   const meta=inspectNodePackage(folder),id=meta.manifest.UUID;
   if(this.plugins.has(id))return {uuid:id,pid:this.plugins.get(id).host.current.child.pid};
   if(this.starting.has(id))return this.starting.get(id);
-  const host=new ElgatoNodeHost({...this.options,settingsStore:this.settings}),record={host,meta};
+  const runtime=this.resolveNode?this.resolveNode(meta.version):{};
+  const host=new ElgatoNodeHost({...this.options,...runtime,settingsStore:this.settings}),record={host,meta};
   host.on('diagnostic',message=>this.emit('diagnostic',{plugin:id,message}));
   host.on('stopped',()=>{
    if(this.plugins.get(id)!==record)return;

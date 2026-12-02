@@ -7,6 +7,14 @@ for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fix
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');
 fs.mkdirSync(externalOut);
 for(const n of ['host.cjs','registry.cjs','settings.cjs','inspector.cjs','inspector-window.cjs','inspector-preload.cjs','visuals.cjs','device-output.cjs','device-raster.cjs','device-raster.html','page-router.cjs','system-bridge.cjs','window-services.cjs','external-runtime.cjs'])fs.copyFileSync(path.join(externalSrc,n),path.join(externalOut,n));
+// Stage only the production Elgato modules alongside the existing common runtime.
+const elgatoSrc=path.join(__dirname,'../deckforge-ii-elgato-host'),elgatoOut=path.join(out,'elgato');fs.mkdirSync(elgatoOut);
+for(const n of ['host.cjs','registry.cjs','fleet.cjs','frames.cjs','inspector-window.cjs','archive.cjs','mixed-routing.cjs','node-runtime.cjs','node-runtime.json']){
+ const source=fs.readFileSync(path.join(elgatoSrc,n),'utf8');
+ const staged=source.replaceAll('../deckforge-ii-plugin-host/','../external/');
+ if(n.endsWith('.cjs'))new (require('node:vm').Script)(staged,{filename:n});
+ fs.writeFileSync(path.join(elgatoOut,n),staged);
+}
 const basicMenuAsset='fusion-basic-menu.streamDeckIconPack',basicMenuPath=path.join(__dirname,basicMenuAsset);
 if(require('node:crypto').createHash('sha256').update(fs.readFileSync(basicMenuPath)).digest('hex')!=='773cbf6ba757edc4feed4b95bf34464b6359a30bf7f173075e8ddbc0ac6580df')throw Error('Fusion bundled menu pack checksum mismatch');
 fs.copyFileSync(basicMenuPath,path.join(out,basicMenuAsset));

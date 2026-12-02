@@ -86,8 +86,14 @@ jobs:
 
       - name: Stage unchanged Ulanzi Probe for mixed host test
         run: node test/fixtures/ulanzi-reference/stage.cjs mixed-reference
+      - name: Stage verified official Elgato Node runtimes
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:RUNNER_TEMP 'df-elgato-node'
+          & app/deckforge-ii-icon-lab/stage-elgato-node.ps1 -Destination $runtime
+          "DF_ELGATO_NODE_ROOT=$runtime" >> $env:GITHUB_ENV
       - name: Verify mixed Ulanzi and Elgato original SDKs on one page router
         shell: pwsh
         run: |
-          node app/deckforge-ii-elgato-host/mixed-routing.test.cjs mixed-reference/com.deckforge.reference.probe.ulanziPlugin "$env:ELGATO_COUNTER" "$env:ELGATO_WS"
+          node app/deckforge-ii-elgato-host/mixed-routing.test.cjs mixed-reference/com.deckforge.reference.probe.ulanziPlugin "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$env:DF_ELGATO_NODE_ROOT"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

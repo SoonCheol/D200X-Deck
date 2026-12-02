@@ -1,0 +1,14 @@
+{
+  "20": {
+    "version": "20.20.2",
+    "archiveSHA256": "dc3700fdd57a63eedb8fd7e3c7baaa32e6a740a1b904167ff4204bc68ed8bf77",
+    "exeSHA256": "56c1520ee33b801e8bdb92fb321cf2e98529735b6d12bd4a2a6dec0ac0bab937",
+    "legacy": true
+  },
+  "24": {
+    "version": "24.23.0",
+    "archiveSHA256": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
+    "exeSHA256": "1a86b01b32f129527aaf4226c334a8f75a0d318fd021c9f05112f3b8bac08c25",
+    "legacy": false
+  }
+}

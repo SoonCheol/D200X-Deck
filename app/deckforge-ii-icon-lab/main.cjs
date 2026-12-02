@@ -393,6 +393,11 @@ app.whenReady().then(async()=>{
  // Verify the real startup geometry before enlarging the hidden test window
  // for the existing full-height interaction suite.
  if(selfTest){
+  const bundledNode=require('./elgato/node-runtime.cjs').createBundledNodeResolver(path.join(__dirname,'elgato-node'));
+  assert.equal(bundledNode(20).nodeMajor,20);assert.equal(bundledNode(24).nodeMajor,24);assert.throws(()=>bundledNode(22),/Unsupported declared/);
+  assert.equal(typeof require('./elgato/fleet.cjs').ElgatoFleet,'function');
+  assert.equal(typeof require('./elgato/mixed-routing.cjs').createMixedRouting,'function');
+  console.log('ELGATO_BUNDLED_NODE_OK: exact official x64 Node 20 and 24, staged production modules');
   const actual=win.getBounds();assert.equal(actual.height,height,'Compact startup height');
   assert.equal(actual.width,width,'Compact startup width');
   assert(actual.x>=workArea.x&&actual.y>=workArea.y&&actual.x+actual.width<=workArea.x+workArea.width&&actual.y+actual.height<=workArea.y+workArea.height,'Startup fits work area');
