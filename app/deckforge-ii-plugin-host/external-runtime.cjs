@@ -20,7 +20,8 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  // One shared page router and USB output owner, with separate native engines.
  const mixed=elgatoManagement?elgatoManagement.createMixedRouting({ulanzi:{host,registry,visuals},elgato:elgatoManagement.engine}):null;
  const management=mixed?.registry||registry,routeHost=mixed?.host||host;
- const router=new PageRouter(mixed||{host,registry,visuals});
+ const router=new PageRouter({...((mixed)||{host,registry,visuals}),autoRecover:true});
+ router.on('recovery',v=>log('external-plugin-recovery',v));
  function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'||plugin.actions.some(a=>a.controllers.some(c=>c==='Keypad'||c==='Encoder'))}))};}
  const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
  let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
@@ -91,7 +92,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  }
  return {
   list,install:folder=>management.install(folder),backups:()=>management.backups(),backup:uuid=>management.backup(uuid),restore:id=>management.restore(id),exportBackup:(id,exporter)=>management.exportBackup(id,exporter),
-  trust:(uuid,trusted)=>management.setTrusted(uuid,trusted),remove:uuid=>management.remove(uuid),
+  trust:(uuid,trusted)=>trusted?management.setTrusted(uuid,true):router.stopOperation(uuid,()=>management.setTrusted(uuid,false)),remove:uuid=>router.stopOperation(uuid,()=>management.remove(uuid)),
   reconcile,compose,input,inspector,preview,readSettings,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),
   async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();mixed?.close();visuals.close();output.clear();raster.close();await Promise.all([host.close(),elgatoManagement?.engine.host.close()]);}

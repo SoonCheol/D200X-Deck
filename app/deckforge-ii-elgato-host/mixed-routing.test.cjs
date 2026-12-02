@@ -93,6 +93,42 @@ async function main(){
   assert.notEqual(uRegistry.root,eRegistry.root);assert.notEqual(uRegistry.trustFile,eRegistry.trustFile);
   assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId,config.instanceId]})).errors,[]);
   assert.equal(router.active.size,0);
+  // Enable the same shared recovery path used in the editor, after the
+  // explicit-reconciliation tests above. Never change original packages.
+  router.autoRecover=true;router.recoveryDelayMs=500;
+  const recovered=[];router.on('recovery',v=>recovered.push(v));
+  await mixed.registry.setTrusted(e.uuid,true);
+  const autoA={...a,instanceId:randomUUID()},autoB={...b,instanceId:randomUUID()},autoCfg={...config,instanceId:randomUUID(),settings:{label:'auto saved'}};
+  assert.deepEqual((await router.reconcile('auto',[autoA,autoB,autoCfg])).errors,[]);router.displayedPage('auto');
+  await until(()=>title(0,'0')&&title(1,'0')&&title(3,'auto saved'),'auto recovery baseline');
+  press(1,'auto');await until(()=>title(1,'2'),'persisted Counter before auto restart');
+  const firstCounter=eHost.lookup(e.uuid).host.current.child,firstProbe=uHost.plugins.get(u.uuid).child;
+  assert(firstCounter.kill());
+  await until(()=>recovered.some(v=>v.uuid===e.uuid&&v.status==='restored')&&title(1,'2'),'automatic Elgato recovery');
+  assert.notEqual(eHost.lookup(e.uuid).host.current.child,firstCounter);assert.equal(uHost.plugins.get(u.uuid).child,firstProbe);
+  press(1,'auto');await until(()=>title(1,'4'),'Counter input after automatic restart');
+  const secondCounter=eHost.lookup(e.uuid).host.current.child;
+  assert(firstProbe.kill());
+  await until(()=>recovered.some(v=>v.uuid===u.uuid&&v.status==='restored')&&title(0,'0')&&title(3,'auto saved'),'automatic Ulanzi recovery');
+  assert.notEqual(uHost.plugins.get(u.uuid).child,firstProbe);assert.equal(eHost.lookup(e.uuid).host.current.child,secondCounter);
+  press(0,'auto');await until(()=>title(0,'1'),'Probe input after automatic restart');
+  assert(secondCounter.kill());
+  await until(()=>recovered.filter(v=>v.uuid===e.uuid&&v.status==='restored').length===2&&title(1,'4'),'second allowed automatic restart');
+  assert(eHost.lookup(e.uuid).host.current.child.kill());
+  await until(()=>recovered.some(v=>v.uuid===e.uuid&&v.status==='exhausted'),'bounded restart budget');
+  await sleep(650);assert(!eHost.plugins.has(e.uuid));assert(!router.active.has(1));
+  // Changing page or withdrawing approval cancels a pending recovery.
+  assert(uHost.plugins.get(u.uuid).child.kill());
+  await until(()=>router.recoveries.has(u.uuid),'pending recovery before page change');
+  assert.deepEqual((await router.reconcile('away',[])).errors,[]);router.displayedPage('away');
+  await sleep(650);assert(!uHost.plugins.has(u.uuid));assert.equal(router.active.size,0);
+  assert.deepEqual((await router.reconcile('revoke',[autoA])).errors,[]);router.displayedPage('revoke');
+  await until(()=>title(0,'0')&&router.active.has(0),'explicit page activation remains available');
+  assert(uHost.plugins.get(u.uuid).child.kill());
+  await until(()=>router.recoveries.has(u.uuid),'pending recovery before revoke');
+  await router.stopOperation(u.uuid,()=>mixed.registry.setTrusted(u.uuid,false));
+  await sleep(650);assert(!uHost.plugins.has(u.uuid));assert(!router.active.has(0));assert(!router.recoveries.has(u.uuid));
+  console.log('MIXED_NATIVE_AUTO_RECOVERY_OK: both original processes, persisted settings, isolated restart, rolling budget, page cancellation and trust revocation');
   if(process.argv[6]){
    const layouts=mixed.registry.install(path.resolve(process.argv[6]));
    await mixed.registry.setTrusted(layouts.uuid,true);
