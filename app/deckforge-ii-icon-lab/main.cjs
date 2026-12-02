@@ -43,19 +43,57 @@ const acceptedVisuals=new Map();
 function log(kind,fields={}){fs.appendFileSync(logFile,JSON.stringify({at:new Date().toISOString(),kind,...fields})+'\n');}
 function checked(event){if(!win||event.sender!==win.webContents)throw Error('시험 창 외 호출');}
 function handler(name,fn){ipcMain.handle('ii:'+name,(event,...args)=>{checked(event);return fn(...args);});}
-async function startSDK(){
+let sdkReady=false,sdkTask=null;
+function rejectSDKRequests(error){
+ acceptedVisuals.clear();
+ for(const map of [pending,pendingRuns,pendingPresses]){
+  for(const p of map.values()){clearTimeout(p.timer);p.fail(error);}
+  map.clear();
+ }
+}
+function stopSDK(){
+ const oldServer=server,oldClient=sdk,oldPeer=peer;
+ sdkReady=false;server=null;sdk=null;peer=null;
+ rejectSDKRequests(Error('SDK connection closed'));
+ // Keep the original SDK error listeners registered until the socket is gone.
+ try{oldClient?.websocket?.terminate();}catch{}
+ try{oldPeer?.terminate();}catch{}
+ try{oldServer?.close();}catch{}
+}
+async function openSDK(address,abortBeforeOpen=false){
+ if(quitting)throw Error('SDK startup cancelled');
  const {default:Api}=await import(pathToFileURL(path.join(__dirname,'vendor/ulanzi/libs/ulanziApi.js')).href);
- server=new WebSocketServer({host:'127.0.1.3',port:0});
- await new Promise((ok,fail)=>{server.once('listening',ok);server.once('error',fail);});
+ if(quitting)throw Error('SDK startup cancelled');
+ const listener=new WebSocketServer({host:address,port:0}),client=new Api();
+ server=listener;sdk=client;peer=null;sdkReady=false;
+ const current=()=>server===listener&&sdk===client;
+ let finish,settled=false;
  const ready=new Promise((ok,fail)=>{
-  const timer=setTimeout(()=>fail(Error('SDK connection timeout')),6000);
-  server.on('connection',socket=>{
-   if(peer){socket.close();return;}peer=socket;
-   socket.once('close',()=>{acceptedVisuals.clear();for(const p of pending.values()){clearTimeout(p.timer);p.fail(Error('SDK connection closed'));}pending.clear();});
+  const timer=setTimeout(()=>finish(Error('SDK connection timeout')),6000);
+  finish=error=>{if(settled)return;settled=true;clearTimeout(timer);if(error)fail(error);else ok();};
+ });
+ // Handle EventEmitter 'error' before connect. The SDK emits a string rather
+ // than an Error object; without a listener Node throws ERR_UNHANDLED_ERROR.
+ function lost(kind,value){
+  const message=String(value?.message||value||'connection closed');
+  log(kind,{address,message,quitting});
+  if(!current())return;
+  sdkReady=false;
+  rejectSDKRequests(Error('SDK connection closed: '+message));
+  finish(Error('SDK connection failed: '+message));
+ }
+ client.onError(value=>lost('sdk-client-error',value));
+ client.onClose(()=>lost('sdk-client-close'));
+ listener.on('error',error=>lost('sdk-server-error',error));
+ listener.on('connection',socket=>{
+  if(!current()||peer){socket.close();return;}
+  peer=socket;
+  socket.on('error',error=>lost('sdk-peer-error',error));
+  socket.once('close',()=>{if(current()&&peer===socket){peer=null;lost('sdk-peer-close');}});
    socket.on('message',raw=>{
     try{
      const m=JSON.parse(raw.toString());
-     if(m.cmd==='connected'&&m.uuid===uuid){clearTimeout(timer);log('sdk-connected',{uuid});ok();return;}
+     if(m.cmd==='connected'&&m.uuid===uuid){if(current()){sdkReady=true;log('sdk-connected',{uuid,address});finish();}return;}
      if(m.cmd!=='state'||m.code!==undefined)return;
      SDKState.dispatchState(m,{lookup:context=>pending.get(context),
       apply:(p,s,context)=>{
@@ -69,31 +107,61 @@ async function startSDK(){
      socket.send(JSON.stringify({...m,cmdType:'NOTIFY',code:0}));
     }catch(e){log('sdk-error',{message:String(e)});}
    });
-  });
  });
- sdk=new Api();
  const pressEvent=(pressed,message)=>{
   const id=message.context+':'+pressed,request=pendingPresses.get(id);
   if(!request)return;pendingPresses.delete(id);clearTimeout(request.timer);
-  const decoded=sdk.decodeContext(message.context);
+  const decoded=client.decodeContext(message.context);
   log('sdk-key',{slot:decoded.key,pressed});
   request.ok({slot:Number(decoded.key),pressed});
  };
- sdk.onKeyDown(message=>pressEvent(true,message));
- sdk.onKeyUp(message=>pressEvent(false,message));
- sdk.onRun(message=>{
+ client.onKeyDown(message=>pressEvent(true,message));
+ client.onKeyUp(message=>pressEvent(false,message));
+ client.onRun(message=>{
   const request=pendingRuns.get(message.context);if(!request)return;
   pendingRuns.delete(message.context);clearTimeout(request.timer);
-  const decoded=sdk.decodeContext(message.context);
+  const decoded=client.decodeContext(message.context);
   log('sdk-run',{slot:decoded.key,actionid:decoded.actionid});
   request.ok({type:decoded.actionid.slice(uuid.length+1),settings:message.param||{}});
  });
- const argv=process.argv;try{process.argv=argv.slice(0,2);sdk.connect(uuid,server.address().port,'127.0.1.3');}finally{process.argv=argv;}
- await ready;
+
+ listener.once('listening',()=>{
+  if(!current()||quitting){finish(Error('SDK startup cancelled'));return;}
+  const argv=process.argv;
+  try{
+   process.argv=argv.slice(0,2);
+   client.connect(uuid,listener.address().port,address);
+   // CI deliberately closes the actual original SDK socket before OPEN.
+   if(abortBeforeOpen)client.websocket.terminate();
+  }catch(error){lost('sdk-connect-error',error);}
+  finally{process.argv=argv;}
+ });
+ try{await ready;}
+ catch(error){if(current())stopSDK();throw error;}
+}
+function startSDK(){
+ if(sdkReady&&peer?.readyState===1)return Promise.resolve();
+ if(quitting)return Promise.reject(Error('SDK startup cancelled'));
+ if(sdkTask)return sdkTask;
+ const task=(async()=>{
+  let last;
+  for(const address of ['127.0.1.3','127.0.0.1','127.0.0.1']){
+   if(quitting)throw Error('SDK startup cancelled');
+   stopSDK();
+   try{await openSDK(address);return;}
+   catch(error){last=error;log('sdk-connect-retry',{address,message:String(error.message||error)});}
+  }
+  throw last||Error('SDK connection failed');
+ })();
+ sdkTask=task;
+ const clear=()=>{if(sdkTask===task)sdkTask=null;};
+ task.then(clear,clear);
+ return task;
 }
 async function output(p){
  if(!p||!Number.isInteger(p.slot)||p.slot<0||p.slot>=13||typeof p.data!=='string'||!/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(p.data))throw Error('invalid visual');
- if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
+ await startSDK();
+ if(!sdkReady||!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
  const key=String(p.slot),identity={uuid,key,actionid},ctx=sdk.encodeContext(identity),context=SDKState.contextKey(identity);
  const animated=p.data.startsWith('data:image/gif;'),type=animated?3:1,text=String(p.text||'');
  const active=pending.get(context);
@@ -110,7 +178,8 @@ async function output(p){
 }
 async function runSDK(slot,type,settings){
  if(!Number.isInteger(slot)||slot<0||slot>=13||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
- if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
+ await startSDK();
+ if(!sdkReady||!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
  const key=String(slot),id=uuid+'.'+type,context=sdk.encodeContext({uuid,key,actionid:id});
  if(pendingRuns.has(context))throw Error('SDK action already pending');
  return new Promise((ok,fail)=>{
@@ -121,7 +190,8 @@ async function runSDK(slot,type,settings){
 }
 async function pressSDK(slot,pressed){
  if(!Number.isInteger(slot)||slot<0||slot>=13||typeof pressed!=='boolean')throw Error('invalid press');
- if(!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
+ await startSDK();
+ if(!sdkReady||!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
  const key=String(slot),id=uuid+'.key',context=sdk.encodeContext({uuid,key,actionid:id}),requestId=context+':'+pressed;
  if(pendingPresses.has(requestId))throw Error('duplicate press request');
  return new Promise((ok,fail)=>{
@@ -204,7 +274,19 @@ app.whenReady().then(async()=>{
  let displayPolicy={idleSeconds:0,detachSeconds:0};
  try{displayPolicy=validateDisplayPolicy(JSON.parse(fs.readFileSync(displayFile,'utf8')));}catch{}
  log('start',{version:app.getVersion(),gifFixture:{frames:40,delayMs:80,bytes:sample.length},hardware:false});
- await startSDK();
+ if(selfTest){
+  await assert.rejects(openSDK('127.0.0.1',true),/SDK connection failed/);
+  assert(!sdkReady&&!peer&&!sdk&&!server);
+  const records=fs.readFileSync(logFile,'utf8').trim().split('\n').map(JSON.parse);
+  assert(records.some(row=>row.kind==='sdk-client-error'),'Original SDK error event was not handled');
+  await startSDK();
+  assert(sdkReady&&peer?.readyState===1);
+  console.log('SDK_STARTUP_RECOVERY_OK: original SDK connection failure handled, clean retry and registration');
+ }else{
+  // Keep the editor available even when all initial loopback attempts fail.
+  // A later SDK operation retries via the shared startSDK() promise.
+  try{await startSDK();}catch(error){log('sdk-startup-unavailable',{message:String(error.message||error)});}
+ }
  handler('choose-color',(initial,custom)=>colorDialog.select(initial,custom));
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
@@ -1390,4 +1472,4 @@ app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
  if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}
- marqueeEncoder.clear();quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);try{sdk?.websocket?.close();peer?.close();server?.close();}catch{}});
+ marqueeEncoder.clear();quitting=true;colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);stopSDK();});

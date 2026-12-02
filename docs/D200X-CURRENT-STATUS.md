@@ -1,7 +1,8 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
-- 0.3.39 소스: #90/#91 동일 버튼·노브 탭 시험 이전 renderer 실행 오류. settings-ui.js 86행 Stream Deck 연동 예정 문구 문자열 따옴표 누락을 실제 JS 구문 검사로 재현·수정. 복사된 브라우저 JS 8개 prepare 단계 구문 검사, CI renderer 오류/시험식 출력 보강. 별도 기능 변경 없음. 신규 Windows CI/실기 미확인.
+- 0.3.40 소스: 사용자 실행 오류 ERR_UNHANDLED_ERROR / ULANZIDECK MAIN WEBSOCKET ERROR. 내장 원본 SDK가 Events.ERROR를 emit하나 기존 main에 onError 누락 확인. 원본 유지, 연결 전 error/close 및 server/peer 오류 처리, 요청 3종 정리, 기존 loopback→127.0.0.1 재시도·동시 재접속 공유, 초기 실패해도 편집기 유지, 종료 정리. 원본 SDK 소켓 OPEN 전 강제 종료→오류 이벤트→실제 정상 재연결 CI 추가. 최초 연결 실패 원인은 사용자 로그 없이는 미확인; 신규 CI/실기 미확인.
+- 0.3.39 소스: #90/#91 동일 버튼·노브 탭 시험 이전 renderer 실행 오류. settings-ui.js 86행 Stream Deck 연동 예정 문구 문자열 따옴표 누락을 실제 JS 구문 검사로 재현·수정. 복사된 브라우저 JS 8개 prepare 단계 구문 검사, CI renderer 오류/시험식 출력 보강. 별도 기능 변경 없음. Windows #92 성공; 사용자 실행 시 SDK WebSocket 오류 보고.
 - 0.3.38 소스: #89 원본 앱 시험 성공 후 portable app.asar 내부 Node 실행 실패(Bundled Node launch failed: 20) 로그 확인. 기존 native helper/Qt와 동일하게 app.asar.unpacked/elgato-node 물리 경로에 Node20/24+LICENSE 복사·SHA256 및 실행 확인, 런타임 경로 선택 수정. NSIS asar=false 유지. #90은 수정 전 0.3.37 CI, #91 UI 초기 시험 실패, Elgato #11 성공; portable 재시험 미도달.
 - 0.3.37 소스: 기존 외부 플러그인 관리 화면에 Stream Deck 원본 .streamDeckPlugin/.sdPlugin ZIP/폴더 설치, 제조사 표시, 실행 승인/철회, 삭제·원본 ZIP 백업/복원 통합. 분리 레지스트리·교차 UUID 충돌 검사, 액션 목록은 본체 실행 연결까지 노출 금지 및 연동 예정 명시. 공식 Counter+Probe 관리 UI/설치본 자동 시험 추가. #90 UI 초기 시험 실패, Ulanzi #21/Elgato #10 성공; 관리 화면 E2E 미도달. 다음: 공통 실행·액션 목록·원본 PI 연결.
 - 0.3.36 소스: Elgato Node 20.20.2(지원 종료, 명시 요구 호환용)/24.23.0 공식 Windows x64 배포본 ZIP/EXE SHA256 고정, LICENSE 보존, II 전용 설치 경로 및 선언 버전별 선택, PATH/버전 대체 금지. Elgato 실행 모듈 패키징 및 실제 바이너리/모듈 로딩 자동 시험, 혼합 원본 Counter 번들 Node20 실행 시험 추가. Elgato #9 성공, 본체 #89 패키징 실행 실패/실기 미확인. Node24 원본 플러그인 시험, 본체 관리/UI/PI/USB 후속.
@@ -18,6 +19,3 @@
 - 0.3.30 소스: 사용자 최초 실행 창이 지나치게 높다고 보고. 기본 980×900→980×760 DIP, 최소 높이 640(작은 모니터 작업영역 제한 유지), 기존 UI/CSS 무변경, 실제 시작 창 좌표·크기 시험 추가. Elgato #3 로그에서 원본 HTML 실제 슬라이더 저장까지 도달했으나 미저장 다른 액션의 fallback을 durable 값으로 비교한 시험 오류 수정. 재시험/실기 미확인.
 - Elgato 03: 기존 모니터 위치·모달 창 재사용, 원본 HTML Electron 실행 및 공식 등록 함수 연결, PI UUID 문맥 별칭(등록 소켓 한정), 액션 제거 시 창 종료. 공식 Counter 원본 SDPI 슬라이더 저장/재열기/입력 시험 추가. #4 실제 원본 Electron 슬라이더 저장·독립 설정·입력·재열기·unmount 종료 성공. 본체 통합 및 Excel 후속.
 - Elgato 01 별도 호스트: 공식 Counter 원본 소스+SDK로 Node 20, 등록, DOWN/UP, 제목, 개별 설정·재시작·이동 시험 #1 성공(실제 SDK 프로세스). 02 원본 HTML HTTP/PI 등록·수명·설정 양방향/전역·메시지 구현, 원본 HTML 바이트/PI 문맥 분리·재열기 시험 #2 성공(WS 시험 클라이언트, 실제 HTML 실행 미검증). 본체·Ulanzi·USB 변경 없음. DRM 보호 패키지 우회 없음. 실제 Electron PI·설치·Excel/실기 후속.
-- 0.3.29 소스: #78 로그 Fusion 최초 등록/기존 저장 가상 HID 성공, 프로필 복사 실패(II는 writeProfile IPC 없이 localStorage 사용) 수정: 기존 persist(false) 및 실패 롤백. 원본 로컬 백업 ZIP 내보내기, 파일 SHA256 재추출 검증, 기존 ZIP 설치 경로 복원, 중복/덮어쓰기 거부, 실행 승인 별도. 원본 패키지만 포함(전역/개별 설정·신뢰 제외). 원본 Probe 자동 시험 확장; 본체 #80 통합 로그(Fusion 최초/저장, 프로필 복사, ZIP) 및 패키지 실행 성공, 호스트 #18 성공; 본체 #80 최종 성공·0.3.29 설치 EXE 배포 확인; 실기 미확인.
-- 0.3.28 소스: #77 성공, 사용자 Fusion 저장 누락 확인 및 최초 명령 등록 시 편집기/실기 일치 요구. 빈 Fusion 액션 첫 명령 즉시 저장/전송, 기존 명령 수정 저장·취소 유지. 프로필 복제 시 원본 Ulanzi 인스턴스 최신 호스트 설정을 읽어 새 ID의 프로필 설정으로 복사, 원본/전역 설정 유지, 상태 변경·저장 실패 방어. 원본 PI/가상 HID 회귀 추가; CI/실기 미확인. 다음 ZIP 백업·복원.
-- 0.3.20 Beta 본체 CI #69 및 호스트 #13 성공. 사용자 0.3.20 실행 및 PI 메인 모니터 표시 확인. Probe 0.1.4 원본 유지.
