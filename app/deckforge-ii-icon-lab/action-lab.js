@@ -7,7 +7,7 @@ const haKinds=new Set(['ha-toggle','ha-sensor','ha-other']);
 const pendingKinds=new Set(['virtual','sd-plugin']);
 const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command');
 const executable=id=>supported(id)&&!deviceKinds.has(id);
-const simple=id=>MULTI_ALLOWED.includes(id)&&executable(id);
+const simple=id=>MULTI_ALLOWED.includes(id)&&(executable(id)||(deviceOnline&&['brightness','device-brightness'].includes(id)));
 let busy=false;
 const activeRuns=new Map();
 let deviceOnline=false;
@@ -206,10 +206,13 @@ window.IIExternalAssignments={
  availability(item){const info=externalInfo(item);return !info?'플러그인 미설치 또는 액션 누락':!info.p.supported?'실행 환경 미지원':!info.p.trusted?'실행 승인 필요':'';},
  inspector:openExternalInspector,
  async preview(slot,item,gesture='down'){
-  if(inspectorSession?.dirty||!isExternal(item))return false;
-  await externalTask;
-  if(externalAt(state,slot)?.instanceId!==item.instanceId)return false;
-  return window.deckBridge.externalPreview(slot,item.instanceId,gesture);
+  if(inspectorSession?.dirty)throw Error('먼저 변경 사항을 저장하세요.');
+  if(!isExternal(item))throw Error('외부 액션이 없습니다.');
+  const token=externalToken;await externalTask;
+  if(token!==externalToken||externalAt(state,slot)?.instanceId!==item.instanceId)throw Error('동작 대상이 변경되었습니다.');
+  const ok=await window.deckBridge.externalPreview(slot,item.instanceId,gesture);
+  if(!ok)throw Error('외부 액션 실행 이벤트가 처리되지 않았습니다.');
+  status('외부 액션 실행 이벤트 전달 완료');return true;
  },
  removeKnob(index,binding){
   if(inspectorSession?.dirty||!confirm('외부 노브 액션을 삭제하시겠습니까?'))return false;
@@ -571,6 +574,18 @@ window.iconLabArrangeInspector=root=>{const toolbar=root.querySelector(':scope >
  for(const [i,row] of Array.from(root.querySelectorAll('.indicator-number-row')).entries()){const title=document.createElement('strong');title.textContent=i===0?'Key Up 번호':'Key Down 번호';holder.append(title,row);}
  root.append(holder);
  }if(grid&&save&&!grid.querySelector('.ii-save-tile')){const cell=document.createElement('div');cell.className='ii-save-tile';cell.append(save);grid.append(cell);toolbar.classList.add('ii-four-tile-toolbar');}const visual=root.querySelector(':scope > .state-title-layout,:scope > .action-single-visual,:scope > .inspector-visual-placeholder');if(visual)visual.classList.add('ii-icon-outline');};
+window.iconLabRunFusion=async(item,index)=>{
+ const initial=scope();
+ if(inspectorSession?.dirty)throw Error('먼저 변경 사항을 저장하세요.');
+ if(await window.IISettings.needsFusion()){
+  status('Fusion 연결 설정이 필요합니다.');
+  window.IISettings.open('fusion',()=>{if(state.selected===index&&scope()===initial)document.querySelector('#ii-action-settings')?.click();});
+  return false;
+ }
+ if(scope()!==initial||inspectorSession?.dirty)throw Error('동작 대상이 변경되었습니다.');
+ if(!await window.IIFusion.run(item))throw Error('Fusion 실행 실패');
+ status('Fusion 명령 실행 요청 완료');return true;
+};
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false)=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
@@ -604,7 +619,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(controller.signal.aborted)throw Error('실행 취소');
    if(received.type!==item.type||(!physical&&state.selected!==index)||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||inspectorSession?.dirty)throw Error('동작 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
-   if(action.type==='fusion-command'){if(await window.IISettings.needsFusion()){status('Fusion 연결 설정이 필요합니다.');window.IISettings.open('fusion',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIFusion.run(action);status('Fusion 명령 실행 요청 완료');}
+   if(action.type==='fusion-command'){if(!await window.iconLabRunFusion(action,index))return;}
     else if(window.IIGitHub.isGitHub(action)){if(await window.IISettings.needsGitHub()){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIGitHub.run(action,index);status('GitHub 빌드 열기');}
     else if(haKinds.has(action.type)){if(await window.IISettings.needsHA()){status('Home Assistant 연결 설정이 필요합니다.');window.IISettings.open('ha',()=>{if(state.selected===index&&scope()===initialScope)document.querySelector('#ii-action-settings')?.click();});return;}const value=await window.deckBridge.haRun(action.type,action.settings);status(value?'HA 요청 완료 · '+value.state:'HA 요청 완료');}
     else if(deviceKinds.has(action.type)){if(outcome.kind==='device-sleep')await window.deckBridge.sleepDisplay();else if(outcome.kind==='device-brightness-set')await window.deckBridge.setBrightness(outcome.value);else if(outcome.kind==='device-brightness')await window.deckBridge.adjustBrightness(outcome.direction,outcome.count||1);else throw Error('실기 입력으로 검증하세요.');status('장치 동작 요청 완료');}

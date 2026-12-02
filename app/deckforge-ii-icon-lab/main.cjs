@@ -822,7 +822,8 @@ app.whenReady().then(async()=>{
 
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
-  const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
+  const haCalls=[];
+  const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}if(req.method==='POST'&&req.url.startsWith('/api/services/')){let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{haCalls.push({path:req.url,body:JSON.parse(body)});res.end('[]');});return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
   const haWS=new WebSocketServer({server:mockHA,path:'/api/websocket'});let haPeer;
   haWS.on('connection',ws=>{haPeer=ws;ws.send(JSON.stringify({type:'auth_required'}));ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='auth'){ws.send(JSON.stringify({type:m.access_token==='ci-ha-token'?'auth_ok':'auth_invalid'}));}else if(m.type==='subscribe_events'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:null}));}else if(m.type==='get_states'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}},{entity_id:'sensor.ci',state:'23',attributes:{friendly_name:'CI temperature',unit_of_measurement:'°C'}},{entity_id:'switch.ci_z',state:'off',attributes:{friendly_name:'Z switch 10'}},{entity_id:'switch.ci_a',state:'off',attributes:{friendly_name:'A switch 2'}},{entity_id:'switch.ci_ko_b',state:'off',attributes:{friendly_name:'발코니등'}},{entity_id:'switch.ci_ko_g10',state:'off',attributes:{friendly_name:'거실등 10'}},{entity_id:'switch.ci_ko_g2',state:'off',attributes:{friendly_name:'거실등 2'}}]}));}});});
   await new Promise(ok=>mockHA.listen(0,'127.0.0.1',ok));
@@ -859,6 +860,24 @@ app.whenReady().then(async()=>{
    await until("window.deckBridge.haEntities().then(xs=>xs.some(x=>x.entity_id==='switch.ci'&&x.state==='on'))");
    assert.equal(await run("window.iconLabHAVisual({type:'ha-sensor',title:'온도',settings:{entityId:'sensor.ci'}}).haRows[0].value"),'23 °C');
    assert.equal(await run("window.iconLabHAVisual({type:'ha-toggle',title:'CI',settings:{entityId:'switch.ci'}}).haState"),'on');
+   // Exercise the saved HA action via the actual visible preview Run button.
+   await run("document.querySelector('#ii-action-settings').click()");
+   await until("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] .ii-ha-entity-model option')).some(o=>o.value==='switch.ci')");
+   await run("(()=>{const s=document.querySelector('dialog.ii-action-dialog[open] .ii-ha-entity-model');s.value='switch.ci';s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('dialog.ii-action-dialog[open] .inspector-save-bar button:last-child').click();})()");
+   await until("!document.querySelector('dialog.ii-action-dialog[open]')");
+   await run("document.querySelector('#inspector .inspector-save').click()");
+   await until("document.querySelector('#inspector .action-preview-test')?.disabled===false");
+   await run("document.querySelector('#inspector .action-preview-test').click()");
+   for(let n=0;n<100&&!haCalls.length;n++)await new Promise(r=>setTimeout(r,50));
+   assert.deepEqual(haCalls,[{path:'/api/services/switch/turn_off',body:{entity_id:'switch.ci'}}]);
+   await until("window.iiUpdateSafe()");
+   haPeer.send(JSON.stringify({type:'event',id:1,event:{data:{entity_id:'switch.ci',new_state:{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}}}}));
+   await until("window.deckBridge.haEntities().then(xs=>xs.some(x=>x.entity_id==='switch.ci'&&x.state==='off'))");
+   await run("document.querySelector('#inspector .action-preview-test').click()");
+   for(let n=0;n<100&&haCalls.length<2;n++)await new Promise(r=>setTimeout(r,50));
+   assert.deepEqual(haCalls[1],{path:'/api/services/switch/turn_on',body:{entity_id:'switch.ci'}});
+   await until("window.iiUpdateSafe()");
+   console.log('HA_PREVIEW_RUN_OK: saved switch action, actual HTTP off/on requests from preview button');
    const sensorLayout=await run(`(async()=>{const rows=[{name:'실외 온도',value:'23 °C'},{name:'실내 습도',value:'42 %'},{name:'에어컨 전력',value:'100 W'}];const item={type:'ha-sensor',sensorDisplay:true,haRows:rows,title:'센서',titleStyle:{visible:true}};const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:196px;height:196px;z-index:-1';document.body.append(host);try{await window.iconLabPaint(host,item,0,false);const reads=host.querySelector('.ii-ha-readings'),initial=reads.getBoundingClientRect().height;item.titleStyle.visible=false;await window.iconLabPaint(host,item,0,false);const expanded=reads.getBoundingClientRect().height,rowsFit=Array.from(reads.children).every(x=>x.scrollHeight<=x.clientHeight+1);const png=await window.renderDeckKeyImage(item,0,false);const image=new Image();image.src='data:image/png;base64,'+png;await image.decode();const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,164,196,26).data;let light=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>150&&pixels[i+1]>150&&pixels[i+2]>150)light++;return {initial,expanded,rowsFit,light,hidden:host.querySelector('.ii-label').hidden};}finally{host.remove();}})()`);
    assert(sensorLayout.hidden&&sensorLayout.expanded>sensorLayout.initial+30&&sensorLayout.rowsFit&&sensorLayout.light>0,JSON.stringify(sensorLayout));
    console.log('HA_SENSOR_FULL_HEIGHT_OK: title hidden, three sensor rows and lower physical bitmap region');
