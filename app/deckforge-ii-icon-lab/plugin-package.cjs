@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {pipeline}=require('node:stream/promises');
 const {Transform}=require('node:stream');
 const JSZip=require('jszip');
-// Only unpack a single original Ulanzi plugin. Never run code during import.
+// Import original Ulanzi ZIP or original Elgato CLI archives. Never run code during import.
 const MAX_ARCHIVE=512*1024*1024,MAX_EXPANDED=1024*1024*1024,MAX_ENTRIES=50000;
 function partsOf(name){
  if(typeof name!=='string'||!name||name.includes('\\')||name.startsWith('/'))throw Error('올바르지 않은 압축 경로');
@@ -31,6 +31,7 @@ async function installPluginPackage(file,tempRoot,install){
   return {entry,parts};
  });
  const roots=new Set(rows.map(r=>r.parts[0]));
+ if((roots.size===1&&[...roots][0].endsWith('.sdPlugin'))||/\.streamDeckPlugin$/i.test(file))return require('./elgato/archive.cjs').installElgatoArchive(file,tempRoot,install,JSZip);
  const nested=roots.size===1&&[...roots][0].endsWith('.ulanziPlugin');
  const folder=nested?[...roots][0]:path.basename(file).replace(/\.zip$/i,'');
  if(!folder.endsWith('.ulanziPlugin')||partsOf(folder).length!==1)throw Error('원본 .ulanziPlugin 폴더를 포함한 ZIP을 선택하세요.');
@@ -55,7 +56,7 @@ async function installPluginPackage(file,tempRoot,install){
 async function exportPluginPackage(root,target,tempRoot){
  const {createHash}=require('node:crypto');
  const rootStat=await fs.promises.lstat(root),folder=path.basename(root);
- if(!rootStat.isDirectory()||rootStat.isSymbolicLink()||!folder.endsWith('.ulanziPlugin')||partsOf(folder).length!==1)throw Error('Invalid backup root');
+ if(!rootStat.isDirectory()||rootStat.isSymbolicLink()||!(/\.(?:ulanziPlugin|sdPlugin)$/.test(folder))||partsOf(folder).length!==1)throw Error('Invalid backup root');
  if(!/\.zip$/i.test(target))throw Error('ZIP extension required');
  const zip=new JSZip(),expected=new Map();let total=0,count=0;
  const hash=b=>createHash('sha256').update(b).digest('hex');

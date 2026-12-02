@@ -111,6 +111,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $plugin = (Resolve-Path 'ii-editor-reference/com.deckforge.reference.probe.ulanziPlugin').Path
           "DF_II_EXTERNAL_TEST_PLUGIN=$plugin" >> $env:GITHUB_ENV
+      - name: Stage unchanged official Elgato Counter for management tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = '8cc82bad8716c000bacc131285ffcf6805dafff9'
+          $archive = Join-Path $env:RUNNER_TEMP 'ii-elgato-samples.zip'
+          Invoke-WebRequest -Uri "https://codeload.github.com/elgatosf/streamdeck-plugin-samples/zip/$sha" -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
+          $source = Join-Path $env:RUNNER_TEMP "streamdeck-plugin-samples-$sha/counter"
+          Push-Location $source
+          try {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'Original Counter dependencies failed' }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'Original Counter build failed' }
+          } finally { Pop-Location }
+          "DF_II_ELGATO_TEST_PLUGIN=$source/com.elgato.counter.sdPlugin" >> $env:GITHUB_ENV
       - name: Verify real SDK and editor
         shell: pwsh
         run: |
@@ -181,6 +198,7 @@ jobs:
           if ($lines -notmatch 'ELGATO_BUNDLED_NODE_OK:') { throw 'Packaged Elgato runtime evidence missing' }
           if ($lines -notmatch 'PROGRAM_OPEN_E2E_OK:') { throw 'Packaged program launch evidence missing' }
           if ($lines -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Bundled Fusion menu evidence missing' }
+          if ($lines -notmatch 'ELGATO_EDITOR_MANAGEMENT_OK:') { throw 'Packaged Elgato management evidence missing' }
           if ($lines -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Packaged external runtime evidence missing' }
           if ($lines -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Packaged Qt color dialog evidence missing' }
           if ($lines -notmatch 'DECKFORGE_BRAND_OK:') { throw 'Packaged brand evidence missing' }
@@ -213,6 +231,7 @@ jobs:
           if ($proc.ExitCode -ne 0 -or (Get-Content $stdout -Raw) -notmatch 'PROGRAM_OPEN_E2E_OK:') { Get-Content $stdout; throw 'II installer payload self-test failed' }
           if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_BUNDLED_NODE_OK:') { throw 'Installer Elgato runtime evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Installer bundled Fusion menu evidence missing' }
+          if ((Get-Content $stdout -Raw) -notmatch 'ELGATO_EDITOR_MANAGEMENT_OK:') { throw 'Installer Elgato management evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Installer external runtime evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Installer Qt color dialog evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'DECKFORGE_BRAND_OK:') { throw 'Installer brand evidence missing' }

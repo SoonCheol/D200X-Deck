@@ -265,7 +265,11 @@ app.whenReady().then(async()=>{
   if(externalRuntime)return externalRuntime;
   const {createExternalRuntime}=require('./external/external-runtime.cjs');
   const {shell,Notification}=require('electron');
-  externalRuntime=createExternalRuntime({userData:app.getPath('userData'),WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./editor/hotkey-keys.js'),language:'ko',log,showWindows:!selfTest,
+  const userData=app.getPath('userData'),{ElgatoFleet}=require('./elgato/fleet.cjs'),{createElgatoRegistry}=require('./elgato/registry.cjs'),{createMixedRouting}=require('./elgato/mixed-routing.cjs'),{createBundledNodeResolver}=require('./elgato/node-runtime.cjs');
+  const registrationInfo={application:{font:'Arial',language:'en',platform:'windows',platformVersion:require('node:os').release(),version:'7.1.0'},colors:{buttonMouseOverBackgroundColor:'#444444',buttonPressedBackgroundColor:'#555555',buttonPressedBorderColor:'#999999',buttonPressedTextColor:'#ffffff',highlightColor:'#ffffff'},devicePixelRatio:1,devices:[{id:'deckforge-ii-virtual',name:'DeckForge II',size:{columns:5,rows:3},type:0}]};
+  const elgatoHost=new ElgatoFleet({WebSocketServer,registrationInfo,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:createBundledNodeResolver(path.join(__dirname,'elgato-node'))});
+  const elgatoManagement={createMixedRouting,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
+  externalRuntime=createExternalRuntime({userData,elgatoManagement,WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./editor/hotkey-keys.js'),language:'ko',log,showWindows:!selfTest,
    sendHotkey:keys=>selfTest?(log('external-test-hotkey',{keys}),true):windowsAction('send-hotkey',{keys}),
    openExternal:url=>selfTest?(log('external-test-url',{url}),true):shell.openExternal(url),
    openLocal:async(file,url)=>{if(selfTest)return true;if(new URL(url).search)await shell.openExternal(url);else{const error=await shell.openPath(file);if(error)throw Error(error);}return true;},
@@ -281,7 +285,7 @@ app.whenReady().then(async()=>{
  handler('external-restore',id=>external().restore(id));
  handler('external-export-backup',async id=>{
   const b=external().backups().backups.find(row=>row.id===id);if(!b)throw Error('백업을 찾을 수 없습니다.');
-  const name=b.uuid+'.ulanziPlugin.zip';
+  const name=b.uuid+(b.format==='elgato'?'.sdPlugin.zip':'.ulanziPlugin.zip');
   const r=selfTest?{filePath:path.join(app.getPath('userData'),'portable-'+id+'.zip')}:await dialog.showSaveDialog(win,{title:'원본 플러그인 ZIP 백업 내보내기',defaultPath:path.join(app.getPath('downloads'),name),filters:[{name:'ZIP 백업',extensions:['zip']}]});
   if(r.canceled||!r.filePath)return null;
   const target=/\.zip$/i.test(r.filePath)?r.filePath:r.filePath+'.zip';
@@ -292,7 +296,7 @@ app.whenReady().then(async()=>{
   return folder?external().install(folder):null;
  });
  handler('external-install-package',async()=>{
-  const file=selfTest?selfTestPluginPackage:await pick([{name:'Ulanzi 플러그인 ZIP',extensions:['zip']}]);
+  const file=selfTest?selfTestPluginPackage:await pick([{name:'원본 플러그인 (Ulanzi / Stream Deck)',extensions:['zip','streamDeckPlugin']}]);
   return file?installPluginPackage(file,app.getPath('temp'),folder=>external().install(folder)):null;
  });
  handler('external-trust',async(uuid,trusted)=>{
@@ -1304,6 +1308,52 @@ app.whenReady().then(async()=>{
     await run("document.querySelector('#ii-settings-dialog header button').click();true;");
     await until("!document.querySelector('#ii-settings-dialog')");
     assert.equal(await run("document.querySelectorAll('[data-external-plugin]').length"),0);
+
+    // The actual unchanged official Counter is staged outside userData by CI.
+    if(process.env.DF_II_ELGATO_TEST_PLUGIN){
+     const original=process.env.DF_II_ELGATO_TEST_PLUGIN,meta=require('./elgato/host.cjs').inspectNodePackage(original),uuid=meta.manifest.UUID;
+     const originalZip=new JSZip();
+     function add(dir,relative){for(const ent of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,ent.name),name=relative+'/'+ent.name;if(ent.isDirectory())add(file,name);else if(ent.isFile())originalZip.file(name,fs.readFileSync(file));else throw Error('Invalid original Counter entry');}}
+     add(original,path.basename(original));
+     selfTestPluginPackage=path.join(app.getPath('userData'),uuid+'.streamDeckPlugin');
+     fs.writeFileSync(selfTestPluginPackage,await originalZip.generateAsync({type:'nodebuffer'}));
+     externalRuntime.install(fixture);
+     await run("window.IISettings.open('plugins');true;");
+     await until("!!document.querySelector('#ii-external-install-package:not(:disabled)')");
+     await run("document.querySelector('#ii-external-install-package').click();true;");
+     const selector='[data-plugin-uuid="'+uuid+'"]',row=JSON.stringify(selector);
+     await until("!!document.querySelector("+row+"+' [data-plugin-op=trust]:not(:disabled)')");
+     const mixedList=await run('window.deckBridge.externalList()');
+     assert.equal(mixedList.plugins.length,2);
+     const added=mixedList.plugins.find(x=>x.uuid===uuid);
+     assert.equal(added.format,'elgato');assert.equal(added.trusted,false);assert.equal(added.assignmentReady,false);assert.equal(added.actions.length,meta.actions.size);
+     assert(await run("document.querySelector("+row+").textContent.includes('Stream Deck')&&document.querySelector("+row+").textContent.includes('액션 실행 연동 예정')"));
+     assert(!await run("!!document.querySelector('[data-external-plugin=\""+uuid+"\"]')"));
+     await run("document.querySelector("+row+"+' [data-plugin-op=trust]').click();true;");
+     await until("document.querySelector("+row+"+' [data-plugin-op=trust]')?.textContent==='승인 해제'");
+     assert.equal((await run('window.deckBridge.externalList()')).plugins.find(x=>x.uuid===plugin).trusted,false);
+     await run("document.querySelector("+row+"+' [data-plugin-op=backup]').click();true;");
+     await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('원본 백업 완료')");
+     const saved=(await run('window.deckBridge.externalBackups()')).backups.find(x=>x.uuid===uuid&&x.format==='elgato');assert(saved);
+     const backupSelector=JSON.stringify('[data-backup-id="'+saved.id+'"]');
+     await run("document.querySelector("+backupSelector+"+' [data-plugin-op=export]').click();true;");
+     await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('ZIP 백업 완료')");
+     const exported=path.join(app.getPath('userData'),'portable-'+saved.id+'.zip');
+     assert(Object.keys((await JSZip.loadAsync(fs.readFileSync(exported))).files).some(x=>x.endsWith('.sdPlugin/manifest.json')));
+     await run("document.querySelector("+row+"+' [data-plugin-op=remove]').click();true;");
+     await until("!document.querySelector("+row+")");
+     await run("document.querySelector("+backupSelector+"+' [data-plugin-op=restore]').click();true;");
+     await until("!!document.querySelector("+row+"+' [data-plugin-op=trust]:not(:disabled)')");
+     assert.equal((await run('window.deckBridge.externalList()')).plugins.find(x=>x.uuid===uuid).trusted,false);
+     await assert.rejects(installPluginPackage(exported,app.getPath('temp'),folder=>externalRuntime.install(folder)),/already installed/);
+     await externalRuntime.remove(uuid);
+     const portableElgato=await installPluginPackage(exported,app.getPath('temp'),folder=>externalRuntime.install(folder));
+     assert.equal(portableElgato.format,'elgato');assert.equal(portableElgato.trusted,false);
+     await externalRuntime.remove(uuid);await externalRuntime.remove(plugin);
+     await run("document.querySelector('#ii-settings-dialog header button').click();window.IIExternalCatalog.refresh();true;");
+     await until("!document.querySelector('#ii-settings-dialog')");assert.equal(externalRuntime.list().plugins.length,0);
+     console.log('ELGATO_EDITOR_MANAGEMENT_OK: original Counter archive, shared settings UI, independent approval, original ZIP backup and restore, no premature assignment');
+    }
     console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
    }finally{deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
   }

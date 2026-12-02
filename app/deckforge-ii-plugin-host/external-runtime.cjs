@@ -12,11 +12,16 @@ const {openInspectorWindow}=require('./inspector-window.cjs');
 
 // Main-process integration boundary. Does not attach or create a USB device.
 // The editor owns page descriptors and acknowledges the actual displayed token.
-function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,parent=()=>null,parseState,encoder,hotkeys,sendHotkey,openExternal,openLocal,toast,log=()=>{},language='en',publish=()=>{},showWindows=true}){
+function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,parent=()=>null,parseState,encoder,hotkeys,sendHotkey,openExternal,openLocal,toast,log=()=>{},language='en',publish=()=>{},showWindows=true,elgatoManagement=null}){
  const windows=createWindowServices({BrowserWindow,dialog,parent,show:showWindows});
  const system=createSystemBridge({...windows,hotkeys,sendHotkey,openExternal,openLocal,toast,log:v=>log('external-plugin-log',v)});
  const host=new UlanziHost({WebSocketServer,BrowserWindow,language,system,settingsFile:path.join(userData,'ulanzi-plugin-settings.json')});
  const registry=new PluginRegistry({userData,host}),visuals=new VisualStore({host,parseState}),router=new PageRouter({host,registry,visuals});
+ // Until the mixed page/inspector integration is enabled, allow package management
+ // but do not publish Elgato actions into the assignable editor catalogue.
+ const mixed=elgatoManagement?elgatoManagement.createMixedRouting({ulanzi:{host,registry,visuals},elgato:elgatoManagement.engine}):null;
+ const management=mixed?.registry||registry;
+ function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'}))};}
  const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
  let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
  function changed(event){publish(event);}
@@ -78,11 +83,11 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   host.input(m.plugin,m.context,slot>=16?'dialdown':'keydown');if(slot<13)host.input(m.plugin,m.context,'run');host.input(m.plugin,m.context,slot>=16?'dialup':'keyup');return true;
  }
  return {
-  list:options=>registry.list(options),install:folder=>registry.install(folder),backups:()=>registry.backups(),backup:uuid=>registry.backup(uuid),restore:id=>registry.restore(id),exportBackup:(id,exporter)=>registry.exportBackup(id,exporter),
-  trust:(uuid,trusted)=>registry.setTrusted(uuid,trusted),remove:uuid=>registry.remove(uuid),
+  list,install:folder=>management.install(folder),backups:()=>management.backups(),backup:uuid=>management.backup(uuid),restore:id=>management.restore(id),exportBackup:(id,exporter)=>management.exportBackup(id,exporter),
+  trust:(uuid,trusted)=>management.setTrusted(uuid,trusted),remove:uuid=>management.remove(uuid),
   reconcile,compose,input,inspector,preview,readSettings,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),
-  async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();visuals.close();output.clear();raster.close();await host.close();}
+  async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();mixed?.close();visuals.close();output.clear();raster.close();await Promise.all([host.close(),elgatoManagement?.engine.host.close()]);}
  };
 }
 module.exports={createExternalRuntime};

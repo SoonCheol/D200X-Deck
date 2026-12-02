@@ -26,6 +26,15 @@ function createMixedRouting({ulanzi,elgato}){
  }
  function installed(id){const e=inventory().routes.get(norm(id));if(!e)throw Error('Plugin unavailable or cross-format UUID collision');return e;}
  function remembered(id){return owner.get(norm(id))||installed(id);}
+ function backupOwner(id){
+  const rows=engines.flatMap(engine=>engine.registry.backups().backups.filter(row=>row.id===id).map(row=>({engine,row})));
+  if(rows.length!==1)throw Error('Backup unavailable or ambiguous');
+  return rows[0];
+ }
+ function checkOther(engine,uuid){
+  const scan=engines.find(x=>x!==engine).registry.scan();
+  if(scan.found.some(p=>norm(p.uuid)===norm(uuid))||scan.errors.some(v=>norm(v.message)===norm('Duplicate plugin UUID: '+uuid)))throw Error('Cross-format plugin UUID collision');
+ }
  const registry={
   scan(){const {found,errors}=inventory();return {found,errors};},
   list(options={}){
@@ -36,9 +45,7 @@ function createMixedRouting({ulanzi,elgato}){
   install(folder){
    const e=engines.find(x=>folder.endsWith(x.registry.suffix));
    if(!e)throw Error('Unsupported original package folder');
-   const meta=e.registry.inspect(folder),other=engines.find(x=>x!==e);
-   const scan=other.registry.scan();
-   if(scan.found.some(p=>norm(p.uuid)===norm(meta.uuid))||scan.errors.some(v=>v.message==='Duplicate plugin UUID: '+meta.uuid))throw Error('Cross-format plugin UUID collision');
+   const meta=e.registry.inspect(folder);checkOther(e,meta.uuid);
    return {...e.registry.install(folder),format:e.format};
   },
   async start(id){
@@ -47,7 +54,11 @@ function createMixedRouting({ulanzi,elgato}){
    owner.set(norm(id),e);return e.registry.start(id);
   },
   setTrusted(id,value){return installed(id).registry.setTrusted(id,value);},
-  remove(id){return installed(id).registry.remove(id);}
+  remove(id){return installed(id).registry.remove(id);},
+  backups(){const backups=[],errors=[];for(const e of engines){const value=e.registry.backups();backups.push(...value.backups.map(v=>({...v,format:e.format})));errors.push(...value.errors.map(v=>({...v,format:e.format})));}return {backups:backups.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),errors};},
+  backup(id){const e=installed(id);return {...e.registry.backup(id),format:e.format};},
+  restore(id){const {engine,row}=backupOwner(id);checkOther(engine,row.uuid);return {...engine.registry.restore(id),format:engine.format};},
+  exportBackup(id,exporter){return backupOwner(id).engine.registry.exportBackup(id,exporter);}
  };
  host.plugins={has(id){const e=inventory().routes.get(norm(id));return !!e&&e.host.plugins.has(id);}};
  host.settings={forgetAction(id,c){return remembered(id).host.settings.forgetAction(id,c);}};

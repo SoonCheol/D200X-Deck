@@ -72,7 +72,7 @@ window.IISettings={
     const backups=element('div',null,'ii-settings-group'),backupList=element('div');backupList.id='ii-external-backup-list';backups.append(element('h4','플러그인 백업 및 복원'),element('p','원본 패키지 보존 · ZIP은 다른 PC에서도 플러그인 설치로 복원 · 실행 승인 필요 · 덮어쓰기 없음','hint'),backupList);
     const refresh=button('새로고침',()=>void operation(async()=>{})),importFolder=button('폴더 가져오기',()=>void operation(async()=>{const result=await window.deckBridge.externalImport();return result?'원본 복사 완료 · 실행 승인 필요':'취소됨';}));
     const installPackage=button('플러그인 설치',()=>void operation(async()=>{const result=await window.deckBridge.externalInstallPackage();return result?'원본 설치 완료 · 실행 승인 필요':'취소됨';}));
-    installPackage.id='ii-external-install-package';installPackage.title='원본 Ulanzi 플러그인 ZIP 선택';
+    installPackage.id='ii-external-install-package';installPackage.title='원본 Ulanzi ZIP / Stream Deck .streamDeckPlugin 또는 ZIP 선택';
     importFolder.id='ii-external-import';
     function draw(value){
      if(rev!==revision||!dialog.open)return;
@@ -80,10 +80,10 @@ window.IISettings={
      if(!value.plugins.length)list.append(element('p','설치된 외부 플러그인이 없습니다.','hint'));
      for(const p of value.plugins){
       const row=element('div',null,'ii-settings-group');row.dataset.pluginUuid=p.uuid;
-      row.append(element('h4',p.name),element('p',[p.version,p.author,p.runtime].filter(Boolean).join(' · '),'hint'));
+      row.append(element('h4',p.name),element('p',[p.format==='elgato'?'Stream Deck':'Ulanzi',p.version,p.author,p.runtime].filter(Boolean).join(' · '),'hint'));
       const keys=p.actions.filter(a=>a.controllers.includes('Keypad')).length,knobs=p.actions.filter(a=>a.controllers.includes('Encoder')).length;
       const stateLabel=!p.supported?'실행 환경 미지원':p.trusted?(p.running?'실행 중':'승인됨'):'승인 필요';
-      row.append(element('p',stateLabel+' · 버튼 '+keys+'개 · 노브 '+knobs+'개','hint'));
+      row.append(element('p',stateLabel+' · 버튼 '+keys+'개 · 노브 '+knobs+'개+(p.assignmentReady===false?' · 액션 실행 연동 예정':''),'hint'));
       const trust=button(p.trusted?'승인 해제':'실행 승인',()=>void operation(async()=>{const result=await window.deckBridge.externalTrust(p.uuid,!p.trusted);return result?'실행 승인 완료':p.trusted?'실행 승인 해제':'승인 취소';}));
       trust.dataset.pluginOp='trust';trust.disabled=!p.supported&&!p.trusted;
       const remove=button('삭제',()=>void operation(async()=>{const result=await window.deckBridge.externalRemove(p.uuid);return result?'삭제 완료 · 복구용 백업 보존':'취소됨';}));remove.dataset.pluginOp='remove';
@@ -97,7 +97,7 @@ window.IISettings={
      backupList.replaceChildren();
      if(!value.backups.length)backupList.append(element('p','보존된 백업이 없습니다.','hint'));
      for(const b of value.backups){
-      const row=element('div',null,'ii-settings-group');row.append(element('h4',b.name),element('p',[b.version,b.author,new Date(b.createdAt).toLocaleString('ko-KR')].filter(Boolean).join(' · '),'hint'));
+      const row=element('div',null,'ii-settings-group');row.dataset.backupId=b.id;row.append(element('h4',b.name),element('p',[b.format==='elgato'?'Stream Deck':'Ulanzi',b.version,b.author,new Date(b.createdAt).toLocaleString('ko-KR')].filter(Boolean).join(' · '),'hint'));
       const restore=button('복원',()=>void operation(async()=>{await window.deckBridge.externalRestore(b.id);return '복원 완료 · 실행 승인 필요';}));restore.dataset.pluginOp='restore';restore.disabled=installed.some(p=>p.uuid.toLowerCase()===b.uuid.toLowerCase());if(restore.disabled)restore.title='이미 설치된 플러그인';const exportZip=button('ZIP 내보내기',()=>void operation(async()=>{const result=await window.deckBridge.externalExportBackup(b.id);return result?'ZIP 백업 완료 · '+result.count+'개 파일':'취소됨';}));exportZip.dataset.pluginOp='export';row.append(rowButtons(restore,exportZip));backupList.append(row);
      }
      for(const e of value.errors)backupList.append(element('p',e.id+' · '+e.message,'hint'));
@@ -110,7 +110,7 @@ window.IISettings={
      if(rev===revision&&dialog.open)msg.textContent=error||message||'목록 갱신 완료';
      busy=false;installPackage.disabled=importFolder.disabled=refresh.disabled=false;
     }
-    group.append(element('h4','외부 Ulanzi 플러그인'),rowButtons(primary(installPackage),importFolder,refresh),msg,list);panel.append(group,backups);
+    group.append(element('h4','외부 플러그인'),rowButtons(primary(installPackage),importFolder,refresh),msg,list);panel.append(group,backups);
     await operation(async()=>{});return;
    }
    if(id==='update'){
