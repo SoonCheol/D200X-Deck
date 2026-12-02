@@ -1,0 +1,45 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{randomUUID}=require('node:crypto');
+const {UlanziHost}=require('../deckforge-ii-plugin-host/host.cjs'),{PluginRegistry}=require('../deckforge-ii-plugin-host/registry.cjs'),{VisualStore}=require('../deckforge-ii-plugin-host/visuals.cjs'),{PageRouter}=require('../deckforge-ii-plugin-host/page-router.cjs');
+const {parseState}=require('../deckforge-ii-icon-lab/sdk-state.cjs'),{ElgatoFleet}=require('./fleet.cjs'),{createElgatoRegistry}=require('./registry.cjs'),{createMixedRouting}=require('./mixed-routing.cjs');
+const probe=path.resolve(process.argv[2]),counter=path.resolve(process.argv[3]),{WebSocketServer}=require(path.resolve(process.argv[4]));
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'df-ii-mixed-')),userData=path.join(tmp,'II');
+const info={application:{font:'Arial',language:'en',platform:'windows',platformVersion:'10',version:'7.1.0'},colors:{buttonMouseOverBackgroundColor:'#444444',buttonPressedBackgroundColor:'#555555',buttonPressedBorderColor:'#999999',buttonPressedTextColor:'#ffffff',highlightColor:'#ffffff'},devicePixelRatio:1,devices:[{id:'deckforge-ii-virtual',name:'DeckForge II test',size:{columns:5,rows:3},type:0}]};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,label){for(let i=0;i<150;i++){if(fn())return;await sleep(40);}throw Error('Timeout: '+label);}
+async function main(){
+ const uHost=new UlanziHost({WebSocketServer,settingsFile:path.join(userData,'ulanzi-plugin-settings.json')});
+ const uRegistry=new PluginRegistry({userData,host:uHost}),uVisuals=new VisualStore({host:uHost,parseState});
+ const eHost=new ElgatoFleet({WebSocketServer,registrationInfo:info,settingsFile:path.join(userData,'elgato-plugin-settings.json')});
+ const eRegistry=createElgatoRegistry({userData,host:eHost});
+ const mixed=createMixedRouting({ulanzi:{host:uHost,registry:uRegistry,visuals:uVisuals},elgato:{host:eHost,registry:eRegistry,visuals:eHost.visuals}});
+ const router=new PageRouter(mixed),frames=new Map();
+ router.on('frame',v=>frames.set(v.slot,v));router.on('removed',v=>frames.delete(v.slot));
+ const press=(slot,token)=>{assert(router.input({index:slot,kind:1,pressed:true},token));assert(router.input({index:slot,kind:1,pressed:false},token));};
+ try{
+  const u=mixed.registry.install(probe),e=mixed.registry.install(counter);
+  assert.equal(u.format,'ulanzi');assert.equal(e.format,'elgato');
+  const list=mixed.registry.list().plugins;assert.equal(list.length,2);assert(list.every(p=>!p.trusted&&!p.running));
+  const a={slot:0,pluginUUID:u.uuid,actionUUID:u.uuid+'.titlecounter',instanceId:randomUUID()};
+  const b={slot:1,pluginUUID:e.uuid,actionUUID:list.find(p=>p.uuid===e.uuid).actions[0].uuid,instanceId:randomUUID(),settings:{incrementBy:2}};
+  const denied=await router.reconcile('untrusted',[a,b]);assert.equal(denied.errors.length,2);assert.equal(uHost.plugins.size,0);assert.equal(eHost.plugins.size,0);
+  await mixed.registry.setTrusted(u.uuid,true);await mixed.registry.setTrusted(e.uuid,true);
+  router.status({connected:true});assert.deepEqual((await router.reconcile('p1',[a,b])).errors,[]);router.displayedPage('p1');
+  const title=(slot,value)=>frames.get(slot)?.frame.title===value;
+  await until(()=>title(0,'0')&&title(1,'0'),'both native SDKs mounted');
+  press(0,'p1');press(1,'p1');await until(()=>title(0,'1')&&title(1,'2'),'independent input and output');
+  assert.equal(uHost.plugins.size,1);assert.equal(eHost.plugins.size,1);
+  const moved={...b,slot:2};frames.clear();
+  assert.deepEqual((await router.reconcile('p2',[a,moved])).errors,[]);router.displayedPage('p2');
+  await until(()=>title(0,'1')&&title(2,'2'),'page move retains state');
+  press(2,'p1');await sleep(100);assert(title(2,'2'));
+  press(2,'p2');await until(()=>title(2,'4'),'new page input');
+  await mixed.registry.setTrusted(e.uuid,false);assert.equal(eHost.plugins.size,0);assert.equal(uHost.plugins.size,1);assert(!router.active.has(2));
+  press(0,'p2');await until(()=>title(0,'2'),'other engine continues after revocation');
+  assert.notEqual(uRegistry.root,eRegistry.root);assert.notEqual(uRegistry.trustFile,eRegistry.trustFile);
+  assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId]})).errors,[]);
+  assert.equal(router.active.size,0);
+  console.log('MIXED_NATIVE_ROUTER_OK: original Ulanzi Probe and Elgato Counter, one page router, separate trust and storage, isolated key events and frames, page move, revocation and deletion');
+ }finally{await router.close();mixed.close();uVisuals.close();await Promise.all([uHost.close(),eHost.close()]);fs.rmSync(tmp,{recursive:true,force:true});}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

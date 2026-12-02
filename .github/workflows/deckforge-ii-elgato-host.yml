@@ -83,3 +83,11 @@ jobs:
         run: |
           node app/deckforge-ii-elgato-host/fleet.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_HELLO" "$env:ELGATO_WS"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage unchanged Ulanzi Probe for mixed host test
+        run: node test/fixtures/ulanzi-reference/stage.cjs mixed-reference
+      - name: Verify mixed Ulanzi and Elgato original SDKs on one page router
+        shell: pwsh
+        run: |
+          node app/deckforge-ii-elgato-host/mixed-routing.test.cjs mixed-reference/com.deckforge.reference.probe.ulanziPlugin "$env:ELGATO_COUNTER" "$env:ELGATO_WS"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
