@@ -6,6 +6,8 @@ on:
       - 'test/deckforge-ii-action-dispatch.test.cjs'
       - 'app/deckforge-editor/deck-core.js'
       - 'app/deckforge-editor/editor.js'
+      - 'app/deckforge-ii-icon-lab/action-lab.js'
+      - 'app/deckforge-ii-icon-lab/prepare.cjs'
       - '.github/workflows/deckforge-ii-action-dispatch.yml'
   workflow_dispatch:
 permissions:
