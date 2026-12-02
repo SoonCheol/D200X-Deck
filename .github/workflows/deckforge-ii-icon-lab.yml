@@ -31,5 +31,9 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/windows-registered-app.test.cjs
       - name: Compile independent registered app helper and check non-launching protocol
         run: node app/deckforge-ii-icon-lab/windows-registered-verify.cjs
+      - name: Verify independent folder requests and local path routing
+        run: node --test app/deckforge-ii-icon-lab/windows-folder.test.cjs
+      - name: Compile independent folder helper and validate without opening Explorer
+        run: node app/deckforge-ii-icon-lab/windows-folder-verify.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
