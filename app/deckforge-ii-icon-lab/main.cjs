@@ -23,7 +23,7 @@ const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
-const {installPluginPackage}=require('./plugin-package.cjs');
+const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
 let startupOptions={autoConnect:true};let testLogin=false;
 let colorTestChoice='cancel';
 const colorDialog=createColorDialog({getWindow:()=>win,getTestChoice:()=>selfTest?colorTestChoice:undefined,onError:e=>log('color-dialog-error',{message:String(e.message||e)})});
@@ -231,6 +231,14 @@ app.whenReady().then(async()=>{
  handler('external-backups',()=>external().backups());
  handler('external-backup',uuid=>external().backup(uuid));
  handler('external-restore',id=>external().restore(id));
+ handler('external-export-backup',async id=>{
+  const b=external().backups().backups.find(row=>row.id===id);if(!b)throw Error('백업을 찾을 수 없습니다.');
+  const name=b.uuid+'.ulanziPlugin.zip';
+  const r=selfTest?{filePath:path.join(app.getPath('userData'),'portable-'+id+'.zip')}:await dialog.showSaveDialog(win,{title:'원본 플러그인 ZIP 백업 내보내기',defaultPath:path.join(app.getPath('downloads'),name),filters:[{name:'ZIP 백업',extensions:['zip']}]});
+  if(r.canceled||!r.filePath)return null;
+  const target=/\.zip$/i.test(r.filePath)?r.filePath:r.filePath+'.zip';
+  return external().exportBackup(id,folder=>exportPluginPackage(folder,target,app.getPath('temp')));
+ });
  handler('external-import',async()=>{
   const folder=selfTest?process.env.DF_II_EXTERNAL_TEST_PLUGIN:await pick([],['openDirectory']);
   return folder?external().install(folder):null;
@@ -1169,6 +1177,15 @@ app.whenReady().then(async()=>{
     await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('백업 보존')");
     assert.equal((await run('window.deckBridge.externalList()')).plugins.length,0);
     const backupList=await run('window.deckBridge.externalBackups()');assert.equal(backupList.backups.length,2);assert(backupList.backups.every(b=>b.uuid===plugin));
+    await until("!!document.querySelector('#ii-external-backup-list [data-plugin-op=export]:not(:disabled)')");
+    await run("document.querySelector('#ii-external-backup-list [data-plugin-op=export]').click();true;");
+    await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('ZIP 백업 완료')");
+    const portable=path.join(app.getPath('userData'),'portable-'+backupList.backups[0].id+'.zip');
+    assert(fs.existsSync(portable));
+    const portableZip=await JSZip.loadAsync(fs.readFileSync(portable));
+    assert(Object.keys(portableZip.files).some(n=>n.endsWith('.ulanziPlugin/manifest.json')));
+    await assert.rejects(externalRuntime.exportBackup(backupList.backups[0].id,folder=>exportPluginPackage(folder,portable,app.getPath('temp'))),/EEXIST/);
+    assert.equal((await run('window.deckBridge.externalBackups()')).backups.length,2);
     await until("!!document.querySelector('#ii-external-backup-list [data-plugin-op=restore]:not(:disabled)')");
     await run("document.querySelector('#ii-external-backup-list [data-plugin-op=restore]').click();true;");
     await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('복원 완료')");
@@ -1178,6 +1195,17 @@ app.whenReady().then(async()=>{
     await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");
     await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('백업 보존')");
     console.log('EXTERNAL_BACKUP_RESTORE_OK: manual and removal backups, no overwrite, explicit trust, backup retained');
+    selfTestPluginPackage=portable;
+    await run("document.querySelector('#ii-external-install-package').click();true;");
+    await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('원본 설치 완료')");
+    const portableRestored=await run('window.deckBridge.externalList()');
+    assert.equal(portableRestored.plugins.length,1);assert.equal(portableRestored.plugins[0].uuid,plugin);assert.equal(portableRestored.plugins[0].trusted,false);
+    assert.equal(portableRestored.plugins[0].actions.length,25);
+    assert(fs.existsSync(portable));
+    await assert.rejects(installPluginPackage(portable,app.getPath('temp'),folder=>externalRuntime.install(folder)),/already installed/);
+    await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");
+    await until("document.querySelector('#ii-external-plugin-message')?.textContent.includes('백업 보존')");
+    console.log('EXTERNAL_PORTABLE_BACKUP_OK: verified original ZIP export, exclusive destination, original install path, duplicate refusal, no trust transfer');
     await run("document.querySelector('#ii-settings-dialog header button').click();true;");
     await until("!document.querySelector('#ii-settings-dialog')");
     assert.equal(await run("document.querySelectorAll('[data-external-plugin]').length"),0);

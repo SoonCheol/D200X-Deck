@@ -51,4 +51,49 @@ async function installPluginPackage(file,tempRoot,install){
   return await install(root);
  }finally{await fs.promises.rm(work,{recursive:true,force:true});}
 }
-module.exports={installPluginPackage};
+// Export an ordinary original-package ZIP, without trust, settings or wrapper metadata.
+async function exportPluginPackage(root,target,tempRoot){
+ const {createHash}=require('node:crypto');
+ const rootStat=await fs.promises.lstat(root),folder=path.basename(root);
+ if(!rootStat.isDirectory()||rootStat.isSymbolicLink()||!folder.endsWith('.ulanziPlugin')||partsOf(folder).length!==1)throw Error('Invalid backup root');
+ if(!/\.zip$/i.test(target))throw Error('ZIP extension required');
+ const zip=new JSZip(),expected=new Map();let total=0,count=0;
+ const hash=b=>createHash('sha256').update(b).digest('hex');
+ async function walk(dir,relative){
+  for(const n of await fs.promises.readdir(dir)){
+   const p=path.join(dir,n),rel=relative?relative+'/'+n:n,st=await fs.promises.lstat(p);
+   partsOf(folder+'/'+rel);if(++count>=MAX_ENTRIES)throw Error('압축 파일 항목 개수 오류');
+   if(st.isSymbolicLink())throw Error('링크는 백업할 수 없습니다.');
+   if(st.isDirectory()){zip.folder(folder+'/'+rel);expected.set(rel,null);await walk(p,rel);}
+   else if(st.isFile()){
+    total+=st.size;if(total>MAX_EXPANDED)throw Error('백업 용량 제한 초과');
+    const bytes=await fs.promises.readFile(p);if(bytes.length!==st.size)throw Error('Backup changed during export');
+    expected.set(rel,hash(bytes));zip.file(folder+'/'+rel,bytes);
+   }else throw Error('Unsupported backup file');
+  }
+ }
+ zip.folder(folder);await walk(root,'');
+ const work=await fs.promises.mkdtemp(path.join(tempRoot,'deckforge-ii-export-'));
+ try{
+  const file=path.join(work,folder+'.zip'),bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',streamFiles:true});
+  if(bytes.length>MAX_ARCHIVE)throw Error('ZIP 파일 크기 제한 초과');
+  await fs.promises.writeFile(file,bytes,{flag:'wx'});
+  await installPluginPackage(file,tempRoot,async restored=>{
+   const actual=new Map();
+   async function verify(dir,relative){
+    for(const n of await fs.promises.readdir(dir)){
+     const p=path.join(dir,n),rel=relative?relative+'/'+n:n,st=await fs.promises.lstat(p);
+     if(st.isDirectory()){actual.set(rel,null);await verify(p,rel);}
+     else if(st.isFile())actual.set(rel,hash(await fs.promises.readFile(p)));
+     else throw Error('Backup verification failed');
+    }
+   }
+   await verify(restored,'');
+   if(actual.size!==expected.size||[...expected].some(([k,v])=>!actual.has(k)||actual.get(k)!==v))throw Error('ZIP 백업 무결성 검증 실패');
+  });
+  // Exclusive copy: even after the save dialog, never overwrite another file.
+  await fs.promises.copyFile(file,target,fs.constants.COPYFILE_EXCL);
+  return {path:target,count:[...expected.values()].filter(v=>v!==null).length};
+ }finally{await fs.promises.rm(work,{recursive:true,force:true});}
+}
+module.exports={installPluginPackage,exportPluginPackage};

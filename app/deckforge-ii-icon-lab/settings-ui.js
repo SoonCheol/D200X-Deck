@@ -69,7 +69,7 @@ window.IISettings={
    if(id==='plugins'){
     const group=element('div',null,'ii-settings-group'),list=element('div'),msg=element('p','목록 확인 중','hint');
     list.id='ii-external-plugin-list';msg.id='ii-external-plugin-message';msg.setAttribute('role','status');
-    const backups=element('div',null,'ii-settings-group'),backupList=element('div');backupList.id='ii-external-backup-list';backups.append(element('h4','플러그인 백업 및 복원'),element('p','원본 패키지 보존 · 복원 후 실행 승인 필요 · 설치된 플러그인은 덮어쓰지 않음','hint'),backupList);
+    const backups=element('div',null,'ii-settings-group'),backupList=element('div');backupList.id='ii-external-backup-list';backups.append(element('h4','플러그인 백업 및 복원'),element('p','원본 패키지 보존 · ZIP은 다른 PC에서도 플러그인 설치로 복원 · 실행 승인 필요 · 덮어쓰기 없음','hint'),backupList);
     const refresh=button('새로고침',()=>void operation(async()=>{})),importFolder=button('폴더 가져오기',()=>void operation(async()=>{const result=await window.deckBridge.externalImport();return result?'원본 복사 완료 · 실행 승인 필요':'취소됨';}));
     const installPackage=button('플러그인 설치',()=>void operation(async()=>{const result=await window.deckBridge.externalInstallPackage();return result?'원본 설치 완료 · 실행 승인 필요':'취소됨';}));
     installPackage.id='ii-external-install-package';installPackage.title='원본 Ulanzi 플러그인 ZIP 선택';
@@ -98,7 +98,7 @@ window.IISettings={
      if(!value.backups.length)backupList.append(element('p','보존된 백업이 없습니다.','hint'));
      for(const b of value.backups){
       const row=element('div',null,'ii-settings-group');row.append(element('h4',b.name),element('p',[b.version,b.author,new Date(b.createdAt).toLocaleString('ko-KR')].filter(Boolean).join(' · '),'hint'));
-      const restore=button('복원',()=>void operation(async()=>{await window.deckBridge.externalRestore(b.id);return '복원 완료 · 실행 승인 필요';}));restore.dataset.pluginOp='restore';restore.disabled=installed.some(p=>p.uuid.toLowerCase()===b.uuid.toLowerCase());if(restore.disabled)restore.title='이미 설치된 플러그인';row.append(rowButtons(restore));backupList.append(row);
+      const restore=button('복원',()=>void operation(async()=>{await window.deckBridge.externalRestore(b.id);return '복원 완료 · 실행 승인 필요';}));restore.dataset.pluginOp='restore';restore.disabled=installed.some(p=>p.uuid.toLowerCase()===b.uuid.toLowerCase());if(restore.disabled)restore.title='이미 설치된 플러그인';const exportZip=button('ZIP 내보내기',()=>void operation(async()=>{const result=await window.deckBridge.externalExportBackup(b.id);return result?'ZIP 백업 완료 · '+result.count+'개 파일':'취소됨';}));exportZip.dataset.pluginOp='export';row.append(rowButtons(restore,exportZip));backupList.append(row);
      }
      for(const e of value.errors)backupList.append(element('p',e.id+' · '+e.message,'hint'));
     }

@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  startupInfo:()=>invoke('startup-info'),startupSave:v=>invoke('startup-save',v),
  updateStatus:()=>invoke('update-status'),updateInstall:()=>invoke('update-install'),updateFolder:()=>invoke('update-folder'),onUpdateProgress:fn=>{const listener=(_e,n)=>fn(n);ipcRenderer.on('ii:update-progress',listener);return ()=>ipcRenderer.removeListener('ii:update-progress',listener);},
  settingsAbout:()=>invoke('settings-about'),settingsOpenLocation:kind=>invoke('settings-open-location',kind),
- externalBackups:()=>invoke('external-backups'),externalBackup:uuid=>invoke('external-backup',uuid),externalRestore:id=>invoke('external-restore',id),
+ externalBackups:()=>invoke('external-backups'),externalBackup:uuid=>invoke('external-backup',uuid),externalRestore:id=>invoke('external-restore',id),externalExportBackup:id=>invoke('external-export-backup',id),
  externalList:options=>invoke('external-list',options),externalImport:()=>invoke('external-import'),externalInstallPackage:()=>invoke('external-install-package'),externalTrust:(uuid,trusted)=>invoke('external-trust',uuid,trusted),externalRemove:uuid=>invoke('external-remove',uuid),
  externalReadSettings:entries=>invoke('external-read-settings',entries),
  externalReconcile:(token,entries,options)=>invoke('external-reconcile',token,entries,options),externalInspector:(slot,id)=>invoke('external-inspector',slot,id),externalPreview:(slot,id,gesture)=>invoke('external-preview',slot,id,gesture),

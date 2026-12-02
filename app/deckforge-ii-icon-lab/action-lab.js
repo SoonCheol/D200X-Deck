@@ -153,7 +153,7 @@ function assignExternal(id,index,confirmed=false){
 }
 // Copy settings into the detached new profile, not the source or host database.
 async function duplicateProfileWithExternalSettings(name,sourceId){
- if(profileStorageFailure||!window.deckBridge?.writeProfile)throw Error('프로필 저장 기능을 확인하세요.');
+ if(profileStorageFailure)throw Error('프로필 저장 기능을 확인하세요.');
  if(inspectorEditing||inspectorSession?.dirty||nativeGridBusy||nativeGridDrag)throw Error('속성 편집 및 진행 중인 작업을 먼저 마치세요.');
  const before=JSON.stringify(state),next=JSON.parse(before);
  const original=sourceId===next.profileId?next:next.inactiveProfiles.find(p=>p.id===sourceId);
@@ -175,9 +175,11 @@ async function duplicateProfileWithExternalSettings(name,sourceId){
  }
  if(profileStorageFailure||inspectorEditing||inspectorSession?.dirty||nativeGridBusy||nativeGridDrag||JSON.stringify(state)!==before)throw Error('편집 상태가 변경되었습니다. 프로필 복제를 다시 실행하세요.');
  if(!DeckCore.switchProfile(next,id))throw Error('복사본 프로필 전환 실패');
- const saved=window.deckBridge.writeProfile(next);
- if(!saved?.ok)throw Error('프로필 저장 실패. 원본을 보존했습니다.');
- state=next;inspectorSession=null;controlGesture='down';render();
+ const previous=state,session=inspectorSession;
+ state=next;inspectorSession=null;
+ // II currently persists through the existing localStorage fallback.
+ if(!persist(false)){state=previous;inspectorSession=session;throw Error('프로필 저장 실패. 원본을 보존했습니다.');}
+ controlGesture='down';render();
  return id;
 }
 window.IIExternalAssignments={

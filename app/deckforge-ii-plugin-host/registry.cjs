@@ -153,6 +153,10 @@ class PluginRegistry{
    return {id:backupId,uuid:p.uuid,version:p.manifest.Version||''};
   }finally{this.busy.delete(id);fs.rmSync(work,{recursive:true,force:true});}
  }
+ exportBackup(id,exporter){
+  const {src}=this._backupSource(id);
+  return exporter(src);
+ }
  restore(id){
   const {src}=this._backupSource(id);
   // Keep the backup intact and force a new explicit execution approval.
