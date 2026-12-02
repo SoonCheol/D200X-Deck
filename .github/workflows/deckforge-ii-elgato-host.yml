@@ -4,6 +4,7 @@ on:
     branches: [deckforge-ii]
     paths:
       - 'app/deckforge-ii-elgato-host/**'
+      - 'app/deckforge-ii-plugin-host/registry.cjs'
       - '.github/workflows/deckforge-ii-elgato-host.yml'
   workflow_dispatch:
 permissions:
@@ -39,9 +40,10 @@ jobs:
         shell: pwsh
         run: |
           $deps = Join-Path $env:RUNNER_TEMP 'df-elgato-host-deps'
-          npm install --prefix $deps --no-package-lock --ignore-scripts --no-audit --no-fund ws@8.22.1
+          npm install --prefix $deps --no-package-lock --ignore-scripts --no-audit --no-fund ws@8.22.1 jszip@3.10.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "ELGATO_WS=$deps/node_modules/ws" >> $env:GITHUB_ENV
+          "ELGATO_ZIP=$deps/node_modules/jszip" >> $env:GITHUB_ENV
       - name: Verify actual official SDK process and persistence
         shell: pwsh
         run: |
@@ -61,4 +63,9 @@ jobs:
           $electron = Join-Path $env:RUNNER_TEMP 'df-elgato-host-deps/node_modules/.bin/electron.cmd'
           $node = (Get-Command node.exe).Source
           & $electron app/deckforge-ii-elgato-host/official-inspector-electron.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$node"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify original package install and restore
+        shell: pwsh
+        run: |
+          node app/deckforge-ii-elgato-host/registry.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$env:ELGATO_ZIP"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

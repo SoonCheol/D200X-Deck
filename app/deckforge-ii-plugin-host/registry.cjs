@@ -39,13 +39,16 @@ function actionMatches(a,{device='D200X',controller}={}){
  return !devices.includes('~'+device)&&(!included.length||included.includes(device));
 }
 class PluginRegistry{
- constructor({userData,host}){
+ constructor({userData,host,format='ulanzi',inspect=inspectPlugin}){
   if(typeof userData!=='string'||!path.isAbsolute(userData)||!host)throw Error('Absolute II userData and host required');
   fs.mkdirSync(userData,{recursive:true});this.userData=ordinaryDir(userData);this.host=host;
-  this.root=this._directory('UlanziPlugins');
-  this.staging=this._directory('UlanziPluginStaging');
-  this.removed=this._directory('UlanziPluginRemoved');
-  this.trustFile=path.join(this.userData,'ulanzi-plugin-trust.json');
+  if(!['ulanzi','elgato'].includes(format)||typeof inspect!=='function')throw Error('Invalid plugin format');
+  const prefix=format==='elgato'?'Elgato':'Ulanzi';
+  this.suffix=format==='elgato'?'.sdPlugin':'.ulanziPlugin';this.inspect=inspect;this.format=format;
+  this.root=this._directory(prefix+'Plugins');
+  this.staging=this._directory(prefix+'PluginStaging');
+  this.removed=this._directory(prefix+'PluginRemoved');
+  this.trustFile=path.join(this.userData,format+'-plugin-trust.json');
   this.busy=new Set();
  }
  _directory(name){
@@ -61,18 +64,18 @@ class PluginRegistry{
  }
  _writeTrust(uuid,trusted){
   const next=this._trust().filter(v=>!sameId(v,uuid));if(trusted)next.push(uuid);
-  const tmp=path.join(this.userData,'.ulanzi-trust-'+randomUUID()+'.tmp');
+  const tmp=path.join(this.userData,'.'+this.format+'-trust-'+randomUUID()+'.tmp');
   try{fs.writeFileSync(tmp,JSON.stringify(next,null,2),{flag:'wx'});fs.renameSync(tmp,this.trustFile);}
   finally{fs.rmSync(tmp,{force:true});}
  }
  scan(){
   const found=[],errors=[],groups=new Map();
   for(const item of fs.readdirSync(this.root,{withFileTypes:true})){
-   if(!item.name.endsWith('.ulanziPlugin'))continue;
+   if(!item.name.endsWith(this.suffix))continue;
    try{
     const folder=ordinaryDir(path.join(this.root,item.name));
     if(!within(this.root,folder))throw Error('Managed package escapes root');
-    const p=inspectPlugin(folder),id=p.uuid.toLowerCase();
+    const p=this.inspect(folder),id=p.uuid.toLowerCase();
     if(!groups.has(id))groups.set(id,[]);groups.get(id).push(p);
    }catch(e){errors.push({folder:item.name,message:e.message});}
   }
@@ -104,7 +107,7 @@ class PluginRegistry{
   return this._installCopy(src);
  }
  _installCopy(src){
-  const meta=inspectPlugin(src),id=meta.uuid.toLowerCase();
+  const meta=this.inspect(src),id=meta.uuid.toLowerCase();
   if(this.busy.has(id))throw Error('Plugin operation in progress');
   const existing=this.scan();
   if(existing.found.some(p=>sameId(p.uuid,meta.uuid))||existing.errors.some(e=>e.message==='Duplicate plugin UUID: '+meta.uuid))throw Error('Plugin already installed');
@@ -114,7 +117,7 @@ class PluginRegistry{
   const work=fs.mkdtempSync(path.join(this.staging,'import-')),copy=path.join(work,name);
   try{
    copyTree(src,copy);
-   const check=inspectPlugin(copy);
+   const check=this.inspect(copy);
    if(check.uuid!==meta.uuid)throw Error('Plugin UUID changed during import');
    this._writeTrust(meta.uuid,false);
    fs.renameSync(copy,dst);
@@ -127,9 +130,9 @@ class PluginRegistry{
   if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Invalid backup ID');
   const dir=ordinaryDir(path.join(this.removed,id));
   if(!within(this.removed,dir))throw Error('Backup path escapes managed directory');
-  const names=fs.readdirSync(dir);if(names.length!==1||!names[0].endsWith('.ulanziPlugin'))throw Error('Invalid backup package');
+  const names=fs.readdirSync(dir);if(names.length!==1||!names[0].endsWith(this.suffix))throw Error('Invalid backup package');
   const src=ordinaryDir(path.join(dir,names[0]));if(!within(dir,src))throw Error('Invalid backup package path');
-  return {dir,src,plugin:inspectPlugin(src)};
+  return {dir,src,plugin:this.inspect(src)};
  }
  backups(){
   const backups=[],errors=[];
@@ -148,7 +151,7 @@ class PluginRegistry{
   const backupId=randomUUID(),dest=path.join(this.removed,backupId),work=fs.mkdtempSync(path.join(this.staging,'backup-'));
   try{
    const copy=path.join(work,path.basename(p.root));copyTree(p.root,copy);
-   if(inspectPlugin(copy).uuid!==p.uuid)throw Error('Backup UUID mismatch');
+   if(this.inspect(copy).uuid!==p.uuid)throw Error('Backup UUID mismatch');
    fs.renameSync(work,dest);
    return {id:backupId,uuid:p.uuid,version:p.manifest.Version||''};
   }finally{this.busy.delete(id);fs.rmSync(work,{recursive:true,force:true});}
