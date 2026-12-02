@@ -35,6 +35,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Verify persistent page indicator pins and no duplicate auto-add
+        run: node app/deckforge-ii-icon-lab/indicator-pin.test.cjs
       - name: Stage verified official Elgato Node runtimes
         shell: pwsh
         run: |
