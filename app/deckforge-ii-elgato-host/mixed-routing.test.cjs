@@ -42,6 +42,28 @@ async function main(){
   assert.notEqual(uRegistry.root,eRegistry.root);assert.notEqual(uRegistry.trustFile,eRegistry.trustFile);
   assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId]})).errors,[]);
   assert.equal(router.active.size,0);
+  if(process.argv[6]){
+   const layouts=mixed.registry.install(path.resolve(process.argv[6]));
+   await mixed.registry.setTrusted(layouts.uuid,true);
+   const dial={slot:16,pluginUUID:layouts.uuid,actionUUID:layouts.uuid+'.feedback',instanceId:randomUUID(),format:'elgato',settings:{value:50}};
+   assert.deepEqual((await router.reconcile('dial',[dial])).errors,[]);router.displayedPage('dial');
+   const read=()=>eHost.settings.getAction(layouts.uuid,{uuid:dial.actionUUID,actionid:dial.instanceId}).value;
+   const title=()=>frames.get(16)?.frame.feedback?.title?.text;
+   await until(()=>read()===50&&title()?.endsWith('50'),'original encoder initial feedback');
+   const native=eHost.lookup(layouts.uuid).host,wire=[],input=native.input.bind(native);
+   native.input=(id,event,extra)=>{wire.push({id,event,extra});return input(id,event,extra);};
+   assert(router.input({index:17,kind:2,state:3},'dial'));await until(()=>read()===51&&title()?.endsWith('51'),'right tick');
+   assert(router.input({index:17,kind:2,state:1},'dial'));
+   assert(router.input({index:17,kind:2,state:4},'dial'));await until(()=>read()===50&&title()?.endsWith('50'),'held left tick');
+   assert(router.input({index:17,kind:2,state:0},'dial'));
+   assert.deepEqual(wire.map(v=>[v.event,v.extra]),[['dialRotate',{ticks:1,pressed:false}],['dialDown',{}],['dialRotate',{ticks:-1,pressed:true}],['dialUp',{}]]);
+   assert.deepEqual(native.current.contexts.get(dial.instanceId).coordinates,{column:0,row:0});
+   assert.equal(native.current.contexts.get(dial.instanceId).controller,'Encoder');
+   assert.deepEqual((await router.reconcile('dial-away',[])).errors,[]);
+   assert.deepEqual((await router.reconcile('dial-back',[dial])).errors,[]);
+   await until(()=>read()===50&&title()?.endsWith('50'),'encoder page return');
+   console.log('ELGATO_NATIVE_ENCODER_OK: unchanged Layout Previews, official dial input and projected feedback, persisted settings');
+  }
   console.log('MIXED_NATIVE_ROUTER_OK: original Ulanzi Probe and Elgato Counter, one page router, separate trust and storage, isolated key events and frames, page move, revocation and deletion');
  }finally{await router.close();mixed.close();uVisuals.close();await Promise.all([uHost.close(),eHost.close()]);fs.rmSync(tmp,{recursive:true,force:true});}
 }

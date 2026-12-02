@@ -53,7 +53,7 @@ class PageRouter extends EventEmitter{
     try{
      const installed=this.registry.scan().found.find(p=>p.uuid===m.plugin);
      if(m.format&&m.format!==(installed?.format||'ulanzi'))throw Error('Plugin format mismatch');
-     if(installed?.format==='elgato'&&m.slot>=13)throw Error('Stream Deck encoder and side keys not yet integrated');
+     if(installed?.format==='elgato'&&m.slot>=13&&m.slot<16)throw Error('Stream Deck side keys not yet integrated');
      const action=installed?.actions.get(m.context.uuid);
      if(!action||!actionMatches(action,{device:'D200X',controller:controllerFor(m.slot)}))throw Error('Action unavailable for controller');
      if(!this.host.plugins.has(m.plugin))await this.registry.start(m.plugin);

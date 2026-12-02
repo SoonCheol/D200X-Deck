@@ -47,13 +47,13 @@ class ElgatoFleet extends EventEmitter{
  publish(m){if(m.visible)this.visuals.emit('frame',this.snapshot(m));}
  mount(plugin,context,settings={}){
   const p=this.lookup(plugin),k=key(context),action=p.meta.actions.get(context.uuid);
-  // Phase 05 covers the thirteen ordinary LCD keys, not side keys or encoders.
-  if(!action||!/^([0-4])_([0-2])$/.test(context.key))throw Error('Unsupported physical control');
+  const dial=/^encoder_([0-2])$/.exec(context.key),controller=dial?'Encoder':'Keypad';
+  if(!action||!dial&&!/^([0-4])_([0-2])$/.test(context.key)||!(action.Controllers||['Keypad']).includes(controller))throw Error('Unsupported physical control');
   if(this.contexts.has(k)||[...this.contexts.values()].some(m=>m.context.actionid===context.actionid))throw Error('Duplicate action context');
-  const [column,row]=context.key.split('_').map(Number),device=this.options.registrationInfo.devices[0]?.id;
-  const m={plugin,context:{...context},settings,coordinates:{column,row},device,frames:new ElgatoFrames(p.meta.root,action),visible:true};
+  const [column,row]=dial?[Number(dial[1]),0]:context.key.split('_').map(Number),device=this.options.registrationInfo.devices[0]?.id;
+  const m={plugin,context:{...context},settings,coordinates:{column,row},device,controller,frames:new ElgatoFrames(p.meta.root,action,'',controller),visible:true};
   this.contexts.set(k,m);
-  try{p.host.mount({actionUUID:context.uuid,instanceId:context.actionid,device,coordinates:m.coordinates,settings});}
+  try{p.host.mount({actionUUID:context.uuid,instanceId:context.actionid,device,controller:m.controller,coordinates:m.coordinates,settings});}
   catch(e){this.contexts.delete(k);throw e;}
   this.publish(m);
  }
@@ -62,7 +62,7 @@ class ElgatoFleet extends EventEmitter{
   if(m.visible===on)return;
   const p=this.lookup(plugin);
   if(on){
-   p.host.mount({actionUUID:context.uuid,instanceId:context.actionid,device:m.device,coordinates:m.coordinates,settings:m.settings});
+   p.host.mount({actionUUID:context.uuid,instanceId:context.actionid,device:m.device,controller:m.controller,coordinates:m.coordinates,settings:m.settings});
    m.visible=true;this.publish(m);
   }else{m.visible=false;p.host.unmount(context.actionid);}
  }
@@ -71,12 +71,19 @@ class ElgatoFleet extends EventEmitter{
   if(m.visible)this.lookup(plugin).host.unmount(context.actionid);
   this.contexts.delete(key(context));
  }
- input(plugin,context,event){
+ input(plugin,context,event,extra={}){
   const m=this.contexts.get(key(context));if(!m?.visible||m.plugin!==plugin)return false;
   if(event==='run')return true; // Ulanzi-only event: do not send it to Elgato.
-  const type={keydown:'keyDown',keyup:'keyUp'}[event];
+  const type={keydown:'keyDown',keyup:'keyUp',dialdown:'dialDown',dialup:'dialUp',dialrotate:'dialRotate'}[event];
   if(!type)return false;
-  this.lookup(plugin).host.input(context.actionid,type);return true;
+  if(m.controller==='Encoder'?!type.startsWith('dial'):!type.startsWith('key'))return false;
+  let payload={};
+  if(type==='dialRotate'){
+   const rotation=extra.rotateEvent;
+   if(!['left','right','hold-left','hold-right'].includes(rotation))return false;
+   payload={ticks:rotation.endsWith('left')?-1:1,pressed:rotation.startsWith('hold-')};
+  }
+  this.lookup(plugin).host.input(context.actionid,type,payload);return true;
  }
  async stop(plugin){
   const starting=this.starting.get(plugin);if(starting)try{await starting;}catch{}

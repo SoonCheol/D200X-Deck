@@ -81,7 +81,7 @@ async function refreshExternalCatalog(){
  const value=await window.deckBridge.externalList({device:'D200X',includeIcons:true});
  if(revision!==catalogRevision)return value;
  const oldSignature=JSON.stringify(externalCatalog.map(p=>[p.uuid,p.trusted,p.supported,p.version,p.actions.map(a=>a.uuid)]));
- externalCatalog=value.plugins.filter(p=>p.assignmentReady!==false).map(p=>p.format==='elgato'?{...p,actions:p.actions.filter(a=>a.controllers.includes('Keypad')).map(a=>({...a,controllers:['Keypad']}))}:p);
+ externalCatalog=value.plugins.filter(p=>p.assignmentReady!==false);
  if(oldSignature!==JSON.stringify(externalCatalog.map(p=>[p.uuid,p.trusted,p.supported,p.version,p.actions.map(a=>a.uuid)]))){externalGeneration++;window.scheduleDeckSync?.(0);}
  if(/^(?:ulanzi|elgato)::/.test(exactActionId||'')&&!externalChoices().some(v=>v.id===exactActionId)){
   exactActionId=null;document.getElementById('action-search').value='';document.getElementById('action-search-clear').hidden=true;

@@ -1484,6 +1484,31 @@ app.whenReady().then(async()=>{
       console.log('ELGATO_EDITOR_KEYPAD_OK: original Counter and Ulanzi Probe on one editor page, original HTML settings, persisted format, input, live preview and device transport');
      }finally{await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(originalState)+"));inspectorSession=null;persist();render();true;");}
 
+     if(process.env.DF_II_ELGATO_LAYOUTS){
+      const installed=externalRuntime.install(process.env.DF_II_ELGATO_LAYOUTS);
+      await externalRuntime.trust(installed.uuid,true);
+      const dialId='elgato::'+installed.uuid+'::'+installed.uuid+'.feedback';
+      await run("window.IIExternalCatalog.refresh().then(()=>true)");
+      const before=await run("JSON.stringify(state)");
+      try{
+       await run("state.wideDisplay.current='knobs';renderGrid([13]);window.scheduleD200XWideSync();true;");
+       assert(await run("window.IIExternalAssignments.assign("+JSON.stringify(dialId)+",16,true)"));
+       const descriptor=await run("window.IIExternalAssignments.descriptors(state).find(x=>x.slot===16)");
+       assert.equal(descriptor.format,'elgato');
+       await until("!window.D200XPageEntryPending()&&window.D200XKnobInfo()[0]?.title?.endsWith('50')");
+       fake.emit('key',{kind:2,index:17,state:3});
+       await until("window.D200XKnobInfo()[0]?.title?.endsWith('51')");
+       fake.emit('key',{kind:2,index:17,state:1});
+       fake.emit('key',{kind:2,index:17,state:4});
+       fake.emit('key',{kind:2,index:17,state:0});
+       await until("window.D200XKnobInfo()[0]?.title?.endsWith('50')");
+       assert.equal(externalRuntime.readSettings([descriptor])[0].value,50);
+       console.log('ELGATO_EDITOR_ENCODER_OK: original Layout Previews on existing D200X knob, wide feedback and physical input simulator');
+      }finally{
+       await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(before)+"));inspectorSession=null;persist();render();true;");
+       await externalRuntime.remove(installed.uuid);
+      }
+     }
      await externalRuntime.remove(uuid);await externalRuntime.remove(plugin);
      await run("window.IIExternalCatalog.refresh().then(()=>true)");
      await until("!document.querySelector('#ii-settings-dialog')");assert.equal(externalRuntime.list().plugins.length,0);

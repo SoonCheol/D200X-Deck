@@ -45,6 +45,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Official Hello World build failed' }
           } finally { Pop-Location }
           "ELGATO_HELLO=$hello/com.elgato.hello-world.sdPlugin" >> $env:GITHUB_ENV
+          $layouts = Join-Path $env:RUNNER_TEMP "streamdeck-plugin-samples-$sha/layouts"
+          Push-Location $layouts
+          try {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'Original Layout Previews dependencies failed' }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'Original Layout Previews build failed' }
+          } finally { Pop-Location }
+          "ELGATO_LAYOUTS=$layouts/com.elgato.layouts.sdPlugin" >> $env:GITHUB_ENV
       - name: Install pinned host test dependency
         shell: pwsh
         run: |
@@ -95,5 +104,5 @@ jobs:
       - name: Verify mixed Ulanzi and Elgato original SDKs on one page router
         shell: pwsh
         run: |
-          node app/deckforge-ii-elgato-host/mixed-routing.test.cjs mixed-reference/com.deckforge.reference.probe.ulanziPlugin "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$env:DF_ELGATO_NODE_ROOT"
+          node app/deckforge-ii-elgato-host/mixed-routing.test.cjs mixed-reference/com.deckforge.reference.probe.ulanziPlugin "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$env:DF_ELGATO_NODE_ROOT" "$env:ELGATO_LAYOUTS"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

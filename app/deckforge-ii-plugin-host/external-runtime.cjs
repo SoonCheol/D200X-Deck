@@ -21,7 +21,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  const mixed=elgatoManagement?elgatoManagement.createMixedRouting({ulanzi:{host,registry,visuals},elgato:elgatoManagement.engine}):null;
  const management=mixed?.registry||registry,routeHost=mixed?.host||host;
  const router=new PageRouter(mixed||{host,registry,visuals});
- function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'||plugin.actions.some(a=>a.controllers.includes('Keypad'))}))};}
+ function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'||plugin.actions.some(a=>a.controllers.some(c=>c==='Keypad'||c==='Encoder'))}))};}
  const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
  let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
  function changed(event){publish(event);}
