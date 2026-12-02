@@ -131,6 +131,54 @@ async function pressSDK(slot,pressed){
  });
 }
 let bundled=null,installedPacks=[],fusionArtwork=null;
+
+const userImageId='ii-user-images';
+const userImageDir=()=>path.join(app.getPath('userData'),'UserImages');
+const userImagePattern=/^([a-f0-9]{64})-([^\\/:*?"<>|\x00-\x1f]{1,100})\.(png|jpg|jpeg|gif|webp)$/i;
+const imageExt={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'};
+function validUserImage(bytes,type){
+ if(!Buffer.isBuffer(bytes)||!bytes.length)return false;
+ if(type==='image/png')return bytes.length>=24&&bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
+ if(type==='image/jpeg')return bytes.length>4&&bytes[0]===255&&bytes[1]===216;
+ if(type==='image/gif')return /^GIF8[79]a$/.test(bytes.toString('ascii',0,6));
+ if(type==='image/webp')return bytes.length>=12&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP';
+ return false;
+}
+function userImageEntries(){
+ const dir=userImageDir();fs.mkdirSync(dir,{recursive:true});
+ if(fs.lstatSync(dir).isSymbolicLink())throw Error('사용자 이미지 폴더의 링크는 지원하지 않습니다.');
+ return fs.readdirSync(dir,{withFileTypes:true}).filter(e=>e.isFile()&&userImagePattern.test(e.name));
+}
+function saveUserImage(bytes,type,name){
+ if(!validUserImage(bytes,type))throw Error('사용자 이미지 형식이 올바르지 않습니다.');
+ const hash=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+ const entries=userImageEntries();
+ for(const e of entries)if(e.name.startsWith(hash+'-')){
+  const old=fs.readFileSync(path.join(userImageDir(),e.name));
+  if(old.equals(bytes))return e.name;
+ }
+ const stem=String(name||'클립보드').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,80)||'이미지';
+ const filename=hash+'-'+stem+'.'+imageExt[type];
+ fs.writeFileSync(path.join(userImageDir(),filename),bytes,{flag:'wx'});
+ return filename;
+}
+function userImagePack(){
+ const icons=[];
+ for(const e of userImageEntries()){
+  try{
+   const match=userImagePattern.exec(e.name),file=path.join(userImageDir(),e.name),bytes=fs.readFileSync(file),type=mime(e.name);
+   if(!validUserImage(bytes,type)||require('node:crypto').createHash('sha256').update(bytes).digest('hex')!==match[1])continue;
+   icons.push({filename:e.name,name:match[2],tags:['사용자 이미지'],image:'data:'+type+';base64,'+bytes.toString('base64'),added:fs.statSync(file).mtimeMs});
+  }catch(error){log('user-image-read-error',{name:e.name,message:String(error)});}
+ }
+ icons.sort((a,b)=>a.added-b.added||a.filename.localeCompare(b.filename));
+ return {id:userImageId,name:'사용자 이미지',version:'1.0.0',source:'user',packageProfile:'raster-images',icons};
+}
+function removeUserImage(filename){
+ if(typeof filename!=='string'||!userImagePattern.test(filename)||!userImageEntries().some(e=>e.name===filename))return false;
+ fs.unlinkSync(path.join(userImageDir(),filename));return true;
+}
+
 async function packs(){
  if(!bundled){
   bundled=selfTest?[samplePack]:[];
@@ -141,7 +189,7 @@ async function packs(){
    try{const pack=await parseIconPack(fs.readFileSync(p),undefined);pack.source='bundled';pack.id=id;if(id.startsWith('ii-iot-'))pack.purpose='home-assistant';bundled.push(pack);}catch(e){log('pack-error',{file,message:String(e)});}
   }
  }
- return [...bundled,...installedPacks];
+ const personal=userImagePack();return [...bundled,...installedPacks,...(personal.icons.length?[personal]:[])];
 }
 function mime(file){return ({'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp'})[path.extname(file).toLowerCase()];}
 async function pick(filters,properties=['openFile']){const r=await dialog.showOpenDialog(win,{filters,properties});return r.canceled?null:r.filePaths[0];}
@@ -307,7 +355,7 @@ app.whenReady().then(async()=>{
   if(!windowsAction)throw Error('기본 액션 초기화 중');
   return windowsAction(name,args);
  });
- handler('file',async()=>{const file=await pick([{name:'이미지',extensions:['png','jpg','jpeg','gif','webp']}]);if(!file)return null;const type=mime(file);if(!type)throw Error('지원하지 않는 이미지');const bytes=fs.readFileSync(file);log('file',{name:path.basename(file),type,bytes:bytes.length});return {name:path.basename(file),dataUrl:'data:'+type+';base64,'+bytes.toString('base64')};});
+ handler('file',async()=>{const file=await pick([{name:'이미지',extensions:['png','jpg','jpeg','gif','webp']}]);if(!file)return null;const type=mime(file);if(!type)throw Error('지원하지 않는 이미지');const bytes=fs.readFileSync(file);saveUserImage(bytes,type,path.parse(file).name);log('file',{name:path.basename(file),type,bytes:bytes.length});return {name:path.basename(file),dataUrl:'data:'+type+';base64,'+bytes.toString('base64')};});
  handler('clipboard',async()=>{
   // Electron 44+ ClipboardItem API. Explicit button click, image formats only.
   const items=await clipboard.read();
@@ -317,12 +365,14 @@ app.whenReady().then(async()=>{
    const blob=await item.getType(mime);
    const bytes=Buffer.from(await blob.arrayBuffer());
    if(!bytes.length)continue;
+   saveUserImage(bytes,mime,'클립보드');
    log('clipboard-image',{mime,bytes:bytes.length});
    return 'data:'+mime+';base64,'+bytes.toString('base64');
   }
   log('clipboard-no-image');return null;
  });
  handler('packs',packs);
+ handler('remove-user-image',filename=>removeUserImage(filename));
  handler('import-pack',async()=>{const f=await pick([{name:'아이콘팩',extensions:['zip','streamDeckIconPack','sdIconPack']}]);return f?register(f,false):null;});
  handler('import-folder',async()=>{const f=await pick([],['openDirectory']);return f?register(f,true):null;});
  handler('remove-pack',async id=>{const removed=await removePack(packFile,id);installedPacks=await readPacks(packFile);if(removed)await artwork.removeLibraryPack(id);return removed;});
@@ -449,7 +499,12 @@ app.whenReady().then(async()=>{
   console.log('ICON_LIBRARY_FLOATING_OK: bottom anchored 8px above both cards, nonmodal, movable heading and resizable panel');
   const cycle=await run("window.iiMarqueeGeometry(180,32,310)");assert(cycle.gap>80&&cycle.gap<180&&cycle.distance===310+cycle.gap);assert.equal(await run("window.iiMarqueeGeometry(180,32,100)"),null);
   console.log('II_LIBRARY_AND_MARQUEE_OK: export controls removed, shared gap shorter than viewport');
-  assert(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).every(x=>x.querySelectorAll('.icon-group-count').length===1&&x.title.includes(' · '))"));
+  assert(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).every(x=>!x.querySelector('.icon-group-count')&&x.parentElement.querySelectorAll('.icon-group-count').length===1&&x.title.includes(' · '))"));
+  const packHeader=await run(`(()=>{const h=document.querySelector('#icon-library .icon-group-heading'),t=h.querySelector('.icon-group-title'),n=t.querySelector('.ii-icon-group-name'),a=t.querySelector('.icon-group-arrow'),c=h.querySelector('.icon-group-count'),r=h.getBoundingClientRect(),tr=t.getBoundingClientRect(),nr=n.getBoundingClientRect(),ar=a.getBoundingClientRect(),cr=c.getBoundingClientRect(),hit=(x,y)=>document.elementFromPoint(x,y)?.closest('.icon-group-title')===t;return {front:hit(tr.left+2,tr.top+tr.height/2),name:hit(nr.right-2,nr.top+nr.height/2),count:hit(cr.left+2,cr.top+cr.height/2),trailing:tr.right-nr.right,grip:h.querySelector('.ii-pack-grip')?.draggable===true};})()`);
+  assert(packHeader.front&&packHeader.name&&!packHeader.count&&packHeader.trailing<=2&&packHeader.grip,JSON.stringify(packHeader));
+  const packOrder=await run(`(()=>{const hs=[...document.querySelectorAll('#icon-library .icon-group-heading')];if(hs.length<2)return null;const old=localStorage.getItem('deckforge-ii-icon-pack-order-v1'),ids=()=>[...document.querySelectorAll('#icon-library .icon-group-heading')].map(x=>x.dataset.packId),before=ids(),grip=hs[1].querySelector('.ii-pack-grip'),dt=new DataTransfer();grip.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));const r=hs[0].getBoundingClientRect();hs[0].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientY:r.top+1}));const after=ids(),stored=JSON.parse(localStorage.getItem('deckforge-ii-icon-pack-order-v1'));renderIconLibrary();const restored=ids();if(old===null)localStorage.removeItem('deckforge-ii-icon-pack-order-v1');else localStorage.setItem('deckforge-ii-icon-pack-order-v1',old);renderIconLibrary();return {before,after,stored,restored};})()`);
+  assert(packOrder&&packOrder.before[1]===packOrder.after[0]&&packOrder.stored[0]===packOrder.after[0]&&JSON.stringify(packOrder.after)===JSON.stringify(packOrder.restored),JSON.stringify(packOrder));
+  console.log('ICON_PACK_ORDER_OK: independent count and drag handle, hit area and persisted order');
   await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();true;");
   assert(await run("JSON.parse(localStorage.getItem('deckforge-ii-icon-pack-expanded-v1')).includes('ii-test-animation')"));
   await run("closeIconLibrary();expandedIconPacks.clear();document.querySelector('#inspector .sdk-state-buttons button').click();true;");
@@ -537,7 +592,16 @@ app.whenReady().then(async()=>{
   // Exercise real OS clipboard write/read and the same button used by the user.
   const uri=await run("(()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');x.fillStyle='#fc3420';x.fillRect(0,0,32,32);return c.toDataURL('image/png');})()");
   await clipboard.write([new ClipboardItem({'image/png':new Blob([Buffer.from(uri.split(',')[1],'base64')],{type:'image/png'})})]);
-  assert.match(await run("window.deckBridge.readClipboardImage()"),/^data:image\/png;base64,/);
+  const clipUri=await run("window.deckBridge.readClipboardImage()");assert.match(clipUri,/^data:image\/png;base64,/);
+  const originalBytes=Buffer.from(clipUri.split(',')[1],'base64'),firstImage=userImagePack();
+  assert.equal(firstImage.icons.length,1);assert.equal(firstImage.icons[0].image,clipUri);
+  assert.equal(saveUserImage(originalBytes,'image/png','duplicate-file'),firstImage.icons[0].filename);
+  assert.equal(userImagePack().icons.length,1);
+  const extra=saveUserImage(Buffer.from(gifUri.split(',')[1],'base64'),'image/gif','original-animation');
+  assert.equal(userImagePack().icons.length,2);assert(fs.readFileSync(path.join(userImageDir(),extra)).equals(Buffer.from(gifUri.split(',')[1],'base64')));
+  assert.equal(removeUserImage('../outside.png'),false);assert.equal(removeUserImage(extra),true);
+  assert.equal((await packs()).find(p=>p.id===userImageId).icons.length,1);
+  console.log('USER_IMAGE_ARCHIVE_OK: clipboard original, duplicate file, original GIF, safe individual removal');
   await run("document.querySelector('#inspector .sdk-state-style')?.click();document.querySelector('#inspector .sdk-state-buttons button:nth-child(3)').click()");
   await until("document.querySelector("+JSON.stringify(first+" .ii-visual")+").dataset.sdkType==='1'");
   await clipboard.writeText('icon lab no-image test');

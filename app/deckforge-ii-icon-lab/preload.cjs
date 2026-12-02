@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  fixtureGif:ipcRenderer.sendSync('ii:fixture'),labSelfTest:ipcRenderer.sendSync('ii:self-test'),
  chooseImportFile:()=>invoke('file'),readClipboardImage:()=>invoke('clipboard'),
  listIconPacks:()=>invoke('packs'),importIconPack:()=>invoke('import-pack'),importIconFolder:()=>invoke('import-folder'),
- removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
+ removeUserImage:filename=>invoke('remove-user-image',filename),removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
  choosePath:kind=>invoke('choose-path',kind),chooseColor:(initial,custom)=>invoke('choose-color',initial,custom),
  inspectAppFile:filePath=>invoke('action','inspect-app-file',filePath),
  audioFileUrl:filePath=>invoke('action','audio-file-url',{filePath}),

@@ -358,3 +358,13 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #icon-library.ii-library-floating .icon-library-heading{cursor:move;touch-action:none;user-select:none}
 #icon-library.ii-library-floating .icon-library-heading button{cursor:pointer}
 #icon-library.ii-library-floating .icon-library-search{flex-wrap:wrap;gap:5px;padding:7px 9px}
+
+/* Shared collapsible header contract: triangle's leading padding through name only. */
+#icon-library .icon-group-heading{align-items:center;gap:0}
+#icon-library .icon-group-heading .icon-group-title{flex:0 1 auto;width:auto;min-width:0;padding:9px 0 9px 10px;gap:7px}
+#icon-library .ii-icon-group-name{flex:0 1 auto;min-width:0}
+#icon-library .icon-group-heading>.icon-group-count{color:#828282;margin:0 7px;font-weight:400}
+#icon-library .ii-pack-grip{margin-left:auto;flex:none;align-self:stretch;min-width:30px;padding:4px 8px;background:transparent;color:#aaa;border:0;cursor:grab}
+#icon-library .ii-pack-grip:active{cursor:grabbing}
+#icon-library .ii-pack-drop-before{box-shadow:inset 0 2px #8bc4ff}
+#icon-library .ii-pack-drop-after{box-shadow:inset 0 -2px #8bc4ff}
