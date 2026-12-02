@@ -8,6 +8,13 @@ const info={application:{font:'Arial',language:'en',platform:'windows',platformV
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label){for(let i=0;i<150;i++){if(fn())return;await sleep(40);}throw Error('Timeout: '+label);}
 async function main(){
+ // SVG XML declaration and comments are valid before the root element, including
+ // the actual official Hello World manifest asset. Preserve original bytes.
+ const {dataImage}=require('../deckforge-ii-plugin-host/visuals.cjs');
+ const svg='<?xml version="1.0" encoding="UTF-8"?>\n<!-- editor metadata -->\n<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>';
+ const original='data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
+ assert.equal(dataImage(original).data,original);
+ assert.throws(()=>dataImage(Buffer.from('<!-- comment --><html></html>').toString('base64')),/Unsupported image format/);
  const fleet=new ElgatoFleet({WebSocketServer,registrationInfo:info,settingsFile:file}),registry=createElgatoRegistry({userData,host:fleet});
  const router=new PageRouter({host:fleet,registry,visuals:fleet.visuals}),frames=new Map();
  const a={slot:0,pluginUUID:c.manifest.UUID,actionUUID:[...c.actions.keys()][0],instanceId:randomUUID(),settings:{incrementBy:2}};

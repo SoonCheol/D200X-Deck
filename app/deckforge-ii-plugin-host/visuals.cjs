@@ -17,7 +17,7 @@ function bytesImage(bytes){
  else if(b.subarray(0,8).toString('hex')==='89504e470d0a1a0a')mime='png';
  else if(b.subarray(0,3).toString('hex')==='ffd8ff')mime='jpeg';
  else if(b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP')mime='webp';
- else if(/^(?:\uFEFF)?\s*(?:<\?xml[\s\S]*?\?>\s*)?<svg(?:\s|>)/i.test(b.toString('utf8',0,4096)))mime='svg+xml';
+ else if(/^(?:\uFEFF)?\s*(?:<\?xml[\s\S]*?\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg(?:\s|\/?>)/i.test(b.toString('utf8',0,4096)))mime='svg+xml';
  else throw Error('Unsupported image format');
  return {data:'data:image/'+mime+';base64,'+b.toString('base64'),format:mime};
 }
