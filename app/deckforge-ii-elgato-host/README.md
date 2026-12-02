@@ -9,3 +9,6 @@ Independent test host; not included in the installer and not a claim of editor o
 
 ## Phase 02 — official PI protocol
 The existing loopback static-file service is reused without rewriting original HTML. A per-PI registration token and origin bind the WebSocket to one mounted instance. Both settings directions, global settings, PI lifecycle and custom message routing use documented events. The automated test loads original Counter HTML bytes and drives the official PI protocol using a WebSocket client; it does not yet run the HTML's CDN-dependent widgets in Electron. The next step is actual PI window and original package integration.
+
+## Phase 03 — original Electron PI
+Reuse II owner-monitor window geometry, isolate Chromium, invoke documented connectElgatoStreamDeckSocket with actual registration data. Accept the registered PI UUID as a socket-bound alias (SDPI source uses this), never another action's context. Test real original Counter CDN-dependent slider, settings update, key execution, reopen, and close on unmount. No original file edits. The external CDN must be reachable; an unavailable script is reported as failure. Explicit-save auto-close and production integration remain pending.

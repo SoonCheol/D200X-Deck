@@ -49,3 +49,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node app/deckforge-ii-elgato-host/official-counter.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_WS"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install isolated Electron test runtime
+        shell: pwsh
+        run: |
+          $deps = Join-Path $env:RUNNER_TEMP 'df-elgato-host-deps'
+          npm install --prefix $deps --no-package-lock --no-audit --no-fund electron@45.2.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify original HTML property inspector in Electron
+        shell: pwsh
+        run: |
+          $electron = Join-Path $env:RUNNER_TEMP 'df-elgato-host-deps/node_modules/.bin/electron.cmd'
+          $node = (Get-Command node.exe).Source
+          & $electron app/deckforge-ii-elgato-host/official-inspector-electron.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$node"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

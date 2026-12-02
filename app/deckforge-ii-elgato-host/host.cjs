@@ -128,7 +128,7 @@ class ElgatoNodeHost extends EventEmitter{
   if(p.inspectors.get(i.handle.origin)!==i)return;
   p.inspectors.delete(i.handle.origin);
   if(i.socket&&!p.stopping&&p.socket?.readyState===1)this.send(p,{event:'propertyInspectorDidDisappear',action:i.c.uuid,context:i.c.actionid,device:i.c.device});
-  i.handle.close();i.socket=null;
+  i.handle.close();i.socket=null;this.emit('inspectorClosed',i.registration);
  }
  inspectorSocket(p,ws,origin){
   const i=p.inspectors.get(origin);
@@ -163,7 +163,9 @@ class ElgatoNodeHost extends EventEmitter{
    }
    return;
   }
-  if(m.context!==c.actionid||m.action!==c.uuid)throw Error('Inspector action context mismatch');
+  // Official PI clients may send the registered PI UUID instead of the action context.
+  // Both refer only to this authenticated socket's mounted action.
+  if((m.context!==c.actionid&&m.context!==i.registration)||m.action!==c.uuid)throw Error('Inspector action context mismatch');
   if(m.event==='getSettings'){this.sendInspectorSettings(i,m.id);return;}
   if(m.event==='setSettings'){
    this.settings.setAction(p.manifest.UUID,c,m.payload);c.settings=clone(m.payload);
