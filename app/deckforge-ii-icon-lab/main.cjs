@@ -329,7 +329,7 @@ app.whenReady().then(async()=>{
  handler('export-pack',async(id,mode)=>{const pack=(await packs()).find(p=>p.id===id);if(!pack)throw Error('팩 없음');const r=await dialog.showSaveDialog(win,{defaultPath:pack.name+(mode==='pack'?'.streamDeckIconPack':mode==='zip'?'.zip':'')});if(r.canceled)return null;if(mode==='pack'){await fs.promises.writeFile(r.filePath,await encodeStandardPack(pack));return {count:pack.icons.length,path:r.filePath};}return exportIconImages(pack,r.filePath,mode);});
  handler('log',record=>{if(record&&typeof record==='object')log('renderer',record);});
  handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
- // DeckForge I uses a compact 980px window, centered on the cursor's monitor.
+ // Keep the compact startup window centered in the cursor monitor's work area.
  Menu.setApplicationMenu(null);
  const workArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
  const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
