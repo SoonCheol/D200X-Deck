@@ -92,20 +92,20 @@ function installerUrlAllowed(url,original){
       (u.href===original||['release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(u.hostname));
   }catch{return false;}
 }
-function openInstallerResponse(url,original,remaining=5){
+function openInstallerResponse(url,original,remaining=5,offset=0){
   if(!installerUrlAllowed(url,original))return Promise.reject(Error('허용되지 않은 설치 파일 다운로드 주소입니다.'));
   return new Promise((resolve,reject)=>{
-    const request=https.get(url,{headers:{'User-Agent':'DeckForge-II-update-download','Accept':'application/octet-stream'}},response=>{
+    const request=https.get(url,{headers:{'User-Agent':'DeckForge-II-update-download','Accept':'application/octet-stream',...(offset?{Range:'bytes='+offset+'-'}:{})}},response=>{
       if([301,302,303,307,308].includes(response.statusCode)){
         response.resume();
         if(remaining<1||!response.headers.location){reject(Error('설치 파일 리디렉션 오류'));return;}
         let next;try{next=new URL(response.headers.location,url).href;}catch(error){reject(error);return;}
-        openInstallerResponse(next,original,remaining-1).then(resolve,reject);return;
+        openInstallerResponse(next,original,remaining-1,offset).then(resolve,reject);return;
       }
-      if(response.statusCode!==200){response.resume();reject(Error('설치 파일 HTTP '+response.statusCode));return;}
+      if(response.statusCode!==200&&response.statusCode!==206){response.resume();const e=Error('설치 파일 HTTP '+response.statusCode);e.statusCode=response.statusCode;reject(e);return;}
       resolve(response);
     });
-    request.setTimeout(30000,()=>request.destroy(Error('설치 파일 다운로드 시간 초과')));
+    request.setTimeout(120000,()=>request.destroy(Error('설치 파일 다운로드 시간 초과')));
     request.on('error',reject);
   });
 }
@@ -174,7 +174,7 @@ async function startVerifiedInstaller(file,{confirm,prepare,openInstaller,quit})
   return 'installing';
 }
 
-async function downloadPublishedInstaller(version,directory,{requestJson=githubJson,openResponse=openInstallerResponse,onCleanupError,onProgress}={}){
+async function downloadPublishedInstaller(version,directory,{requestJson=githubJson,openResponse=openInstallerResponse,onCleanupError,onProgress,retryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
   if(!versionParts(version))throw Error('설치 버전이 올바르지 않습니다.');
   const releases=await requestJson(API+'/releases?per_page=100');
   const asset=verifiedInstallerAsset(releases,version);
@@ -188,18 +188,44 @@ async function downloadPublishedInstaller(version,directory,{requestJson=githubJ
   const work=await fs.promises.mkdtemp(path.join(directory,'.deckforge-download-'));
   const temporary=path.join(work,'installer.part');
   try{
-    const response=await openResponse(asset.url,asset.url);
-    const hash=createHash('sha256');let size=0,lastPercent=-1;
-    const verify=new Transform({transform(chunk,encoding,done){
-      size+=chunk.length;
-      if(size>asset.size){done(Error('설치 파일 용량 초과'));return;}
-      hash.update(chunk);
-      const percent=Math.min(99,Math.floor(size*100/asset.size));
-      if(percent!==lastPercent){lastPercent=percent;onProgress?.(percent);}
-      done(null,chunk);
-    }});
-    await pipeline(response,verify,fs.createWriteStream(temporary,{flags:'wx'}),{signal:AbortSignal.timeout(10*60*1000)});
-    if(size!==asset.size||hash.digest('hex')!==asset.sha256)throw Error('설치 파일 크기 또는 SHA-256 검증 실패');
+    // Keep partial bytes only within this download operation. Validate every
+    // resumed range, and never publish an executable before full hash verification.
+    for(let attempt=0;attempt<4;attempt++){
+      let offset=0;
+      try{offset=(await fs.promises.stat(temporary)).size;}catch(e){if(e.code!=='ENOENT')throw e;}
+      if(offset===asset.size)break;
+      try{
+        const response=await openResponse(asset.url,asset.url,5,offset);
+        let size=offset;
+        if(response.statusCode===206){
+          const range=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers?.['content-range']||'');
+          if(!offset||!range||Number(range[1])!==offset||Number(range[2])!==asset.size-1||Number(range[3])!==asset.size){
+            response.destroy();await fs.promises.rm(temporary,{force:true});
+            throw Error('이어받기 범위가 올바르지 않습니다.');
+          }
+        }else{
+          // GitHub or a proxy may ignore Range and return the complete file.
+          size=0;offset=0;
+        }
+        let lastPercent=-1;
+        const verify=new Transform({transform(chunk,encoding,done){
+          size+=chunk.length;
+          if(size>asset.size){const e=Error('설치 파일 용량 초과');e.permanent=true;done(e);return;}
+          const percent=Math.min(99,Math.floor(size*100/asset.size));
+          if(percent!==lastPercent){lastPercent=percent;onProgress?.(percent);}
+          done(null,chunk);
+        }});
+        await pipeline(response,verify,fs.createWriteStream(temporary,{flags:offset?'a':'w'}));
+        if(size!==asset.size)throw Error('설치 파일 다운로드가 중단되었습니다.');
+        break;
+      }catch(error){
+        if(error.permanent||['ENOSPC','EACCES','EPERM','EROFS'].includes(error.code))throw error;
+        if(error.statusCode===416)await fs.promises.rm(temporary,{force:true});
+        if(attempt===3)throw Error('설치 파일 다운로드 실패 (자동 재시도 3회): '+(error.code||error.message),{cause:error});
+        await retryDelay(1000*(attempt+1));
+      }
+    }
+    if(!await matchesInstaller(temporary,asset))throw Error('설치 파일 크기 또는 SHA-256 검증 실패');
     // Do not replace a previous installer or expose an unverified executable.
     let file=path.join(directory,asset.name);
     try{await fs.promises.copyFile(temporary,file,fs.constants.COPYFILE_EXCL);}

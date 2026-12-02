@@ -30,3 +30,24 @@ test('installer never launches or quits on cancel or unsafe editor; quit only af
   assert.deepEqual(calls,({deferred:['confirm'],blocked:['confirm','prepare'],error:['confirm','prepare','launch'],installing:['confirm','prepare','launch','quit']})[state]);
  }
 });
+
+test('interrupted download resumes exact range and verifies full hash',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ii-resume-')),v='0.3.48',data=bytes(v),offsets=[];
+ try{
+  const file=await U.downloadPublishedInstaller(v,dir,{requestJson:async()=>[rel(v)],retryDelay:async()=>{},openResponse:async(url,original,remaining,offset)=>{
+   offsets.push(offset);
+   if(!offset)return Readable.from((async function*(){yield data.subarray(0,5);await new Promise(r=>setTimeout(r,30));throw Error('aborted');})());
+   const r=Readable.from([data.subarray(offset)]);r.statusCode=206;r.headers={'content-range':'bytes '+offset+'-'+(data.length-1)+'/'+data.length};return r;
+  }});
+  assert.deepEqual(offsets,[0,5]);assert.deepEqual(fs.readFileSync(file),data);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('ignored range restarts safely; repeated interruption never exposes exe',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ii-retry-')),v='0.3.48',data=bytes(v);let n=0;
+ try{
+  const opts={requestJson:async()=>[rel(v)],retryDelay:async()=>{},openResponse:async()=>{n++;return Readable.from([data.subarray(0,3)]);}};
+  await assert.rejects(U.downloadPublishedInstaller(v,dir,opts),/자동 재시도 3회/);assert.equal(n,4);assert.deepEqual(fs.readdirSync(dir),[]);
+  n=0;const file=await U.downloadPublishedInstaller(v,dir,{...opts,openResponse:async()=>Readable.from([++n===1?data.subarray(0,3):data])});
+  assert.equal(n,2);assert.deepEqual(fs.readFileSync(file),data);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
