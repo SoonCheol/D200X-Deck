@@ -21,5 +21,7 @@ jobs:
         run: node --test app/deckforge-ii-seal/verify.test.cjs
       - name: Enforce DeckForge I seal before execution
         run: node app/deckforge-ii-seal/verify.cjs
+      - name: Verify independent file association dispatch
+        run: node --test app/deckforge-ii-icon-lab/windows-file-open.test.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
