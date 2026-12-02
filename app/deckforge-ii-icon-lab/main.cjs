@@ -358,8 +358,24 @@ app.whenReady().then(async()=>{
   assert(tabTest.knobIds.includes('system-volume')&&tabTest.knobIds.includes('system-scroll')&&tabTest.knobIds.includes('hotkey')&&!tabTest.knobIds.includes('website'));
   assert.deepEqual([...tabTest.choices].sort(),[...tabTest.knobIds].sort());
   console.log('II_ACTION_CONTROLLER_TABS_OK: button/knob catalogue, auto selection, manual switching and search choices');
-  const categoryToggle=await run("(()=>{const title=document.querySelector('#library-list .ii-group-title'),before=title.getAttribute('aria-expanded');title.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));const changed=title.getAttribute('aria-expanded')!==before;title.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));return changed&&title.getAttribute('aria-expanded')===before;})()");
-  assert(categoryToggle,'Category title whitespace/arrow click must toggle');console.log('CATEGORY_TITLE_CLICK_OK');
+  // Hit-test the actual rendered geometry, not a synthetic click addressed to the button.
+  const categoryHitTest=async(selector)=>run(`(()=>{
+   const header=[...document.querySelectorAll(${JSON.stringify(selector)})].find(h=>{const t=h.querySelector('.ii-group-title'),next=t.nextElementSibling;return next&&next.getBoundingClientRect().left-t.getBoundingClientRect().right>8;});
+   if(!header)return {error:'No measurable empty title-right gap'};
+   const title=header.querySelector('.ii-group-title'),scroll=document.getElementById('library-list'),oldScroll=scroll.scrollTop;
+   header.scrollIntoView({block:'nearest'});const h=header.getBoundingClientRect(),t=title.getBoundingClientRect(),y=t.top+t.height/2;
+   const range=document.createRange();range.selectNodeContents(title.lastElementChild);const text=range.getBoundingClientRect();
+   const next=title.nextElementSibling.getBoundingClientRect();
+   const left=document.elementFromPoint(t.left+1,y),end=document.elementFromPoint(text.right-1,y),blank=document.elementFromPoint((t.right+next.left)/2,y);
+   const before=title.getAttribute('aria-expanded');
+   left?.click();const leftToggles=title.getAttribute('aria-expanded')!==before;
+   end?.click();const endToggles=title.getAttribute('aria-expanded')===before;
+   blank?.click();const blankDoesNotToggle=title.getAttribute('aria-expanded')===before;
+   scroll.scrollTop=oldScroll;
+   return {leftToggles,endToggles,blankDoesNotToggle,leftAligned:Math.abs(h.left-t.left)<1,textEnd:Math.abs(t.right-text.right)<2,blankOutside:!title.contains(blank)};
+  })()`);
+  const categoryToggle=await categoryHitTest('#library-list .ii-category-header');
+  assert.deepEqual(categoryToggle,{leftToggles:true,endToggles:true,blankDoesNotToggle:true,leftAligned:true,textEnd:true,blankOutside:true});console.log('CATEGORY_TITLE_CLICK_OK: left padding through text end only; empty right area excluded');
   const dbl=await run("(()=>{const api=window.IIEditorDoubleClick,old=api.get();api.save('properties');document.querySelector('#key-grid .deck-key[data-index=\"0\"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));const opened=!!document.querySelector('dialog.ii-action-dialog[open]');document.querySelector('dialog.ii-action-dialog[open] header button')?.click();api.save('none');document.querySelector('#key-grid .deck-key[data-index=\"0\"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));const disabled=!document.querySelector('dialog.ii-action-dialog[open]');api.save(old);return {opened,disabled};})()");
   assert.deepEqual(dbl,{opened:true,disabled:true});console.log('EDITOR_DOUBLE_CLICK_OK: properties and disabled modes');
   assert.equal(await run("!!document.querySelector('.ii-head')"),false);

@@ -239,7 +239,7 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 /* Uniform headers; colour is scoped to catalogue action glyphs, never the key artwork. */
 #app>.library .ii-category-header{display:flex;align-items:center;gap:4px;min-height:28px;background:#3c4653;color:#f0f3f7;border-top:1px solid #556477;border-bottom:1px solid #303a46}
 #app>.library .ii-category-header:hover{background:#485565}
-#app>.library .ii-category-header .ii-group-title{flex:1;min-width:0;width:auto;background:transparent;color:inherit;border:0;padding:4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app>.library .ii-category-header .ii-group-title{flex:0 1 auto;min-width:0;width:auto;margin-right:auto;background:transparent;color:inherit;border:0;padding:4px 0 4px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #app>.library .ii-category-header .ii-integration-gear,#app>.library .ii-category-grip{background:transparent;color:#f0f3f7;border:0;border-radius:3px;box-sizing:border-box;flex:0 0 22px;width:22px;height:24px;padding:0;line-height:1}
 #app>.library .ii-category-grip{font-size:19px;cursor:grab;touch-action:none}
 #app>.library .ii-category-grip:active{cursor:grabbing}
