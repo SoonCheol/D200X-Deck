@@ -35,6 +35,11 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Stage original DeckForge application icon
+        shell: pwsh
+        run: |
+          & 'app/deckforge-editor/create-app-icon.ps1' -Source 'app/deckforge-editor/assets/deckforge-app.png' -OutputDirectory 'app/deckforge-ii-lab-build/editor'
+          if (!(Test-Path 'app/deckforge-ii-lab-build/editor/app-icon.ico')) { throw 'DeckForge application ICO missing' }
       - name: Build and stage Qt standard color dialog
         shell: pwsh
         run: |
@@ -111,7 +116,7 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
-          npx --no-install electron-packager ./deckforge-ii-lab-build "DeckForge II" --platform=win32 --arch=x64 --electron-version=45.2.1 --out=dist-ii-lab --overwrite --prune=false
+          npx --no-install electron-packager ./deckforge-ii-lab-build "DeckForge II" --platform=win32 --arch=x64 --electron-version=45.2.1 --out=dist-ii-lab --overwrite --prune=false --icon=./deckforge-ii-lab-build/editor/app-icon.ico
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Place and verify packaged native helpers
         shell: pwsh
@@ -173,6 +178,8 @@ jobs:
           if ($lines -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Bundled Fusion menu evidence missing' }
           if ($lines -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Packaged external runtime evidence missing' }
           if ($lines -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Packaged Qt color dialog evidence missing' }
+          if ($lines -notmatch 'DECKFORGE_BRAND_OK:') { throw 'Packaged brand evidence missing' }
+          if ($lines -notmatch 'COMPACT_STARTUP_OK:') { throw 'Packaged startup geometry evidence missing' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: DeckForge-II-${{ steps.version.outputs.version }}-Beta-Windows
@@ -202,6 +209,29 @@ jobs:
           if ((Get-Content $stdout -Raw) -notmatch 'FUSION_BUNDLED_MENU_OK:') { throw 'Installer bundled Fusion menu evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Installer external runtime evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Installer Qt color dialog evidence missing' }
+          if ((Get-Content $stdout -Raw) -notmatch 'DECKFORGE_BRAND_OK:') { throw 'Installer brand evidence missing' }
+          # Compare extracted Windows executable icons with the approved multi-size ICO.
+          Add-Type -AssemblyName System.Drawing
+          $ico = (Resolve-Path 'deckforge-ii-lab-build/editor/app-icon.ico').Path
+          foreach ($target in @('dist-ii-lab/DeckForge II-win32-x64/DeckForge II.exe',$app,$file)) {
+            $actual = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $target).Path)
+            if (!$actual) { throw "Missing executable icon: $target" }
+            $expected = [System.Drawing.Icon]::new($ico,$actual.Size)
+            $a = $actual.ToBitmap(); $b = $expected.ToBitmap()
+            try {
+              $different = 0; $visible = 0
+              for ($y=0; $y -lt $a.Height; $y++) {
+                for ($x=0; $x -lt $a.Width; $x++) {
+                  $ap=$a.GetPixel($x,$y); $bp=$b.GetPixel($x,$y)
+                  if ($ap.A -lt 32 -and $bp.A -lt 32) { continue }
+                  $visible++
+                  if ([Math]::Abs([int]$ap.A-[int]$bp.A) -gt 32 -or [Math]::Abs([int]$ap.R-[int]$bp.R) -gt 32 -or [Math]::Abs([int]$ap.G-[int]$bp.G) -gt 32 -or [Math]::Abs([int]$ap.B-[int]$bp.B) -gt 32) { $different++ }
+                }
+              }
+              if (!$visible -or $different/$visible -gt 0.25) { throw "Original DeckForge icon mismatch: $target ($different/$visible)" }
+              Write-Host "DECKFORGE_EXE_ICON_OK: $target"
+            } finally { $a.Dispose(); $b.Dispose(); $actual.Dispose(); $expected.Dispose() }
+          }
           Get-FileHash $file -Algorithm SHA256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

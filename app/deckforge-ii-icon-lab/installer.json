@@ -16,7 +16,8 @@
       "nsis"
     ],
     "artifactName": "DeckForge-II-${version}-Setup-win-x64.exe",
-    "signAndEditExecutable": false
+    "signAndEditExecutable": true,
+    "icon": "editor/app-icon.ico"
   },
   "nsis": {
     "oneClick": true,
@@ -25,6 +26,10 @@
     "createStartMenuShortcut": true,
     "createDesktopShortcut": true,
     "runAfterFinish": true,
-    "deleteAppDataOnUninstall": false
-  }
+    "deleteAppDataOnUninstall": false,
+    "installerIcon": "editor/app-icon.ico",
+    "uninstallerIcon": "editor/app-icon.ico",
+    "installerHeaderIcon": "editor/app-icon.ico"
+  },
+  "forceCodeSigning": false
 }

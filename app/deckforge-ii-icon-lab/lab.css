@@ -345,3 +345,8 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #inspector.indicator-inspector>.indicator-fixed-bindings>.indicator-fixed-binding{display:flex;flex-direction:column;gap:4px;min-width:0}
 #inspector.indicator-inspector .indicator-fixed-binding .compound{display:flex;gap:4px;min-width:0}
 #inspector.indicator-inspector .indicator-fixed-binding input{min-width:0;width:100%}
+
+/* Empty inspector only: understated original brand, no instructional text. */
+#inspector.empty .ii-empty-brand{display:flex;align-items:center;justify-content:center;gap:11px;max-width:100%;color:#aeb4bc;opacity:.48;pointer-events:none;user-select:none;white-space:nowrap;font-size:22px;font-weight:500;letter-spacing:-.35px}
+#inspector.empty .ii-empty-brand img{width:34px;height:34px;object-fit:contain;flex:none}
+#inspector.empty .ii-empty-brand strong{color:#58bfc8;font-weight:600}
