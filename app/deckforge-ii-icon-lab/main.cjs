@@ -441,6 +441,9 @@ app.whenReady().then(async()=>{
   await until("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).some(x=>x.textContent.includes('GIF 시험'))");
   assert.equal(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-heading button')).filter(x=>['아이콘팩','ZIP','폴더'].includes(x.textContent.trim())).length"),0);
   assert.equal(await run("document.querySelectorAll('#icon-library .ii-icon-group-name').length>0"),true);
+  const libraryGeometry=await run(`(()=>{const p=document.querySelector('#icon-library .icon-library-dialog'),r=p.getBoundingClientRect(),cards=[...document.querySelectorAll('#inspector .sdk-state-preview')].map(e=>e.getBoundingClientRect()),overlap=cards.some(c=>r.left<c.right&&r.right>c.left&&r.top<c.bottom&&r.bottom>c.top);return {count:cards.length,overlap,above:cards.every(c=>r.bottom<=c.top),nonmodal:p.getAttribute('aria-modal')==='false',resize:getComputedStyle(p).resize,passThrough:getComputedStyle(document.getElementById('icon-library')).pointerEvents};})()`);
+  assert.deepEqual(libraryGeometry,{count:2,overlap:false,above:true,nonmodal:true,resize:'both',passThrough:'none'});
+  console.log('ICON_LIBRARY_FLOATING_OK: above both previews, nonmodal, movable heading and resizable panel');
   const cycle=await run("window.iiMarqueeGeometry(180,32,310)");assert(cycle.gap>80&&cycle.gap<180&&cycle.distance===310+cycle.gap);assert.equal(await run("window.iiMarqueeGeometry(180,32,100)"),null);
   console.log('II_LIBRARY_AND_MARQUEE_OK: export controls removed, shared gap shorter than viewport');
   assert(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).every(x=>x.querySelectorAll('.icon-group-count').length===1&&x.title.includes(' · '))"));
@@ -456,6 +459,12 @@ app.whenReady().then(async()=>{
   console.log('ICON_PACK_EXPANSION_OK: compact header, persisted open and closed state across reopen');
   await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).find(x=>x.textContent.includes('GIF 시험')).click();document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch').click()");
   await until("document.querySelector('#key-grid .deck-key .ii-visual')?.dataset.sdkType==='3'");
+  assert.equal(await run("document.getElementById('icon-library').hidden"),false);
+  await run("document.querySelector('#icon-library .icon-grid:not([hidden]) .icon-swatch').click();true;");
+  await until("!document.getElementById('icon-library').hidden&&document.querySelector('#key-grid .deck-key .ii-visual')?.dataset.sdkType==='3'");
+  await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));true;");
+  assert.equal(await run("document.getElementById('icon-library').hidden"),true);
+  console.log('ICON_LIBRARY_CONTINUOUS_OK: repeated selection keeps library open; Escape closes');
   // Exercise the original UI controls, not direct mutation of the renderer model.
   const first="#key-grid .deck-key:first-child";
   const computed=(selector,prop,expected)=>until("getComputedStyle(document.querySelector("+JSON.stringify(selector)+"))["+JSON.stringify(prop)+"]==="+JSON.stringify(expected));

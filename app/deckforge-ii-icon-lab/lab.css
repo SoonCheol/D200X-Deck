@@ -350,3 +350,11 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #inspector.empty .ii-empty-brand{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;color:#aeb4bc;opacity:.48;pointer-events:none;user-select:none;white-space:nowrap;font-size:22px;font-weight:500;letter-spacing:-.35px}
 #inspector.empty .ii-empty-brand img{width:26px;height:26px;object-fit:contain;flex:none}
 #inspector.empty .ii-empty-brand strong{color:#58bfc8;font-weight:600}
+
+/* Independent library: the editor stays interactive, and the window is constrained to free space. */
+#icon-library.ii-library-floating{background:transparent;pointer-events:none;display:block}
+#icon-library.ii-library-floating[hidden]{display:none}
+#icon-library.ii-library-floating>.icon-library-dialog{position:fixed;box-sizing:border-box;pointer-events:auto;resize:both;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);grid-template-rows:37px auto minmax(0,1fr) 38px;overflow:hidden;box-shadow:0 9px 30px #0009}
+#icon-library.ii-library-floating .icon-library-heading{cursor:move;touch-action:none;user-select:none}
+#icon-library.ii-library-floating .icon-library-heading button{cursor:pointer}
+#icon-library.ii-library-floating .icon-library-search{flex-wrap:wrap;gap:5px;padding:7px 9px}
