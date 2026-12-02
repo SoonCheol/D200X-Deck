@@ -17,7 +17,7 @@ const folds=new Set();try{const saved=JSON.parse(localStorage.getItem(foldKey)||
 const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds]));}catch{}};
 const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E"};
 const orderKey='deckforge-ii-action-category-order-v1';
-function defaultOrder(){return [...CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name),...externalCatalog.map(p=>'ulanzi:'+p.uuid)];}
+function defaultOrder(){return [...CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name),...externalCatalog.map(p=>(p.format==='elgato'?'elgato:':'ulanzi:')+p.uuid)];}
 function categoryOrder(){const defaults=defaultOrder();let saved=[];try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');if(Array.isArray(value))saved=value;}catch{}return [...new Set([...saved.filter(name=>defaults.includes(name)),...defaults])];}
 function storeCategoryOrder(order){try{localStorage.setItem(orderKey,JSON.stringify(order));return true;}catch(e){status('카테고리 순서 저장 실패: '+String(e.message||e));return false;}}
 function moveCategory(from,to,after){const order=categoryOrder();if(from===to||!order.includes(from)||!order.includes(to))return false;const next=order.filter(name=>name!==from);next.splice(next.indexOf(to)+(after?1:0),0,from);if(!storeCategoryOrder(next))return false;const root=document.getElementById('library-list'),rows=[...root.children],before=new Map(rows.map(el=>[el.dataset.category,el.getBoundingClientRect().top]));window.iconLabRenderLibrary();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)for(const el of root.children){const old=before.get(el.dataset.category);if(old!==undefined){const dy=old-el.getBoundingClientRect().top;if(dy)el.animate([{transform:'translateY('+dy+'px)'},{transform:'translateY(0)'}],{duration:160,easing:'ease-out'});}}return true;}
@@ -39,7 +39,7 @@ const log=record=>window.deckBridge.labLog(record).catch(()=>{});
 function configureHA(id,index){if(id==='fusion-command'){document.querySelector('#ii-action-settings')?.click();return;}const page=window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
 window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
- if(String(id).startsWith('ulanzi::'))return window.IIExternalAssignments.assign(id,index,confirmed);
+ if(/^(?:ulanzi|elgato)::/.test(String(id)))return window.IIExternalAssignments.assign(id,index,confirmed);
  if(!supported(id)||!Number.isInteger(index)||index<0)return;
  if(index>=14&&index<=18){const rotation=index>=16&&controllerTab==='Encoder'&&knobActionIds.has(id)&&['system-volume','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom','previous','next'].includes(id);controlDrop(index,id,rotation?'down':controlGesture,rotation);return;}
  if(index>=13)return;
@@ -75,15 +75,15 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
 const knobActionIds=new Set(['system-volume','system-mute','system-scroll','system-zoom','edit-history','window-switch','desktop-switch','device-brightness','previous','next','goto','profile','hotkey','hotkey-switch','media','fusion-command']);
 let controllerTab='Keypad',lastPanelSelection=null;
 let externalCatalog=[],catalogRevision=0;
-const externalId=(p,a)=>'ulanzi::'+p.uuid+'::'+a.uuid;
+const externalId=(p,a)=>(p.format==='elgato'?'elgato::':'ulanzi::')+p.uuid+'::'+a.uuid;
 async function refreshExternalCatalog(){
  const revision=++catalogRevision;
  const value=await window.deckBridge.externalList({device:'D200X',includeIcons:true});
  if(revision!==catalogRevision)return value;
  const oldSignature=JSON.stringify(externalCatalog.map(p=>[p.uuid,p.trusted,p.supported,p.version,p.actions.map(a=>a.uuid)]));
- externalCatalog=value.plugins.filter(p=>p.assignmentReady!==false);
+ externalCatalog=value.plugins.filter(p=>p.assignmentReady!==false).map(p=>p.format==='elgato'?{...p,actions:p.actions.filter(a=>a.controllers.includes('Keypad')).map(a=>({...a,controllers:['Keypad']}))}:p);
  if(oldSignature!==JSON.stringify(externalCatalog.map(p=>[p.uuid,p.trusted,p.supported,p.version,p.actions.map(a=>a.uuid)]))){externalGeneration++;window.scheduleDeckSync?.(0);}
- if(exactActionId?.startsWith('ulanzi::')&&!externalChoices().some(v=>v.id===exactActionId)){
+ if(/^(?:ulanzi|elgato)::/.test(exactActionId||'')&&!externalChoices().some(v=>v.id===exactActionId)){
   exactActionId=null;document.getElementById('action-search').value='';document.getElementById('action-search-clear').hidden=true;
  }
  window.iconLabRenderLibrary();return value;
@@ -94,14 +94,14 @@ function externalChoices(){
 window.IIExternalCatalog={refresh:refreshExternalCatalog,choices:externalChoices};
 // The existing SDK action model already has persistent UUIDs and instance IDs.
 // A runtime discriminator keeps these out of the old Stream Deck SDK route.
-const isExternal=item=>item?.type==='sd-plugin'&&item.settings?.runtime==='ulanzi-original';
-const externalInfo=item=>externalCatalog.flatMap(p=>p.actions.map(a=>({p,a}))).find(({p,a})=>p.uuid===item?.settings?.pluginUUID&&a.uuid===item?.settings?.actionUUID);
+const isExternal=item=>item?.type==='sd-plugin'&&['ulanzi-original','elgato-original'].includes(item.settings?.runtime);
+const externalInfo=item=>externalCatalog.flatMap(p=>p.actions.map(a=>({p,a}))).find(({p,a})=>p.uuid===item?.settings?.pluginUUID&&a.uuid===item?.settings?.actionUUID&&(p.format==='elgato')===(item?.settings?.runtime==='elgato-original'));
 const externalAt=(source,slot)=>slot<13?DeckCore.visibleActions(source)[slot]:slot>=16&&slot<=18?DeckCore.controlBinding(source,slot)?.down:null;
 const externalFrames=new Map();
 let externalToken=null,externalTask=Promise.resolve(null),externalGeneration=0;
 function externalEntries(source){
  const result=[];for(const slot of [...Array(13).keys(),16,17,18]){
-  const item=externalAt(source,slot);if(isExternal(item))result.push({slot,pluginUUID:item.settings.pluginUUID,actionUUID:item.settings.actionUUID,instanceId:item.instanceId,settings:item.settings.pluginSettings||{}});
+  const item=externalAt(source,slot);if(isExternal(item))result.push({slot,...(item.settings.runtime==='elgato-original'?{format:'elgato'}:{}),pluginUUID:item.settings.pluginUUID,actionUUID:item.settings.actionUUID,instanceId:item.instanceId,settings:item.settings.pluginSettings||{}});
  }return result;
 }
 async function openExternalInspector(slot,item){
@@ -129,7 +129,7 @@ function assignExternal(id,index,confirmed=false){
  if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>assignExternal(id,index,confirmed));return false;}
  if(inspectorEditing||busy||activeRuns.size)return false;
  const occupied=externalAt(state,index),binding=index>=16?DeckCore.controlBinding(state,index):null;
- if(occupied?.settings?.runtime==='ulanzi-original'&&occupied.settings.pluginUUID===info.p.uuid&&occupied.settings.actionUUID===info.a.uuid){choose(index);return true;}
+ if(isExternal(occupied)&&occupied.settings.runtime===(info.p.format==='elgato'?'elgato-original':'ulanzi-original')&&occupied.settings.pluginUUID===info.p.uuid&&occupied.settings.actionUUID===info.a.uuid){choose(index);return true;}
  if(!confirmed&&(occupied||binding?.autoAssign||binding?.left||binding?.right||binding?.holdLeft||binding?.holdRight||binding?.mode==='stack')){
   if(document.querySelector('#ii-replace-action[open]'))return false;
   const dialog=document.createElement('dialog');dialog.id='ii-replace-action';dialog.className='inspector-unsaved-dialog';
@@ -142,7 +142,7 @@ function assignExternal(id,index,confirmed=false){
   },'primary'));
   dialog.append(title,message,footer);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return false;
  }
- const item=DeckCore.createAction('sd-plugin');item.title=info.a.name;item.settings={...item.settings,runtime:'ulanzi-original',pluginUUID:info.p.uuid,actionUUID:info.a.uuid,actionName:info.a.name};
+ const item=DeckCore.createAction('sd-plugin');item.title=info.a.name;item.settings={...item.settings,runtime:info.p.format==='elgato'?'elgato-original':'ulanzi-original',pluginUUID:info.p.uuid,actionUUID:info.a.uuid,actionName:info.a.name};
  const page=currentPage(),previous=page[index],oldDown=binding?.down,oldSelection=state.selected,oldSession=inspectorSession,oldTab=activePressTab,oldGesture=controlGesture;
  inspectorSession=null;state.selected=index;activePressTab='single';controlGesture='down';
  if(binding)binding.down=item;else page[index]=item;
@@ -165,7 +165,7 @@ async function duplicateProfileWithExternalSettings(name,sourceId){
  const destination=next.inactiveProfiles.find(p=>p.id===id),newActions=[];
  DeckCore.walkSdkActions(destination,a=>{if(isExternal(a))newActions.push(a);});
  if(oldActions.length!==newActions.length)throw Error('외부 액션 복사 구조 불일치');
- const entries=oldActions.map(a=>({pluginUUID:a.settings.pluginUUID,actionUUID:a.settings.actionUUID,instanceId:a.instanceId,settings:a.settings.pluginSettings||{}}));
+ const entries=oldActions.map(a=>({...((a.settings.runtime==='elgato-original')?{format:'elgato'}:{}),pluginUUID:a.settings.pluginUUID,actionUUID:a.settings.actionUUID,instanceId:a.instanceId,settings:a.settings.pluginSettings||{}}));
  const values=entries.length?await window.deckBridge.externalReadSettings(entries):[];
  if(!Array.isArray(values)||values.length!==entries.length)throw Error('외부 설정 읽기 실패');
  for(let i=0;i<entries.length;i++){
@@ -264,7 +264,7 @@ function sourceMark(source){
 window.iconLabRenderLibrary=()=>{
  const root=document.getElementById('library-list');root.replaceChildren();
  const query=document.getElementById('action-search').value.trim().toLocaleLowerCase();
- const byName=new Map(CATALOG),byPlugin=new Map(externalCatalog.map(p=>['ulanzi:'+p.uuid,p]));
+ const byName=new Map(CATALOG),byPlugin=new Map(externalCatalog.map(p=>[(p.format==='elgato'?'elgato:':'ulanzi:')+p.uuid,p]));
  for(const category of categoryOrder()){
   if(byPlugin.has(category)){renderExternal(byPlugin.get(category));continue;}
   const entries=byName.get(category)||[];
@@ -298,9 +298,9 @@ window.iconLabRenderLibrary=()=>{
  function renderExternal(p){
   const visible=p.actions.filter(a=>window.IIActionPanel.externalIncludes(a)&&actionSearchMatches(externalId(p,a),p.name+' '+a.name+' '+a.tooltip,query));
   if(!visible.length)return;
-  const category='ulanzi:'+p.uuid,section=document.createElement('section'),header=document.createElement('div'),title=document.createElement('button'),name=document.createElement('span'),body=document.createElement('div');
+  const category=(p.format==='elgato'?'elgato:':'ulanzi:')+p.uuid,section=document.createElement('section'),header=document.createElement('div'),title=document.createElement('button'),name=document.createElement('span'),body=document.createElement('div');
   section.className='group ii-action-category';section.dataset.externalPlugin=p.uuid;section.dataset.category=category;header.className='ii-category-header ii-integration-header';
-  title.type='button';title.className='group-title ii-group-title';name.append(sourceMark('ulanzi'),document.createTextNode(p.name));title.append(name);body.hidden=folds.has(category)&&!query;
+  title.type='button';title.className='group-title ii-group-title';name.append(sourceMark(p.format==='elgato'?'streamdeck':'ulanzi'),document.createTextNode(p.name));title.append(name);body.hidden=folds.has(category)&&!query;
   title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   const gear=createInspectorCommand('⚙',()=>window.IISettings.open('plugins'),'ii-integration-gear');gear.title='플러그인 관리';gear.setAttribute('aria-label',p.name+' 관리');header.append(title,gear);
   for(const a of visible){
@@ -441,7 +441,7 @@ window.iconLabCompositeFields=(fields,draft)=>{
 function actionHeading(root,item){
  const row=document.createElement('div');row.className='ii-action-controls';
  const glyph=document.createElement('span');glyph.className='ii-current-action-icon';glyph.setAttribute('aria-hidden','true');
- if(isExternal(item)){const info=externalInfo(item);if(info?.a.iconData){const img=document.createElement('img');img.src=info.a.iconData;img.alt='';img.style.cssText='width:20px;height:20px;object-fit:contain';glyph.append(img);}else glyph.append(sourceMark('ulanzi'));}
+ if(isExternal(item)){const info=externalInfo(item);if(info?.a.iconData){const img=document.createElement('img');img.src=info.a.iconData;img.alt='';img.style.cssText='width:20px;height:20px;object-fit:contain';glyph.append(img);}else glyph.append(sourceMark(item.settings.runtime==='elgato-original'?'streamdeck':'ulanzi'));}
  else if(item)glyph.append(window.D200XPanelIcons.create(item.type));else{glyph.textContent='—';glyph.classList.add('ii-empty-action-icon');}
  const name=document.createElement('strong');name.dataset.actionType=item?.type||'';name.textContent=item?(isExternal(item)?item.settings.actionName||item.title:ACTIONS.get(item.type)?.label||item.type):'미등록 액션';name.title=name.textContent;
  const button=document.createElement('button');button.type='button';button.id='ii-action-settings';button.textContent='속성편집';button.disabled=!item||(isExternal(item)?!!window.IIExternalAssignments.availability(item)||!externalInfo(item)?.a.propertyInspector:!supported(item.type));

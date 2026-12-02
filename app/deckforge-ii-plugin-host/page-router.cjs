@@ -37,7 +37,8 @@ class PageRouter extends EventEmitter{
   if(typeof token!=='string'||!token||!Array.isArray(entries)||!Array.isArray(deleted))return Promise.reject(Error('Invalid page descriptor'));
   const list=entries.map(e=>{
    if(!Number.isInteger(e?.slot)||!(e.slot>=0&&e.slot<13||e.slot>=14&&e.slot<=18)||typeof e.pluginUUID!=='string'||typeof e.actionUUID!=='string'||typeof e.instanceId!=='string'||!e.instanceId||e.instanceId.includes('___'))throw Error('Invalid plugin assignment');
-   return {slot:e.slot,plugin:e.pluginUUID,context:{uuid:e.actionUUID,key:keyFor(e.slot),actionid:e.instanceId},settings:structuredClone(e.settings||{})};
+   if(e.format!==undefined&&!['ulanzi','elgato'].includes(e.format))throw Error('Invalid plugin format');
+   return {slot:e.slot,plugin:e.pluginUUID,format:e.format,context:{uuid:e.actionUUID,key:keyFor(e.slot),actionid:e.instanceId},settings:structuredClone(e.settings||{})};
   });
   const slots=new Set(),ids=new Set();
   for(const m of list){if(slots.has(m.slot)||ids.has(m.context.actionid))return Promise.reject(Error('Duplicate plugin assignment'));slots.add(m.slot);ids.add(m.context.actionid);}
@@ -51,6 +52,8 @@ class PageRouter extends EventEmitter{
     if(this.closed||revision!==this.revision)return {stale:true};
     try{
      const installed=this.registry.scan().found.find(p=>p.uuid===m.plugin);
+     if(m.format&&m.format!==(installed?.format||'ulanzi'))throw Error('Plugin format mismatch');
+     if(installed?.format==='elgato'&&m.slot>=13)throw Error('Stream Deck encoder and side keys not yet integrated');
      const action=installed?.actions.get(m.context.uuid);
      if(!action||!actionMatches(action,{device:'D200X',controller:controllerFor(m.slot)}))throw Error('Action unavailable for controller');
      if(!this.host.plugins.has(m.plugin))await this.registry.start(m.plugin);

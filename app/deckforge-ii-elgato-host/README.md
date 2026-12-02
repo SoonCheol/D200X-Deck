@@ -24,3 +24,6 @@ The mixed original Ulanzi Probe + Elgato Counter page-router test passed in Elga
 
 ## Phase 07 — shared editor package management
 The existing settings page accepts original Ulanzi ZIP and Elgato .streamDeckPlugin/.sdPlugin ZIP or folder imports, manufacturer-tagged list, trust, remove, original ZIP backup/export/restore. Separate registries and trust, collision checks on install and restore. Elgato packages remain excluded from the assignable catalogue until mixed page execution and inspector integration; the UI labels this explicitly. Editor/packaged tests exercise unchanged official Counter and existing Probe, not a marketplace package. Physical device and original non-Node support remain unverified.
+
+## Phase 08 — editor keypad integration
+One mixed PageRouter, original manufacturer PI windows, explicit Elgato runtime discriminator (existing Ulanzi records unchanged), manufacturer-specific durable settings and manifest image resolution. Editor exposes only supported Keypad actions for Elgato until encoder integration; hardware-specific visual target is used for USB composition. CI exercises original Counter plus Probe from the editor and virtual transport, not physical D200X. Encoder, native EXE and broader real plugin compatibility remain open.

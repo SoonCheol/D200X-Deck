@@ -39,12 +39,12 @@ function actionMatches(a,{device='D200X',controller}={}){
  return !devices.includes('~'+device)&&(!included.length||included.includes(device));
 }
 class PluginRegistry{
- constructor({userData,host,format='ulanzi',inspect=inspectPlugin}){
+ constructor({userData,host,format='ulanzi',inspect=inspectPlugin,imageReader=fileImage}){
   if(typeof userData!=='string'||!path.isAbsolute(userData)||!host)throw Error('Absolute II userData and host required');
   fs.mkdirSync(userData,{recursive:true});this.userData=ordinaryDir(userData);this.host=host;
   if(!['ulanzi','elgato'].includes(format)||typeof inspect!=='function')throw Error('Invalid plugin format');
   const prefix=format==='elgato'?'Elgato':'Ulanzi';
-  this.suffix=format==='elgato'?'.sdPlugin':'.ulanziPlugin';this.inspect=inspect;this.format=format;
+  this.suffix=format==='elgato'?'.sdPlugin':'.ulanziPlugin';this.inspect=inspect;this.format=format;this.imageReader=imageReader;
   this.root=this._directory(prefix+'Plugins');
   this.staging=this._directory(prefix+'PluginStaging');
   this.removed=this._directory(prefix+'PluginRemoved');
@@ -92,12 +92,12 @@ class PluginRegistry{
  list(options={}){
   const {found,errors}=this.scan(),trust=this._trust();
   const plugins=found.map(p=>{
-   const iconData=ref=>{if(!options.includeIcons||!ref)return null;try{return fileImage(p.root,ref).data;}catch{return null;}};
+   const iconData=ref=>{if(!options.includeIcons||!ref)return null;try{return this.imageReader(p.root,ref)?.data??null;}catch{return null;}};
    const m=p.manifest,windows=!Array.isArray(m.OS)||!m.OS.length||m.OS.some(o=>o.Platform==='windows');
    return {uuid:p.uuid,name:m.Name||p.uuid,version:m.Version||'',author:m.Author||'',description:m.Description||'',category:m.Category||m.Name||p.uuid,icon:m.Icon||null,categoryIcon:m.CategoryIcon||null,softwareMinVersion:m.Software?.MinVersion||m.Software?.MinimumVersion||null,
     os:m.OS||[],trusted:trust.some(v=>sameId(v,p.uuid)),running:this.host.plugins.has(p.uuid),supported:p.supported&&windows,runtime:p.runtime,
     reason:!windows?'Windows not listed':!p.supported?'Runtime not yet supported':null,
-    actions:[...p.actions.values()].filter(a=>actionMatches(a,options)).map(a=>({uuid:a.UUID,name:a.Name||a.UUID,icon:a.Icon||null,iconData:iconData(a.Icon||a.States?.[0]?.Image),tooltip:a.Tooltip||'',controllers:a.Controllers||['Keypad'],devices:a.Devices||[],states:a.States||[],state:a.state??0,propertyInspector:a.PropertyInspectorPath||null,encoder:a.Encoder||null,disableAutomaticStates:a.DisableAutomaticStates===true,supportedInMultiActions:a.SupportedInMultiActions!==false}))};
+    actions:[...p.actions.values()].filter(a=>actionMatches(a,options)).map(a=>({uuid:a.UUID,name:a.Name||a.UUID,icon:a.Icon||null,iconData:iconData(a.Icon||a.States?.[0]?.Image),tooltip:a.Tooltip||'',controllers:a.Controllers||['Keypad'],devices:a.Devices||[],states:a.States||[],state:a.state??0,propertyInspector:a.PropertyInspectorPath||(this.format==='elgato'?m.PropertyInspectorPath:null)||null,encoder:a.Encoder||null,disableAutomaticStates:a.DisableAutomaticStates===true,supportedInMultiActions:a.SupportedInMultiActions!==false}))};
   }).sort((a,b)=>a.name.localeCompare(b.name));
   return {plugins,errors};
  }

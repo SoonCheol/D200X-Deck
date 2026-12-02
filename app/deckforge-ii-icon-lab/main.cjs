@@ -350,7 +350,7 @@ app.whenReady().then(async()=>{
   const userData=app.getPath('userData'),{ElgatoFleet}=require('./elgato/fleet.cjs'),{createElgatoRegistry}=require('./elgato/registry.cjs'),{createMixedRouting}=require('./elgato/mixed-routing.cjs'),{createBundledNodeResolver,bundledNodeRoot}=require('./elgato/node-runtime.cjs');
   const registrationInfo={application:{font:'Arial',language:'en',platform:'windows',platformVersion:require('node:os').release(),version:'7.1.0'},colors:{buttonMouseOverBackgroundColor:'#444444',buttonPressedBackgroundColor:'#555555',buttonPressedBorderColor:'#999999',buttonPressedTextColor:'#ffffff',highlightColor:'#ffffff'},devicePixelRatio:1,devices:[{id:'deckforge-ii-virtual',name:'DeckForge II',size:{columns:5,rows:3},type:0}]};
   const elgatoHost=new ElgatoFleet({WebSocketServer,registrationInfo,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:createBundledNodeResolver(bundledNodeRoot(__dirname))});
-  const elgatoManagement={createMixedRouting,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
+  const elgatoManagement={createMixedRouting,openInspector:require('./elgato/inspector-window.cjs').openElgatoInspector,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
   externalRuntime=createExternalRuntime({userData,elgatoManagement,WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./editor/hotkey-keys.js'),language:'ko',log,showWindows:!selfTest,
    sendHotkey:keys=>selfTest?(log('external-test-hotkey',{keys}),true):windowsAction('send-hotkey',{keys}),
    openExternal:url=>selfTest?(log('external-test-url',{url}),true):shell.openExternal(url),
@@ -1417,9 +1417,8 @@ app.whenReady().then(async()=>{
      const mixedList=await run('window.deckBridge.externalList()');
      assert.equal(mixedList.plugins.length,2);
      const added=mixedList.plugins.find(x=>x.uuid===uuid);
-     assert.equal(added.format,'elgato');assert.equal(added.trusted,false);assert.equal(added.assignmentReady,false);assert.equal(added.actions.length,meta.actions.size);
-     assert(await run("document.querySelector("+row+").textContent.includes('Stream Deck')&&document.querySelector("+row+").textContent.includes('액션 실행 연동 예정')"));
-     assert(!await run("!!document.querySelector('[data-external-plugin=\""+uuid+"\"]')"));
+     assert.equal(added.format,'elgato');assert.equal(added.trusted,false);assert.equal(added.assignmentReady,true);assert.equal(added.actions.length,meta.actions.size);
+     assert(await run("document.querySelector("+row+").textContent.includes('Stream Deck')"));
      await run("document.querySelector("+row+"+' [data-plugin-op=trust]').click();true;");
      await until("document.querySelector("+row+"+' [data-plugin-op=trust]')?.textContent==='승인 해제'");
      assert.equal((await run('window.deckBridge.externalList()')).plugins.find(x=>x.uuid===plugin).trusted,false);
@@ -1440,10 +1439,55 @@ app.whenReady().then(async()=>{
      await externalRuntime.remove(uuid);
      const portableElgato=await installPluginPackage(exported,app.getPath('temp'),folder=>externalRuntime.install(folder));
      assert.equal(portableElgato.format,'elgato');assert.equal(portableElgato.trusted,false);
+     
+     // Test original packages via the same editor, native property windows and device path.
+     await externalRuntime.trust(uuid,true);await externalRuntime.trust(plugin,true);
+     await run("document.querySelector('#ii-settings-dialog header button').click();true;");
+     await until("!document.querySelector('#ii-settings-dialog')");
+     await run("window.IIExternalCatalog.refresh().then(()=>true)");
+     const action=added.actions.find(a=>a.controllers.includes('Keypad')),elgatoId='elgato::'+uuid+'::'+action.uuid,ulanziId='ulanzi::'+plugin+'::'+plugin+'.titlecounter';
+     assert(action.iconData===null||typeof action.iconData==='string');
+     await until("!!document.querySelector("+JSON.stringify('[data-external-plugin="'+uuid+'"] [data-source=streamdeck]')+")");
+     const originalState=await run("JSON.stringify(state)");
+     try{
+      assert(await run("window.IIExternalAssignments.assign("+JSON.stringify(ulanziId)+",8,true)"));
+      assert(await run("window.IIExternalAssignments.assign("+JSON.stringify(elgatoId)+",9,true)"));
+      await until("!window.D200XPageEntryPending()&&("+frameExpr(8)+")?.title==='0'&&("+frameExpr(9)+")?.title==='0'");
+      const assigned=await run("window.IIExternalAssignments.descriptors(state).find(x=>x.slot===9)");
+      assert.equal(assigned.format,'elgato');assert.equal(assigned.actionUUID,action.uuid);
+      assert.deepEqual(await run("window.IIExternalAssignments.descriptors(DeckCore.migrateState(JSON.parse(JSON.stringify(state)))).find(x=>x.slot===9)"),assigned);
+      // The unchanged official Counter uses the original SDPI range control.
+      const slider="document.querySelector('sdpi-range')?.shadowRoot?.querySelector('input[type=range]')";
+      let pi;
+      for(let i=0;i<100&&!pi;i++){
+       for(const w of BrowserWindow.getAllWindows()){
+        if(w===win||w.isDestroyed())continue;
+        try{if(await w.webContents.executeJavaScript('!!('+slider+')')){pi=w;break;}}catch{}
+       }
+       if(!pi)await new Promise(r=>setTimeout(r,100));
+      }
+      assert(pi,'Original Elgato inspector missing');
+      try{
+       await pi.webContents.executeJavaScript("(()=>{const el="+slider+";el.value='4';el.dispatchEvent(new Event('change',{bubbles:true,composed:true}));return true;})()");
+       let saved=false;for(let i=0;i<100&&!saved;i++){saved=externalRuntime.readSettings([assigned])[0].incrementBy===4;if(!saved)await new Promise(r=>setTimeout(r,50));}
+       assert(saved,'Original Elgato PI setting not saved');
+      }finally{if(!pi.isDestroyed())pi.close();}
+      const before=fake.pages.length+fake.keys.length;
+      fake.emit('key',{kind:1,index:8,pressed:true,state:1});fake.emit('key',{kind:1,index:8,pressed:false,state:0});
+      fake.emit('key',{kind:1,index:9,pressed:true,state:1});fake.emit('key',{kind:1,index:9,pressed:false,state:0});
+      await until("("+frameExpr(8)+")?.title==='1'&&("+frameExpr(9)+")?.title==='4'");
+      await until("document.querySelector('#key-grid .deck-key[data-index=\"9\"] .ii-label')?.textContent==='4'");
+      for(let i=0;i<100&&fake.pages.length+fake.keys.length===before;i++)await new Promise(r=>setTimeout(r,100));
+      assert(fake.pages.length+fake.keys.length>before,'Mixed native transport update missing');
+      assert(await run("window.deckBridge.externalPreview(9,"+JSON.stringify(assigned.instanceId)+",'down')"));
+      await until("("+frameExpr(9)+")?.title==='8'");
+      console.log('ELGATO_EDITOR_KEYPAD_OK: original Counter and Ulanzi Probe on one editor page, original HTML settings, persisted format, input, live preview and device transport');
+     }finally{await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(originalState)+"));inspectorSession=null;persist();render();true;");}
+
      await externalRuntime.remove(uuid);await externalRuntime.remove(plugin);
-     await run("document.querySelector('#ii-settings-dialog header button').click();window.IIExternalCatalog.refresh();true;");
+     await run("window.IIExternalCatalog.refresh().then(()=>true)");
      await until("!document.querySelector('#ii-settings-dialog')");assert.equal(externalRuntime.list().plugins.length,0);
-     console.log('ELGATO_EDITOR_MANAGEMENT_OK: original Counter archive, shared settings UI, independent approval, original ZIP backup and restore, no premature assignment');
+     console.log('ELGATO_EDITOR_MANAGEMENT_OK: original Counter archive, shared settings UI, independent approval, original ZIP backup and restore, shared catalogue');
     }
     console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
    }finally{deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}

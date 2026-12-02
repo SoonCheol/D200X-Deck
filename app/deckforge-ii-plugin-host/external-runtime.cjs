@@ -16,18 +16,19 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  const windows=createWindowServices({BrowserWindow,dialog,parent,show:showWindows});
  const system=createSystemBridge({...windows,hotkeys,sendHotkey,openExternal,openLocal,toast,log:v=>log('external-plugin-log',v)});
  const host=new UlanziHost({WebSocketServer,BrowserWindow,language,system,settingsFile:path.join(userData,'ulanzi-plugin-settings.json')});
- const registry=new PluginRegistry({userData,host}),visuals=new VisualStore({host,parseState}),router=new PageRouter({host,registry,visuals});
- // Until the mixed page/inspector integration is enabled, allow package management
- // but do not publish Elgato actions into the assignable editor catalogue.
+ const registry=new PluginRegistry({userData,host}),visuals=new VisualStore({host,parseState});
+ // One shared page router and USB output owner, with separate native engines.
  const mixed=elgatoManagement?elgatoManagement.createMixedRouting({ulanzi:{host,registry,visuals},elgato:elgatoManagement.engine}):null;
- const management=mixed?.registry||registry;
- function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'}))};}
+ const management=mixed?.registry||registry,routeHost=mixed?.host||host;
+ const router=new PageRouter(mixed||{host,registry,visuals});
+ function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'||plugin.actions.some(a=>a.controllers.includes('Keypad'))}))};}
  const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
  let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
  function changed(event){publish(event);}
  host.on('diagnostic',v=>log('external-host-diagnostic',v));
  host.on('unhandled',v=>log('external-host-unhandled',v));
  visuals.on('diagnostic',v=>log('external-visual-diagnostic',v));
+ elgatoManagement?.engine.host.on('diagnostic',v=>log('elgato-host-diagnostic',v));
  router.on('frame',v=>{if(v.token!==page)return;frames.set(v.slot,v.frame);if(v.slot<13)serial++;changed({type:'frame',...v});});
  router.on('removed',v=>{if(v.token!==page)return;frames.delete(v.slot);if(v.slot<13)serial++;changed({type:'removed',...v});});
  async function reconcile(token,entries,options){
@@ -47,7 +48,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
    if(slot<0||slot>=13)continue; // encoder feedback uses the shared wide bitmap
    const index=result.findIndex(v=>v.index===slot);
    if(index<0)throw Error('Missing base key image '+slot);
-   result[index]=await output.prepare(frame,slot);
+   result[index]=await output.prepare(frame.hardware||frame,slot);
    if(closed||token!==page||serial!==generation)return {stale:true};
   }
   if(closed||token!==page||serial!==generation)return {stale:true};
@@ -63,8 +64,11 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  }
  async function inspector(slot,instanceId){
   const m=router.active.get(slot);if(!m||router.token!==page||(instanceId&&m.context.actionid!==instanceId))throw Error('External action unavailable');
-  const plugin=registry.list().plugins.find(p=>p.uuid===m.plugin),action=plugin?.actions.find(a=>a.uuid===m.context.uuid);
-  const win=await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad',title:action?.name});
+  const plugin=management.list().plugins.find(p=>p.uuid===m.plugin),action=plugin?.actions.find(a=>a.uuid===m.context.uuid);
+  if(!plugin||!action)throw Error('External action unavailable');
+  const win=plugin.format==='elgato'
+   ?await elgatoManagement.openInspector({host:elgatoManagement.engine.host.lookup(m.plugin).host,instanceId:m.context.actionid,BrowserWindow,parent:parent(),show:showWindows,title:action.name})
+   :await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad',title:action.name});
   if(closed||router.active.get(slot)!==m){win.destroy();throw Error('External action changed');}
   inspectors.add(win);win.once('closed',()=>inspectors.delete(win));return true;
  }
@@ -72,15 +76,18 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  function readSettings(entries){
   if(!Array.isArray(entries))throw Error('Invalid external settings request');
   return entries.map(e=>{
-   if(typeof e?.pluginUUID!=='string'||!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){3}$/.test(e.pluginUUID)||typeof e.actionUUID!=='string'||!e.actionUUID.startsWith(e.pluginUUID+'.')||!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(e.actionUUID)||typeof e.instanceId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(e.instanceId))throw Error('Invalid external action identity');
-   return host.settings.getAction(e.pluginUUID,{uuid:e.actionUUID,actionid:e.instanceId},e.settings||{});
+   if(typeof e?.pluginUUID!=='string'||!(e.format==='elgato'?/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/:/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){3}$/).test(e.pluginUUID)||typeof e.actionUUID!=='string'||!e.actionUUID.startsWith(e.pluginUUID+'.')||!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(e.actionUUID)||typeof e.instanceId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(e.instanceId))throw Error('Invalid external action identity');
+   const format=e.format??'ulanzi';
+   if(!['ulanzi','elgato'].includes(format)||format==='elgato'&&!elgatoManagement)throw Error('Invalid external plugin format');
+   const store=format==='elgato'?elgatoManagement.engine.host.settings:host.settings;
+   return store.getAction(e.pluginUUID,{uuid:e.actionUUID,actionid:e.instanceId},e.settings||{});
   });
  }
  function preview(slot,instanceId,gesture){
   const m=router.active.get(slot);if(!m||router.token!==page||m.context.actionid!==instanceId)throw Error('External action unavailable');
-  if(slot>=16&&['left','right','hold-left','hold-right'].includes(gesture)){host.input(m.plugin,m.context,'dialrotate',{rotateEvent:gesture});return true;}
+  if(slot>=16&&['left','right','hold-left','hold-right'].includes(gesture)){routeHost.input(m.plugin,m.context,'dialrotate',{rotateEvent:gesture});return true;}
   if(gesture!=='down')return false;
-  host.input(m.plugin,m.context,slot>=16?'dialdown':'keydown');if(slot<13)host.input(m.plugin,m.context,'run');host.input(m.plugin,m.context,slot>=16?'dialup':'keyup');return true;
+  routeHost.input(m.plugin,m.context,slot>=16?'dialdown':'keydown');if(slot<13)routeHost.input(m.plugin,m.context,'run');routeHost.input(m.plugin,m.context,slot>=16?'dialup':'keyup');return true;
  }
  return {
   list,install:folder=>management.install(folder),backups:()=>management.backups(),backup:uuid=>management.backup(uuid),restore:id=>management.restore(id),exportBackup:(id,exporter)=>management.exportBackup(id,exporter),
