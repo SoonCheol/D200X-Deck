@@ -858,6 +858,29 @@ app.whenReady().then(async()=>{
   const zip=await require('jszip').loadAsync(fake.pages.at(-1));
   const manifest=JSON.parse(await zip.file('manifest.json').async('string'));
   assert.equal(Object.keys(manifest).length,14);
+  // Start with an unconfigured Fusion key on the virtual device, then edit,
+  // save, and compare the transmitted bitmap to the live resolved artwork.
+  const fusionSavedState=await run("JSON.stringify(state)");
+  try{
+   await run("(()=>{inspectorSession=null;const a=newAction('fusion-command');currentPage()[5]=a;state.selected=5;activePressTab='single';persist();render();})()");
+   await new Promise(r=>setTimeout(r,600));
+   const prior=fake.pages.length+fake.keys.length;
+   await run("(()=>{const a=currentPage()[5];a.settings.commandId='Extrude';a.settings.commandName='돌출';a.title='돌출';persistInspectorChange();renderGrid([5]);renderInspector();})()");
+   await until("window.getD200XDisplayItem(currentPage()[5],5)?.icon?.kind==='file'");
+   await new Promise(r=>setTimeout(r,350)); // draft repaint must not consume the commit
+   await run("document.querySelector('#inspector .inspector-save').click();true;");
+   await until("!inspectorSession?.dirty&&window.getD200XDisplayItem(currentPage()[5],5)?.title==='돌출'");
+   const fusionExpected=Buffer.from(await run("window.renderDeckKeyImage(window.getD200XDisplayItem(currentPage()[5],5),5)"),'base64');
+   let match=false;for(let i=0;i<60&&!match;i++){
+    for(const bytes of [...fake.pages.slice(-3),...fake.keys.slice(-6)]){
+     const z=await require('jszip').loadAsync(bytes),man=JSON.parse(await z.file('manifest.json').async('string')),name=man['0_1']?.ViewParam?.[0]?.Icon;
+     if(name&&(await z.file(name).async('nodebuffer')).equals(fusionExpected)){match=true;break;}
+    }
+    if(!match)await new Promise(r=>setTimeout(r,100));
+   }
+   assert(match&&fake.pages.length+fake.keys.length>prior,'Saved Fusion artwork/title missing from actual device ZIP');
+   console.log('FUSION_DEVICE_SAVE_OK: saved command name and resolved icon reach virtual HID');
+  }finally{await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(fusionSavedState)+"));inspectorSession=null;persist();render();true;");}
   let hits=0;const usbHTTP=http.createServer((_req,res)=>{hits++;res.end('ok');});
   await new Promise(ok=>usbHTTP.listen(0,'127.0.0.1',ok));
   try{

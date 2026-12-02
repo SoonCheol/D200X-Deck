@@ -564,18 +564,19 @@
       drawWidePanel(canvas.getContext('2d'),392,196,'unsaved');
       const overlay=images.slice();
       overlay[13]={index:13,png:canvas.toDataURL('image/png').split(',')[1]};
-      bridge.syncPage(overlay,'blank',false,window.D200XPageEntryToken?.());
-    }else bridge.syncPage(images,mode,liveOnly===true,window.D200XPageEntryToken?.());
+      return bridge.syncPage(overlay,'blank',false,window.D200XPageEntryToken?.());
+    }else return bridge.syncPage(images,mode,liveOnly===true,window.D200XPageEntryToken?.());
   }
-  function cacheAndSendImages(images,mode,stamp,liveOnly=false){
-    sendImages(images,mode,liveOnly);
+  async function cacheAndSendImages(images,mode,stamp,liveOnly=false){
+    const accepted=await sendImages(images,mode,liveOnly);
+    if(accepted!==true)throw Error('D200X 화면 전송 요청 미수락');
     lastSentImages=images;lastSentWideMode=mode;lastSentPageStamp=stamp;
   }
   window.scheduleD200XWarningSync=()=>{
     // Do not cancel an outstanding normal page synchronization. It will
     // also apply the current alert state at the point of transmission.
     if(!window.D200XPageEntryPending?.()&&lastSentImages?.length===14&&lastSentPageStamp===warningPageStamp())
-      sendImages(lastSentImages,lastSentWideMode);
+      void sendImages(lastSentImages,lastSentWideMode).then(ok=>{if(ok!==true)schedule(0);}).catch(()=>schedule(0));
     else schedule(0);
   };
   async function synchronize(nativeOnly=false) {
@@ -607,7 +608,7 @@
         images[index]=await drawSlot(visual,index,false,true);
       }));
       // A newer full page request supersedes all older page bitmaps.
-      if(serial!==renderSerial||stamp!==warningPageStamp()||mode!==(window.getD200XWideMode?.()||'blank')){
+      if(inspectorSession?.dirty||serial!==renderSerial||stamp!==warningPageStamp()||mode!==(window.getD200XWideMode?.()||'blank')){
         fullPending=true;return;
       }
       const rejected=results.find(result=>result.status==='rejected');
@@ -616,7 +617,7 @@
       // submitted newer frame. A change during rendering remains dirty.
       // Only a same-page partial render of one ordinary slot is eligible.
       // Main/transport still require a complete snapshot and explicit opt-in.
-      cacheAndSendImages(images,mode,stamp,partial&&indices.length===1&&indices[0]<13&&mode==='blank');
+      await cacheAndSendImages(images,mode,stamp,partial&&indices.length===1&&indices[0]<13&&mode==='blank');
       for(const [index,revision] of changed)
         if(dirtyNativeSlots.get(index)===revision)dirtyNativeSlots.delete(index);
       renderRetryCount=0;
@@ -653,7 +654,7 @@
   window.D200XObservePageEntry=()=>{if(observePageEntry()){window.iconLabCancelPhysical?.();ensureRenderTimer(250,true);}};
   function runScheduledRender(){
     timeout=null;
-    if(rendering)return;
+    if(rendering||!online||inspectorSession?.dirty)return; // retain pending work until save/cancel or reconnect
     observePageEntry();
     const wait=entryDelay(0);
     if(wait>0){ensureRenderTimer(wait);return;}
