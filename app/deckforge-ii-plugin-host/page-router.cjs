@@ -81,10 +81,11 @@ class PageRouter extends EventEmitter{
   if(current()){this.cancelRecovery(uuid);this.emit('recovery',{uuid,status:errors.length?'partial':'restored',errors});}
  }
  _cancelInput(){for(const slot of this.held.keys())this.blocked.add(slot);this.held.clear();}
- status({connected,paused=false}){
-  if(!connected||paused)this._cancelInput();
-  if(!connected){this.displayed=null;this.blocked.clear();}
-  this.online=connected===true;this.paused=paused===true;
+ status({connected,paused=false,inputSuspended=false}){
+  if(!connected||paused||inputSuspended)this._cancelInput();
+  // Transport drops complete suppressed press/release pairs across restore.
+  if(!connected||inputSuspended){this.displayed=null;this.blocked.clear();}
+  this.online=connected===true;this.paused=paused===true||inputSuspended===true;
  }
  displayedPage(token){if(token===this.token)this.displayed=token;}
  reconcile(token,entries,{deleted=[]}={}){

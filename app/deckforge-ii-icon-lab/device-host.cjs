@@ -37,7 +37,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   clearIdle();if(transport?.deck.connected)applyConnectedPolicy(transport);return {...policy};
  }
  let transport=null,monitor=null,generation=0,checking=false,paused=false,attaching=false;
- const status=()=>transport?{...transport.deck.status(),enabled:true,paused,brightness:transport.brightness}:{connected:false,message:attaching?'연결 준비 중':'연결 버튼을 누르세요.',enabled:attaching,paused:false};
+ const status=()=>transport?{...transport.deck.status(),enabled:true,paused,inputSuspended:transport.inputSuspended,brightness:transport.brightness}:{connected:false,message:attaching?'연결 준비 중':'연결 버튼을 누르세요.',enabled:attaching,paused:false};
  function detach(message='연결 해제'){
   ++generation;attaching=false;paused=false;clearInterval(monitor);monitor=null;clearIdle();
   const old=transport;transport=null;
@@ -54,8 +54,9 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   if(mine!==generation)return status();attaching=false;
   const deck=fakeDeck||new Deck();
   if(!fakeDeck){deck._wideMode='blank';deck._clockMs=0;const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
-  const t=new D200XTransport({deck,directImages:true,buildPage,buildKeyUpdate});transport=t;
-  for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused}:value);});
+  const t=new D200XTransport({deck,directImages:true,guardWakeInput:true,buildPage,buildKeyUpdate});transport=t;
+  for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused,inputSuspended:t.inputSuspended}:value);});
+  t.on('input-suspended',()=>{if(transport===t)send('status',status());});
   let wasOnline=false;
   // Listen after transport's own input handler so a wake-only press also resets idle.
   deck.on('key',()=>{if(transport===t)armIdle(t);});

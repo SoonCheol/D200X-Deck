@@ -67,9 +67,15 @@ class D200XTransport extends EventEmitter {
     this.brightness = null; // Never invent/override the user's brightness.
     this.session = 0;
     this.sleeping = false;
+    // II opts into input gating for the shared transport. Legacy clients keep their existing contract.
+    this.guardWakeInput=options.guardWakeInput===true;this.inputSuspended=this.guardWakeInput;
+    this.suppressedKeys=new Set();this.forwardedDown=new Set();
     this.deck.on('status', status => {
       if(this.closed)return;
       const connected = Boolean(status.connected);
+      if(this.guardWakeInput&&(!connected||!this.wasConnected)){
+        this.inputSuspended=true;this.suppressedKeys.clear();this.forwardedDown.clear();
+      }
       this.emit('status', status);
       if (!connected) {
         if (this.wasConnected) this.log('disconnect', status.message || 'Disconnected');
@@ -92,6 +98,20 @@ class D200XTransport extends EventEmitter {
       // the entire page for each such event.
     });
     this.deck.on('key', event => {
+      if(this.guardWakeInput){
+        if(this.closed||!this.deck.connected)return;
+        const id=String(event.kind)+':'+String(event.index);
+        const down=event.pressed===true,up=event.state===0||event.kind===1&&event.pressed===false;
+        if(this.sleeping||this.inputSuspended){
+          if(down)this.suppressedKeys.add(id);
+          if(up)this.suppressedKeys.delete(id);
+          if(this.sleeping&&down)try{this.wakeDisplay();}catch(error){this.emit('error-message',String(error?.message||error));}
+          return;
+        }
+        if(this.suppressedKeys.has(id)){if(up)this.suppressedKeys.delete(id);return;}
+        if(down)this.forwardedDown.add(id);if(up)this.forwardedDown.delete(id);
+        this.emit('key',event);return;
+      }
       if(this.sleeping&&event.pressed===true){
         try{this.wakeDisplay();}catch(error){this.emit('error-message',String(error?.message||error));}
         // First key wakes the screen; it must not also run a dangerous action.
@@ -186,12 +206,26 @@ class D200XTransport extends EventEmitter {
     return next;
   }
 
+  suspendInput(){
+    if(!this.guardWakeInput)return;
+    for(const id of this.forwardedDown)this.suppressedKeys.add(id);
+    this.forwardedDown.clear();
+    if(!this.inputSuspended){this.inputSuspended=true;this.emit('input-suspended',true);}
+  }
+  completedSync(details){
+    if(this.guardWakeInput&&this.inputSuspended&&!this.closed&&!this.sleeping&&this.deck.connected&&(!details.pageToken||details.pageToken===this.currentPageToken)){
+      this.inputSuspended=false;this.emit('input-suspended',false);
+    }
+    this.emit('synced',details);
+  }
+
   sleepDisplay(){
     if(this.closed||!this.deck.connected)throw new Error('D200X가 연결되지 않았습니다.');
     if(this.sleeping)return true;
     // Native Ulanzi D200X SLEEP protocol; a one-second idle timer.
     this.deck.setSleepTime(1);
     this.sleeping=true;
+    this.suspendInput();
     this.incrementalBase=null;this.incrementalCount=0;this.directBase=null;
     this.lastWriteAt=this.now();
     this.log('display-sleep','Native device sleep requested');
@@ -229,7 +263,7 @@ class D200XTransport extends EventEmitter {
     const [,next]=JSON.parse(signature),slots=base.slots.slice();
     if(slots[WIDE_INDEX]!==next[WIDE_INDEX])return false;
     const changed=next.flatMap((hash,index)=>hash!==slots[index]?[index]:[]);
-    if(!changed.length){this.emit('synced',{slots:0,kind:'unchanged',...(pageToken?{pageToken}:{})});return true;}
+    if(!changed.length){this.completedSync({slots:0,kind:'unchanged',...(pageToken?{pageToken}:{})});return true;}
     try{
       for(const index of changed){
         const image=images.find(item=>item.index===index),keyZip=await this.buildKeyUpdate(image);
@@ -238,7 +272,7 @@ class D200XTransport extends EventEmitter {
         this.deck.pushKey(keyZip);slots[index]=next[index];base.slots=slots.slice();this.lastWriteAt=this.now();
         this.log('key-sent','slot '+(index+1)+' · '+keyZip.length+' ZIP bytes',{slot:index,slots:1,zipBytes:keyZip.length,format:image.format||'png',imageBytes:image.png.length,wideMode:mode,incremental:true});
       }
-      this.emit('synced',{slots:changed.length,kind:'key',...(pageToken?{pageToken}:{})});return true;
+      this.completedSync({slots:changed.length,kind:'key',...(pageToken?{pageToken}:{})});return true;
     }catch(error){
       this.directBase=null;this.directFault=!!this.deck.connected;
       this.log('key-fallback','KEY failed; complete PAGE required',{message:String(error?.message||error),wideMode:mode});
@@ -275,7 +309,7 @@ class D200XTransport extends EventEmitter {
                 this.incrementalBase=signature;this.incrementalCount++;
                 this.lastWriteAt=this.now();
                 this.log('key-sent','slot '+(index+1)+' · '+keyZip.length+' ZIP bytes',{slot:index,slots:1,zipBytes:keyZip.length,wideMode:mode,incremental:true});
-                this.emit('synced',{slots:1,kind:'key',...(pageToken?{pageToken}:{})});
+                this.completedSync({slots:1,kind:'key',...(pageToken?{pageToken}:{})});
                 continue;
               }
             }catch(error){
@@ -315,7 +349,7 @@ class D200XTransport extends EventEmitter {
           if(this.directImages)this.directBase=signature?{token:pageToken,mode,slots:JSON.parse(signature)[1]}:null;
           this.lastWriteAt = this.now();
           this.log('page-sent', String(images.length)+' slots · '+zip.length+' ZIP bytes'+(cached?' · cached ZIP':''),{slots:images.length,zipBytes:zip.length,wideMode:mode,cached:!!cached,incremental:false,...(this.directImages?{gifImages:images.filter(item=>item.format==='gif').map(item=>({slot:item.index+1,imageBytes:item.png.length}))}:{})});
-          this.emit('synced', { slots: images.length,...(pageToken?{pageToken}:{}) });
+          this.completedSync( { slots: images.length,...(pageToken?{pageToken}:{}) });
         } catch (error) {
           this.pageZipCache=null;this.directBase=null;
           this.incrementalBase=null;this.incrementalCount=0;

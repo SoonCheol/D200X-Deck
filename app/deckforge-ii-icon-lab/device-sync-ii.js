@@ -30,7 +30,8 @@
   const text = message => { if(message===lastStatusMessage)return;lastStatusMessage=message;void bridge.labLog({event:'device-status',message:String(message)}).catch(()=>{}); };
 
   bridge.onStatus(status => {
-    const wasOnline=online,wasPaused=inputPaused;online = Boolean(status?.connected);inputPaused=Boolean(status?.paused);
+    const wasOnline=online,wasPaused=inputPaused;online = Boolean(status?.connected);inputPaused=Boolean(status?.paused||status?.inputSuspended);
+    if(status?.inputSuspended)displayedPageToken=null;
     if(!online||inputPaused)window.iconLabCancelPhysical?.();
     if(inputPaused&&!wasPaused){physicalDownTokens.clear();pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();window.clearD200XOpenAppHolds?.('input-paused');window.clearD200XFusionPresses?.();window.clearD200XSidePresses?.();window.clearD200XWarningPresses?.();schedule(0);}
     if(!online){
@@ -47,11 +48,11 @@
     if (statusNode) {
       statusNode.classList.toggle('online', online);
       statusNode.title = online
-        ? (inputPaused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨')
+        ? (status?.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨')
         : 'D200X 미연결 — ' + (status?.message || 'USB 장치를 찾을 수 없습니다.');
     }
     text(online
-      ? (inputPaused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨 · 화면 동기화')
+      ? (status?.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨 · 화면 동기화')
       : 'D200X 미연결 · ' + (status?.message || '장치 확인 중'));
     if (online&&!wasOnline) schedule();
   });

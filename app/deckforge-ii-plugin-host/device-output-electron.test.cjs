@@ -11,7 +11,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn){const end=Date.now()+20000;while(Date.now()<end){const v=await fn();if(v)return v;await sleep(20);}throw Error('Output condition timeout');}
 async function main(){
  const host=new UlanziHost({WebSocketServer}),store=new VisualStore({host,parseState}),raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder});
- const device=createDeviceHost({send:()=>{},log:()=>{}}),deck=new TestDeck();
+ const keys=[],statuses=[],receipts=[];
+ const device=createDeviceHost({send:(event,value)=>{if(event==='key')keys.push(value);if(event==='status')statuses.push(value);if(event==='synced')receipts.push(value);},log:()=>{}}),deck=new TestDeck();
  try{
   const {uuid}=await host.start(root,{trusted:true}),ctx=(kind,id)=>({uuid:uuid+'.'+kind,key:id+'_0',actionid:kind}),motion=ctx('gifpath','0'),marquee=ctx('marquee','1'),counter=ctx('counter','2');
   host.mount(uuid,motion);host.mount(uuid,marquee);host.mount(uuid,counter);
@@ -37,6 +38,34 @@ async function main(){
   device.sync(updated,'blank',false,'external-output-page');await until(()=>deck.keys.length===1);
   const keyZip=await JSZip.loadAsync(deck.keys[0]),km=JSON.parse(await keyZip.file('manifest.json').async('string'));assert.deepEqual(Object.keys(km),['2_0']);assert.equal(deck.pages.length,1);
   device.sync(updated,'blank',false,'external-output-next');await until(()=>deck.pages.length===2);
+  const key=(index,pressed)=>deck.emit('key',{index,kind:1,pressed,state:pressed?1:0});
+  assert.equal(device.status().inputSuspended,false);
+  key(4,true);assert.equal(keys.length,1); // An existing hold must not leak its release.
+  device.sleep();assert.equal(device.status().inputSuspended,true);
+  const beforeWake=deck.pages.length;
+  key(5,true);key(5,false);key(6,true);key(6,false);
+  assert.equal(keys.length,1);
+  await until(()=>deck.pages.length===beforeWake+1&&!device.status().inputSuspended);
+  key(4,false);assert.equal(keys.length,1);
+  key(5,true);key(5,false);assert.equal(keys.length,3);
+  const beforeReconnect=deck.pages.length,oldReceipts=receipts.length;
+  deck.disconnect();key(5,true);key(5,false);assert.equal(keys.length,3);
+  await deck.connectAsync();key(7,true);key(7,false);
+  assert.equal(keys.length,3);
+  await until(()=>deck.pages.length===beforeReconnect+1&&!device.status().inputSuspended&&receipts.length>oldReceipts);
+  assert.equal(receipts.at(-1).pageToken,'external-output-next');
+  key(7,true);key(7,false);assert.equal(keys.length,5);
+  assert(statuses.some(v=>v.connected&&v.inputSuspended));
+  // Exercise the actual II direct-image transport across repeated virtual disconnects and wake cycles.
+  for(let i=0;i<12;i++){
+   const prior=deck.pages.length,seen=keys.length;
+   if(i%2===0){device.sleep();key(8,true);key(8,false);}
+   else{deck.disconnect();await deck.connectAsync();key(8,true);key(8,false);}
+   assert.equal(keys.length,seen);
+   await until(()=>deck.pages.length===prior+1&&!device.status().inputSuspended);
+   key(8,true);key(8,false);assert.equal(keys.length,seen+2);
+  }
+  console.log('II_DEVICE_RESTORE_INPUT_OK: held and wake-only releases suppressed, input blocked before page transfer, 12 virtual wake/reconnect cycles');
   console.log('ULANZI_DEVICE_OUTPUT_OK: original 96px GIF and marquee -> 196px, all frame delays/repetitions, native GIF pass-through, original SDK state PNG, existing II PAGE/KEY transport, no duplicate transfer');
  }finally{device.detach();output.clear();raster.close();store.close();await host.close();}
 }
