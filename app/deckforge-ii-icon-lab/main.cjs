@@ -333,12 +333,13 @@ app.whenReady().then(async()=>{
  Menu.setApplicationMenu(null);
  const workArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
  const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
- const width=Math.min(980,usableWidth),height=Math.min(760,usableHeight);
+ const preferredHeight=860;
+ const width=Math.min(980,usableWidth),height=Math.min(preferredHeight,usableHeight);
  const bounds={x:workArea.x+Math.max(0,Math.floor((workArea.width-width)/2)),y:workArea.y+Math.max(0,Math.floor((workArea.height-height)/2)),width,height};
  const windowTitle='DeckForge II '+app.getVersion()+' Beta';
  const appIcon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-app.png'));if(appIcon.isEmpty())throw Error('DeckForge application icon missing');
  win=new BrowserWindow({...bounds,icon:appIcon,title:windowTitle,minWidth:Math.min(960,width),minHeight:Math.min(640,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
- log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight:760});
+ log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight});
  // Verify the real startup geometry before enlarging the hidden test window
  // for the existing full-height interaction suite.
  if(selfTest){
@@ -346,7 +347,7 @@ app.whenReady().then(async()=>{
   assert.equal(actual.width,width,'Compact startup width');
   assert(actual.x>=workArea.x&&actual.y>=workArea.y&&actual.x+actual.width<=workArea.x+workArea.width&&actual.y+actual.height<=workArea.y+workArea.height,'Startup fits work area');
   console.log('COMPACT_STARTUP_OK: '+JSON.stringify({actual,workArea}));
-  win.setSize(980,900);
+  win.setSize(980,preferredHeight);
  }
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
@@ -418,7 +419,9 @@ app.whenReady().then(async()=>{
   assert.equal(win.getBounds().width,980,'DeckForge I window width');
   const geometry=await run("(()=>{const inspector=document.getElementById('inspector').getBoundingClientRect();const cards=Array.from(document.querySelectorAll('#inspector .sdk-state-icon'),x=>x.getBoundingClientRect());const test=document.querySelector('#inspector .action-preview-test').getBoundingClientRect();return {viewport:innerHeight,inspectorBottom:inspector.bottom,cardBottom:Math.max(...cards.map(x=>x.bottom)),cardTop:Math.min(...cards.map(x=>x.top)),inspectorTop:inspector.top,testBottom:test.bottom,testHeight:test.height,bottomGap:inspector.bottom-Math.max(test.bottom,...cards.map(x=>x.bottom))};})()");
   assert(geometry.testHeight>0&&geometry.cardTop>=geometry.inspectorTop&&geometry.bottomGap>=20,JSON.stringify(geometry));
-  console.log('COMPACT_LAYOUT_OK: '+JSON.stringify(geometry));
+  const inspectorScroll=await run("(()=>{const e=document.getElementById('inspector');return {client:e.clientHeight,scroll:e.scrollHeight};})()");
+  assert(inspectorScroll.scroll<=inspectorScroll.client+1,'Default icon inspector must fit: '+JSON.stringify(inspectorScroll));
+  console.log('COMPACT_LAYOUT_OK: '+JSON.stringify({...geometry,inspectorScroll}));
   const deckGeometry=await run(`(()=>{const canvas=document.querySelector('.canvas'),grid=document.querySelector('#key-grid'),key=grid.querySelector('.deck-key:not(.wide)'),r=key.getBoundingClientRect(),c=canvas.getBoundingClientRect(),g=grid.getBoundingClientRect(),s=getComputedStyle(grid);return {viewport:innerHeight,width:r.width,height:r.height,top:g.top-c.top,gap:parseFloat(s.columnGap)};})()`);
   const expectedEdge=Math.max(56,Math.min(80,deckGeometry.viewport*.11)),expectedGap=Math.max(7,Math.min(11,deckGeometry.viewport*.012));assert(Math.abs(deckGeometry.width-expectedEdge)<=1&&Math.abs(deckGeometry.height-expectedEdge)<=1&&Math.abs(deckGeometry.gap-expectedGap)<=1&&deckGeometry.top>=10&&deckGeometry.top<=18,'DeckForge II keypad geometry: '+JSON.stringify(deckGeometry));
   console.log('DECKFORGE_KEYPAD_SIZE_OK: '+JSON.stringify(deckGeometry));
@@ -441,9 +444,9 @@ app.whenReady().then(async()=>{
   await until("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).some(x=>x.textContent.includes('GIF 시험'))");
   assert.equal(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-heading button')).filter(x=>['아이콘팩','ZIP','폴더'].includes(x.textContent.trim())).length"),0);
   assert.equal(await run("document.querySelectorAll('#icon-library .ii-icon-group-name').length>0"),true);
-  const libraryGeometry=await run(`(()=>{const p=document.querySelector('#icon-library .icon-library-dialog'),r=p.getBoundingClientRect(),cards=[...document.querySelectorAll('#inspector .sdk-state-preview')].map(e=>e.getBoundingClientRect()),overlap=cards.some(c=>r.left<c.right&&r.right>c.left&&r.top<c.bottom&&r.bottom>c.top);return {count:cards.length,overlap,above:cards.every(c=>r.bottom<=c.top),nonmodal:p.getAttribute('aria-modal')==='false',resize:getComputedStyle(p).resize,passThrough:getComputedStyle(document.getElementById('icon-library')).pointerEvents};})()`);
-  assert.deepEqual(libraryGeometry,{count:2,overlap:false,above:true,nonmodal:true,resize:'both',passThrough:'none'});
-  console.log('ICON_LIBRARY_FLOATING_OK: above both previews, nonmodal, movable heading and resizable panel');
+  const libraryGeometry=await run(`(()=>{const p=document.querySelector('#icon-library .icon-library-dialog'),r=p.getBoundingClientRect(),cards=[...document.querySelectorAll('#inspector .sdk-state-preview')].map(e=>e.getBoundingClientRect()),overlap=cards.some(c=>r.left<c.right&&r.right>c.left&&r.top<c.bottom&&r.bottom>c.top);return {count:cards.length,overlap,above:cards.every(c=>r.bottom<=c.top),cardGap:Math.round(Math.min(...[...document.querySelectorAll('#inspector .sdk-state-icon')].map(e=>e.getBoundingClientRect().top))-r.bottom),nonmodal:p.getAttribute('aria-modal')==='false',resize:getComputedStyle(p).resize,passThrough:getComputedStyle(document.getElementById('icon-library')).pointerEvents};})()`);
+  assert.deepEqual(libraryGeometry,{count:2,overlap:false,above:true,cardGap:8,nonmodal:true,resize:'both',passThrough:'none'});
+  console.log('ICON_LIBRARY_FLOATING_OK: bottom anchored 8px above both cards, nonmodal, movable heading and resizable panel');
   const cycle=await run("window.iiMarqueeGeometry(180,32,310)");assert(cycle.gap>80&&cycle.gap<180&&cycle.distance===310+cycle.gap);assert.equal(await run("window.iiMarqueeGeometry(180,32,100)"),null);
   console.log('II_LIBRARY_AND_MARQUEE_OK: export controls removed, shared gap shorter than viewport');
   assert(await run("Array.from(document.querySelectorAll('#icon-library .icon-group-title')).every(x=>x.querySelectorAll('.icon-group-count').length===1&&x.title.includes(' · '))"));

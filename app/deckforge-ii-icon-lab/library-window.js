@@ -21,7 +21,7 @@
   const minW=Math.min(280,width),minH=Math.min(140,height);
   p.style.minWidth=minW+'px';p.style.minHeight=minH+'px';
   const x=clamp(initial||!position?r.center-targetW/2:position.x,r.left,r.right-targetW);
-  const y=clamp(initial||!position?r.top:position.y,r.top,r.bottom-targetH);
+  const y=clamp(initial||!position?r.bottom-targetH:position.y,r.top,r.bottom-targetH);
   p.style.left=x+'px';p.style.top=y+'px';
   p.style.maxWidth=Math.max(1,r.right-x)+'px';p.style.maxHeight=Math.max(1,r.bottom-y)+'px';
   if(initial||!position||Math.abs(old.width-targetW)>.5)p.style.width=targetW+'px';
