@@ -1,7 +1,7 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
-- 혼합 호스트 후속 시험(0.3.50 유지): 원본 Probe/Counter 일시정지·가상 연결 해제·재연결 표시 승인 전 입력 차단, Counter 자식 프로세스 종료 격리, 명시적 페이지 reconcile 후 설정 복구 및 재실행 회귀 추가. 제품 코드/설치본/UI 변경 없음. 신규 CI 미확인, 자동 재시작/물리 USB 미검증.
+- 혼합 호스트 후속 시험(0.3.50 유지): 원본 Probe/Counter 일시정지·가상 연결 해제·재연결 표시 승인 전 입력 차단, Counter 자식 프로세스 종료 격리, 명시적 페이지 reconcile 후 설정 복구 및 재실행 회귀 추가. 제품 코드/설치본/UI 변경 없음. Elgato #16 성공(MIXED_NATIVE_RECOVERY_OK). 반대 방향 Probe 자식 종료→Counter 격리·계속 실행→명시적 reconcile·저장 설정 복원 회귀 추가, 신규 CI 미확인. 자동 재시작/물리 USB 미검증.
 - 0.3.50 소스: 실행 버튼 점검 후 HA 실제 UI 클릭→모의 서버 HTTP OFF/ON 회귀 추가, 복합 밝기 하위 액션 연결 시 허용, 외부 미처리/대상 변경 실패 안내, Fusion 노브의 계획 unsupported 경로에 기존 명령 실행 함수 연결. UI 배치 변경 없음. NAS 꺼짐으로 HA 연결 시간초과 사용자 확인, HA 네트워크 설정 변경 없음. Windows #103 성공, HA_PREVIEW_RUN_OK 로그 확인; 실기 미확인.
 - 0.3.49 소스: Elgato #14 $C1 실패 원인: 고정 공식 Layout Previews 원본 built-in-layout.ts의 imgs/actions/layout/layout.svg가 원본 트리에 없음. 공통 encoder feedback 이미지 오류 격리/진단, 이전 유효 이미지 또는 기본 아이콘 유지, 제목/숫자 독립 적용. 원본 수정/UUID 예외 없음. 실제 원본 및 유효 이미지 후 오류 회귀 추가. Windows #102/Elgato #15 성공; 실기 미확인.
 - 0.3.48 소스: 업데이트 다운로드 중단 시 최대 3회 자동 재시도, 동일 요청 내 Range 이어받기 및 범위 검증, Range 무시 시 처음부터 안전 재수신, 120초 유휴 타임아웃, 전체 10분 제한 제거, 최종 SHA-256/크기 검사 및 기존 롤백 보존. 중단/재시도/이어받기 회귀 시험 추가. Windows #101 성공; 사용자 PC 미확인.

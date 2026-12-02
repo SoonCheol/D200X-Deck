@@ -65,10 +65,28 @@ async function main(){
   assert.equal(uHost.plugins.get(u.uuid),surviving);
   press(2,'recovery');await until(()=>title(2,'10'),'restarted native input');
   console.log('MIXED_NATIVE_RECOVERY_OK: pause, disconnect, display acknowledgement, child exit isolation, explicit reconciliation and persisted settings');
+  // Verify the opposite failure direction with the unchanged Probe.
+  const config={slot:3,pluginUUID:u.uuid,actionUUID:u.uuid+'.settings',instanceId:randomUUID(),settings:{label:'fallback'}};
+  uHost.settings.setAction(u.uuid,{uuid:config.actionUUID,actionid:config.instanceId},{label:'saved probe'});
+  assert.deepEqual((await router.reconcile('probe-before-exit',[a,moved,config])).errors,[]);
+  router.displayedPage('probe-before-exit');
+  await until(()=>title(0,'2')&&title(2,'10')&&title(3,'saved probe'),'both engines before Probe exit');
+  const oldProbe=uHost.plugins.get(u.uuid).child,liveCounter=eHost.lookup(e.uuid).host.current.child;
+  assert(oldProbe.kill(),'failed to terminate test Probe');
+  await until(()=>!uHost.plugins.has(u.uuid)&&!router.active.has(0)&&!router.active.has(3)&&!frames.has(0)&&!frames.has(3),'all crashed Probe contexts removed');
+  assert.equal(eHost.lookup(e.uuid).host.current.child,liveCounter);
+  press(2,'probe-before-exit');await until(()=>title(2,'12'),'Elgato remains available after Ulanzi child exit');
+  assert.deepEqual((await router.reconcile('probe-recovery',[a,moved,config])).errors,[]);
+  router.displayedPage('probe-recovery');
+  await until(()=>frames.get(0)?.token==='probe-recovery'&&title(0,'0')&&title(2,'12')&&title(3,'saved probe'),'Probe restart restores saved settings, not transient counter');
+  assert.notEqual(uHost.plugins.get(u.uuid).child,oldProbe);
+  assert.equal(eHost.lookup(e.uuid).host.current.child,liveCounter);
+  press(0,'probe-recovery');await until(()=>title(0,'1'),'restarted Probe input');
+  console.log('MIXED_NATIVE_ULANZI_RECOVERY_OK: Probe child exit, context cleanup, surviving Elgato process, explicit reconciliation and saved settings');
   await mixed.registry.setTrusted(e.uuid,false);assert.equal(eHost.plugins.size,0);assert.equal(uHost.plugins.size,1);assert(!router.active.has(2));
-  press(0,'recovery');await until(()=>title(0,'3'),'other engine continues after revocation');
+  press(0,'probe-recovery');await until(()=>title(0,'2'),'other engine continues after revocation');
   assert.notEqual(uRegistry.root,eRegistry.root);assert.notEqual(uRegistry.trustFile,eRegistry.trustFile);
-  assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId]})).errors,[]);
+  assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId,config.instanceId]})).errors,[]);
   assert.equal(router.active.size,0);
   if(process.argv[6]){
    const layouts=mixed.registry.install(path.resolve(process.argv[6]));
