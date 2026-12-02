@@ -36,6 +36,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Official sample build failed' }
           } finally { Pop-Location }
           "ELGATO_COUNTER=$source/com.elgato.counter.sdPlugin" >> $env:GITHUB_ENV
+          $hello = Join-Path $env:RUNNER_TEMP "streamdeck-plugin-samples-$sha/hello-world"
+          Push-Location $hello
+          try {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'Official Hello World dependency installation failed' }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'Official Hello World build failed' }
+          } finally { Pop-Location }
+          "ELGATO_HELLO=$hello/com.elgato.hello-world.sdPlugin" >> $env:GITHUB_ENV
       - name: Install pinned host test dependency
         shell: pwsh
         run: |
@@ -68,4 +77,9 @@ jobs:
         shell: pwsh
         run: |
           node app/deckforge-ii-elgato-host/registry.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_WS" "$env:ELGATO_ZIP"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify concurrent original SDK plugins through shared page router
+        shell: pwsh
+        run: |
+          node app/deckforge-ii-elgato-host/fleet.test.cjs "$env:ELGATO_COUNTER" "$env:ELGATO_HELLO" "$env:ELGATO_WS"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

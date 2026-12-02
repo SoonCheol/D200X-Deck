@@ -39,10 +39,10 @@ function inspectNodePackage(folder){
 // Independent official WebSocket contract. No renderer, USB, installer or legacy
 // host dependency. The caller supplies virtual device metadata and explicit trust.
 class ElgatoNodeHost extends EventEmitter{
- constructor({WebSocketServer,settingsFile=null,registrationInfo,node=process.execPath,nodeMajor=Number(process.versions.node.split('.')[0]),connectTimeout=15000}){
+ constructor({WebSocketServer,settingsFile=null,settingsStore=null,registrationInfo,node=process.execPath,nodeMajor=Number(process.versions.node.split('.')[0]),connectTimeout=15000}){
   super();if(!WebSocketServer||!object(registrationInfo)||!Array.isArray(registrationInfo.devices))throw Error('Registration info required');
   this.WSS=WebSocketServer;this.info=clone(registrationInfo);this.node=node;this.nodeMajor=nodeMajor;this.connectTimeout=connectTimeout;
-  this.settings=new SettingsStore(settingsFile);this.current=null;
+  this.settings=settingsStore||new SettingsStore(settingsFile);this.current=null;
  }
  async start(folder,{trusted=false}={}){
   if(!trusted)throw Error('Explicit plugin trust required');
@@ -214,7 +214,7 @@ class ElgatoNodeHost extends EventEmitter{
      });
     }
     if(p.server)await new Promise(resolve=>p.server.close(()=>resolve()));
-   }finally{p.contexts.clear();if(this.current===p)this.current=null;}
+   }finally{p.contexts.clear();if(this.current===p){this.current=null;this.emit('stopped',p.manifest.UUID);}}
   })();return p.stopPromise;
  }
 }
