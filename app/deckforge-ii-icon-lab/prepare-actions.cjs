@@ -1,6 +1,8 @@
 'use strict';
-// Reuse selected existing Windows action handlers verbatim. Never load the
-// old app main process, native SDK, USB transport, updater or plugin host.
+// Migration boundary: the independent II windows-input module owns all real-time input.
+// Remaining non-input application/file helpers are legacy dependencies scheduled for removal.
+// Do not add any legacy source spans or input handlers; AGENTS.md seals DeckForge I.
+// A successful build is not evidence of a real-device timing test.
 const fs=require('node:fs'),path=require('node:path');
 module.exports=(src,out)=>{
  const ed=path.join(out,'editor');
