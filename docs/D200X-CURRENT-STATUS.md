@@ -1,7 +1,8 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
-- 0.3.50 소스: 실행 버튼 점검 후 HA 실제 UI 클릭→모의 서버 HTTP OFF/ON 회귀 추가, 복합 밝기 하위 액션 연결 시 허용, 외부 미처리/대상 변경 실패 안내, Fusion 노브의 계획 unsupported 경로에 기존 명령 실행 함수 연결. UI 배치 변경 없음. NAS 꺼짐으로 HA 연결 시간초과 사용자 확인, HA 네트워크 설정 변경 없음. CI/실기 미확인.
+- 혼합 호스트 후속 시험(0.3.50 유지): 원본 Probe/Counter 일시정지·가상 연결 해제·재연결 표시 승인 전 입력 차단, Counter 자식 프로세스 종료 격리, 명시적 페이지 reconcile 후 설정 복구 및 재실행 회귀 추가. 제품 코드/설치본/UI 변경 없음. 신규 CI 미확인, 자동 재시작/물리 USB 미검증.
+- 0.3.50 소스: 실행 버튼 점검 후 HA 실제 UI 클릭→모의 서버 HTTP OFF/ON 회귀 추가, 복합 밝기 하위 액션 연결 시 허용, 외부 미처리/대상 변경 실패 안내, Fusion 노브의 계획 unsupported 경로에 기존 명령 실행 함수 연결. UI 배치 변경 없음. NAS 꺼짐으로 HA 연결 시간초과 사용자 확인, HA 네트워크 설정 변경 없음. Windows #103 성공, HA_PREVIEW_RUN_OK 로그 확인; 실기 미확인.
 - 0.3.49 소스: Elgato #14 $C1 실패 원인: 고정 공식 Layout Previews 원본 built-in-layout.ts의 imgs/actions/layout/layout.svg가 원본 트리에 없음. 공통 encoder feedback 이미지 오류 격리/진단, 이전 유효 이미지 또는 기본 아이콘 유지, 제목/숫자 독립 적용. 원본 수정/UUID 예외 없음. 실제 원본 및 유효 이미지 후 오류 회귀 추가. Windows #102/Elgato #15 성공; 실기 미확인.
 - 0.3.48 소스: 업데이트 다운로드 중단 시 최대 3회 자동 재시도, 동일 요청 내 Range 이어받기 및 범위 검증, Range 무시 시 처음부터 안전 재수신, 120초 유휴 타임아웃, 전체 10분 제한 제거, 최종 SHA-256/크기 검사 및 기존 롤백 보존. 중단/재시도/이어받기 회귀 시험 추가. Windows #101 성공; 사용자 PC 미확인.
 - 0.3.47 소스: Windows 로그인 등록의 기존 사용자 지정 Run 이름과 Electron openAtLogin 기본 AppUserModelID 조회 불일치 수정(v45.2.1 browser_win.cc 확인). 동일 이름/경로 HKCU launchItems 및 enabled 검증, 불일치 오류/롤백, 자동 연결 저장 독립. 모의 시험을 실제 고유 Run 등록/비활성화/재등록/삭제·UI 적용 시험으로 교체. 신규 CI/실기 미확인.
@@ -18,4 +19,3 @@
 - 0.3.36 소스: Elgato Node 20.20.2(지원 종료, 명시 요구 호환용)/24.23.0 공식 Windows x64 배포본 ZIP/EXE SHA256 고정, LICENSE 보존, II 전용 설치 경로 및 선언 버전별 선택, PATH/버전 대체 금지. Elgato 실행 모듈 패키징 및 실제 바이너리/모듈 로딩 자동 시험, 혼합 원본 Counter 번들 Node20 실행 시험 추가. Elgato #9 성공, 본체 #89 패키징 실행 실패/실기 미확인. Node24 원본 플러그인 시험, 본체 관리/UI/PI/USB 후속.
 - 정식 1.0.0 사용자 확정: Ulanzi+Stream Deck 통합·원본 실기·안정화 우선, POP/통합 스토어는 출시 이후. 혼합 실행 어댑터: 별도 원본 레지스트리/신뢰/설정, 공통 PageRouter, 소유 엔진별 입력·수명·프레임 전달, 교차 UUID 충돌 차단. 기존 Probe+공식 Counter 동시 시험 CI 추가; 본체 UI/패키징/Node 런타임/PI/노브/실기 후속. Elgato #8 혼합 원본 동시 실행 시험 성공.
 - 0.3.35 소스: 공통 UI 규격 AGENTS/로드맵 기록. 파일·클립보드 원본 UserImages 자동 저장/내용 해시 중복 방지/사용자 이미지 팩/우클릭 개별 삭제, 저장된 버튼 이미지 독립. 아이콘팩 제목 클릭 범위 이름 끝, 수량·독립 드래그 핸들 분리, 순서 저장, 특수문자 창 라이브러리 동일 하단 기준 배치. 자동 시험 추가(Windows #88 성공/실기 미확인). Elgato 05 별도 검증 후 본체 통합 로드맵 유지.
-- Elgato 05 #6 실패 로그: 슬롯 1 Unsupported image format. 공식 Hello World manifest의 확장자 생략 key 이미지와 원본 key.svg(XML 선언 뒤 Inkscape 주석) 대조 확인. 공통 SVG 판별기에 XML 선언 뒤 주석 허용 및 바이트 보존 회귀 추가. 플러그인 원본/개별 예외 없음. Elgato #7 및 Ulanzi #20 성공.

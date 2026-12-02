@@ -37,8 +37,36 @@ async function main(){
   await until(()=>title(0,'1')&&title(2,'2'),'page move retains state');
   press(2,'p1');await sleep(100);assert(title(2,'2'));
   press(2,'p2');await until(()=>title(2,'4'),'new page input');
+  // Exercise the unchanged native processes through the common device-status gate.
+  router.status({connected:true,paused:true});
+  press(0,'p2');press(2,'p2');await sleep(150);
+  assert(title(0,'1')&&title(2,'4'),'paused input must not reach either engine');
+  router.status({connected:true});press(2,'p2');
+  await until(()=>title(2,'6'),'resume native input');
+  router.status({connected:false});
+  press(0,'p2');press(2,'p2');await sleep(150);
+  assert(title(0,'1')&&title(2,'6'),'offline input must not reach either engine');
+  router.status({connected:true});
+  press(0,'p2');press(2,'p2');await sleep(150);
+  assert(title(0,'1')&&title(2,'6'),'reconnection must wait for displayed-page acknowledgement');
+  router.displayedPage('p2');press(2,'p2');
+  await until(()=>title(2,'8'),'reconnected input after display acknowledgement');
+  // Kill only the test Counter child, not the host or user's processes.
+  const oldChild=eHost.lookup(e.uuid).host.current.child;
+  const surviving=uHost.plugins.get(u.uuid);
+  assert(oldChild.kill(),'failed to terminate test Counter');
+  await until(()=>!eHost.plugins.has(e.uuid)&&!router.active.has(2)&&!frames.has(2),'crashed plugin context removed');
+  assert.equal(uHost.plugins.get(u.uuid),surviving);
+  press(0,'p2');await until(()=>title(0,'2'),'Ulanzi remains available after Elgato child exit');
+  assert.deepEqual((await router.reconcile('recovery',[a,moved])).errors,[]);
+  router.displayedPage('recovery');
+  await until(()=>frames.get(2)?.token==='recovery'&&title(2,'8'),'restarted original Counter persisted state');
+  assert.notEqual(eHost.lookup(e.uuid).host.current.child,oldChild);
+  assert.equal(uHost.plugins.get(u.uuid),surviving);
+  press(2,'recovery');await until(()=>title(2,'10'),'restarted native input');
+  console.log('MIXED_NATIVE_RECOVERY_OK: pause, disconnect, display acknowledgement, child exit isolation, explicit reconciliation and persisted settings');
   await mixed.registry.setTrusted(e.uuid,false);assert.equal(eHost.plugins.size,0);assert.equal(uHost.plugins.size,1);assert(!router.active.has(2));
-  press(0,'p2');await until(()=>title(0,'2'),'other engine continues after revocation');
+  press(0,'recovery');await until(()=>title(0,'3'),'other engine continues after revocation');
   assert.notEqual(uRegistry.root,eRegistry.root);assert.notEqual(uRegistry.trustFile,eRegistry.trustFile);
   assert.deepEqual((await router.reconcile('p3',[],{deleted:[a.instanceId]})).errors,[]);
   assert.equal(router.active.size,0);
