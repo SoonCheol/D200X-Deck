@@ -1,0 +1,10 @@
+'use strict';
+const path=require('node:path'),{execFileSync,spawn}=require('node:child_process');
+const source=process.argv[2],directory=process.argv[3];
+if(process.platform!=='win32'||!source||!directory)throw Error('Usage: build-windows-input.cjs source.cs output-directory');
+const compiler=path.join(process.env.SystemRoot||'C:\\Windows','Microsoft.NET','Framework64','v4.0.30319','csc.exe');
+const exe=path.resolve(directory,'ii-input-helper.exe');
+execFileSync(compiler,['/nologo','/target:exe','/platform:x64','/optimize+','/out:'+exe,path.resolve(source)],{stdio:'inherit',windowsHide:true});
+const result=execFileSync(exe,['--validate'],{input:'P\nK|175,0,0;175,0,2\nW|2048,-120\nK|0,0,4;0,0,6\nW|0,120\n',encoding:'utf8',windowsHide:true,timeout:5000}).trim().split(/\r?\n/);
+if(result.join(',')!=='READY,OK,OK,OK,OK,ERR')throw Error('Native input protocol validation failed: '+result.join(','));
+console.log('II_NATIVE_INPUT_BUILD_OK: x64 compiled helper, validated wire format without injecting input');

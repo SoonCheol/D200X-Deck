@@ -524,6 +524,7 @@ app.whenReady().then(async()=>{
   win.setSize(980,preferredHeight);
  }
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
+ if(selfTest){assert.equal(await windowsAction.probe(),true);console.log('II_NATIVE_INPUT_PACKAGED_OK: compiled helper launched and responded without OS input');}
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());

@@ -8,9 +8,11 @@ on:
       - 'app/deckforge-editor/editor.js'
       - 'app/deckforge-ii-icon-lab/action-lab.js'
       - 'app/deckforge-ii-icon-lab/prepare.cjs'
-      - 'app/deckforge-ii-icon-lab/audio-input.cjs'
+      - 'app/deckforge-ii-icon-lab/windows-input.cjs'
+      - 'app/deckforge-ii-icon-lab/windows-input.cs'
+      - 'app/deckforge-ii-icon-lab/build-windows-input.cjs'
       - 'app/deckforge-ii-icon-lab/prepare-actions.cjs'
-      - 'test/deckforge-ii-audio-input.test.cjs'
+      - 'test/deckforge-ii-windows-input.test.cjs'
       - '.github/workflows/deckforge-ii-action-dispatch.yml'
   workflow_dispatch:
 permissions:
@@ -25,4 +27,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - run: node --test test/deckforge-ii-action-dispatch.test.cjs test/deckforge-ii-audio-input.test.cjs
+      - name: Compile II input helper and verify without injecting input
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'ii-input'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          node app/deckforge-ii-icon-lab/build-windows-input.cjs app/deckforge-ii-icon-lab/windows-input.cs $dir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "II_INPUT_TEST_EXE=$dir/ii-input-helper.exe" >> $env:GITHUB_ENV
+      - run: node --test test/deckforge-ii-action-dispatch.test.cjs test/deckforge-ii-windows-input.test.cjs

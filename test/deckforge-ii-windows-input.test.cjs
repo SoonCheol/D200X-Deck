@@ -1,0 +1,48 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),{spawn}=require('node:child_process');
+const {plan,createTransport,createInputActions}=require('../app/deckforge-ii-icon-lab/windows-input.cjs');
+const p=(name,args)=>plan(name,args,()=>({held:[17],key:65}));
+test('volume, mute, zoom, wheel, history, switches and hotkeys preserve direction and count',()=>{
+ assert.equal(p('adjust-windows',{target:'volume',direction:1,count:2}).wire,'K|175,0,0;175,0,2;175,0,0;175,0,2');
+ assert.equal(p('adjust-windows',{target:'volume',direction:-1}).wire,'K|174,0,0;174,0,2');
+ assert.equal(p('adjust-windows',{target:'mute',direction:0}).wire,'K|173,0,0;173,0,2');
+ assert.equal(p('adjust-windows',{target:'zoom',direction:1}).wire,'K|17,0,0;187,0,0;187,0,2;17,0,2');
+ assert.equal(p('scroll-windows',{axis:'vertical',direction:1,count:5}).wire,'W|2048,-600');
+ assert.equal(p('scroll-windows',{axis:'horizontal',direction:-1}).wire,'W|4096,-120');
+ assert.equal(p('edit-history',{operation:'redo'}).wire,'K|17,0,0;89,0,0;89,0,2;17,0,2');
+ assert.equal(p('switch-windows',{target:'desktop',direction:-1}).wire,'K|17,0,0;91,0,1;37,0,1;37,0,3;91,0,3;17,0,2');
+ assert.equal(p('send-hotkey',{keys:'Ctrl+A'}).wire,'K|17,0,0;65,0,0;65,0,2;17,0,2');
+ assert.equal(p('media-control',{operation:'playpause'}).wire,'K|179,0,0;179,0,2');
+ assert.equal(p('system-shortcut',{target:'clipboard-edit',operation:'copy'}).wire,'K|17,0,0;67,0,0;67,0,2;17,0,2');
+ assert.equal(p('type-text',{text:'한',enter:true}).wire,'K|0,54620,4;0,54620,6;13,0,0;13,0,2');
+ assert.equal(p('paste-text',{text:'a',enter:false}).copy,'a');
+ assert.throws(()=>p('adjust-windows',{target:'volume',direction:1,count:3}));
+ assert.throws(()=>p('system-shortcut',{target:'__proto__',operation:'copy'}));
+ assert.throws(()=>p('media-control',{operation:'constructor'}));
+});
+function fake(){
+ const children=[],commands=[];
+ const launch=()=>{const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>{child.killed=true;child.stdout.end();child.stderr.end();};child.stdin.on('data',v=>commands.push(String(v).trim()));children.push(child);return child;};
+ return {children,commands,transport:createTransport({launch,startupMs:1000,responseMs:1000})};
+}
+test('one worker, FIFO including clipboard, failure no replay, next call recovers',async()=>{
+ const {children,commands,transport}=fake(),writes=[];
+ const engine=createInputActions({transport,resolveHotkey:()=>null,clipboard:{writeText:t=>writes.push(t)}});
+ try {
+  const warm=engine.warm();
+  const pending=Array.from({length:100},(_,i)=>engine.run('adjust-windows',{target:'volume',direction:i%2?1:-1}));
+  const paste=engine.run('paste-text',{text:'last',enter:false});
+  assert.equal(children.length,1);assert.equal(commands.length,0);assert.deepEqual(writes,[]);
+  children[0].stdout.write('READY\n');await warm;
+  for(let i=0;i<100;i++){assert.equal(commands.length,i+1);assert.match(commands[i],i%2?/^K\|175,/:/^K\|174,/);children[0].stdout.write('OK\n');}
+  assert.deepEqual(writes,['last']);children[0].stdout.write('OK\n');assert((await Promise.all([...pending,paste])).every(Boolean));
+  const failed=Promise.allSettled([engine.run('media-control',{operation:'mute'}),engine.run('media-control',{operation:'up'})]);
+  children[0].emit('close',1);assert((await failed).every(x=>x.status==='rejected'));assert.equal(commands.length,102);
+  const next=engine.probe();children[1].stdout.write('READY\n');children[1].stdout.write('OK\n');assert(await next);assert.equal(commands[102],'P');
+ }finally{engine.close();}
+});
+test('compiled Windows helper validation-mode round trips', {skip:!process.env.II_INPUT_TEST_EXE},async()=>{
+ const transport=createTransport({launch:()=>spawn(process.env.II_INPUT_TEST_EXE,['--validate'],{windowsHide:true,stdio:['pipe','pipe','pipe']})});
+ try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'K|175,0,0;175,0,2':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));assert(await transport.probe());console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
+ finally{transport.close();}
+});
