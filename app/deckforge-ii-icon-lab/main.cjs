@@ -414,12 +414,19 @@ app.whenReady().then(async()=>{
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());
- win.webContents.on('console-message',(_e,d)=>{if(d?.level==='error')log('console-error',{message:d.message});});
+ win.webContents.on('console-message',(event,level,message,line,sourceId)=>{
+  // Electron event details are the current API; tolerate the legacy numeric signature.
+  const details=typeof level==='object'&&level!==null?level:typeof level==='number'?{level,message,lineNumber:line,sourceId}:event;
+  if(details?.level==='error'||details?.level===3){
+   const record={message:details.message,line:details.lineNumber,source:details.sourceId};
+   log('console-error',record);if(selfTest)console.error('II_RENDERER_ERROR:',JSON.stringify(record));
+  }
+ });
  await win.loadFile(path.join(__dirname,'editor/index.html'));
  if(!selfTest){try{createTray();}catch(e){log('tray-error',{message:String(e.message||e)});}win.on('close',e=>{if(!quitting&&tray&&!tray.isDestroyed()){e.preventDefault();win.hide();}});if(startupOptions.autoConnect)void connectDevice();}
  metrics=setInterval(()=>log('process-metrics',{processes:app.getAppMetrics().map(x=>({type:x.type,cpu:x.cpu,memory:x.memory}))}),5000);
  if(selfTest){
-  const run=code=>win.webContents.executeJavaScript(code);
+  const run=async code=>{try{return await win.webContents.executeJavaScript(code);}catch(error){console.error('II_RENDERER_TEST_FAILED:',String(code).slice(0,500));throw error;}};
   const until=async code=>{for(let i=0;i<100;i++){if(await run(code))return;await new Promise(r=>setTimeout(r,100));}throw Error('timeout: '+code);};
   await until("document.querySelectorAll('#key-grid .ii-visual[data-sdk-type]').length===4");
   await until("document.title.startsWith('DeckForge II ')");

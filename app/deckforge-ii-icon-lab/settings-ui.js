@@ -83,7 +83,7 @@ window.IISettings={
       row.append(element('h4',p.name),element('p',[p.format==='elgato'?'Stream Deck':'Ulanzi',p.version,p.author,p.runtime].filter(Boolean).join(' · '),'hint'));
       const keys=p.actions.filter(a=>a.controllers.includes('Keypad')).length,knobs=p.actions.filter(a=>a.controllers.includes('Encoder')).length;
       const stateLabel=!p.supported?'실행 환경 미지원':p.trusted?(p.running?'실행 중':'승인됨'):'승인 필요';
-      row.append(element('p',stateLabel+' · 버튼 '+keys+'개 · 노브 '+knobs+'개+(p.assignmentReady===false?' · 액션 실행 연동 예정':''),'hint'));
+      row.append(element('p',stateLabel+' · 버튼 '+keys+'개 · 노브 '+knobs+'개'+(p.assignmentReady===false?' · 액션 실행 연동 예정':''),'hint'));
       const trust=button(p.trusted?'승인 해제':'실행 승인',()=>void operation(async()=>{const result=await window.deckBridge.externalTrust(p.uuid,!p.trusted);return result?'실행 승인 완료':p.trusted?'실행 승인 해제':'승인 취소';}));
       trust.dataset.pluginOp='trust';trust.disabled=!p.supported&&!p.trusted;
       const remove=button('삭제',()=>void operation(async()=>{const result=await window.deckBridge.externalRemove(p.uuid);return result?'삭제 완료 · 복구용 백업 보존':'취소됨';}));remove.dataset.pluginOp='remove';

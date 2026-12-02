@@ -248,4 +248,10 @@ change('editor.js',s=>{
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(src,out);
+// Fail at prepare time for syntax errors in copied browser scripts, rather than
+// letting a missing UI global cause a generic executeJavaScript error later.
+for(const n of ['color-ui.js','view.js','press-engine.js','settings-ui.js','github-ui.js','fusion-ui.js','action-lab.js','library-window.js']){
+ new (require('node:vm').Script)(fs.readFileSync(path.join(out,n),'utf8'),{filename:n});
+}
+console.log('II_UI_SCRIPT_SYNTAX_OK: all eight copied browser scripts');
 console.log('Prepared isolated editor copy at '+out);

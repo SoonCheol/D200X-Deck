@@ -1,8 +1,9 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
-- 0.3.38 소스: #89 원본 앱 시험 성공 후 portable app.asar 내부 Node 실행 실패(Bundled Node launch failed: 20) 로그 확인. 기존 native helper/Qt와 동일하게 app.asar.unpacked/elgato-node 물리 경로에 Node20/24+LICENSE 복사·SHA256 및 실행 확인, 런타임 경로 선택 수정. NSIS asar=false 유지. #90은 수정 전 0.3.37 CI, 신규 CI/실기 미확인.
-- 0.3.37 소스: 기존 외부 플러그인 관리 화면에 Stream Deck 원본 .streamDeckPlugin/.sdPlugin ZIP/폴더 설치, 제조사 표시, 실행 승인/철회, 삭제·원본 ZIP 백업/복원 통합. 분리 레지스트리·교차 UUID 충돌 검사, 액션 목록은 본체 실행 연결까지 노출 금지 및 연동 예정 명시. 공식 Counter+Probe 관리 UI/설치본 자동 시험 추가. 본체 CI/실기 미확인. 다음: 공통 실행·액션 목록·원본 PI 연결.
+- 0.3.39 소스: #90/#91 동일 버튼·노브 탭 시험 이전 renderer 실행 오류. settings-ui.js 86행 Stream Deck 연동 예정 문구 문자열 따옴표 누락을 실제 JS 구문 검사로 재현·수정. 복사된 브라우저 JS 8개 prepare 단계 구문 검사, CI renderer 오류/시험식 출력 보강. 별도 기능 변경 없음. 신규 Windows CI/실기 미확인.
+- 0.3.38 소스: #89 원본 앱 시험 성공 후 portable app.asar 내부 Node 실행 실패(Bundled Node launch failed: 20) 로그 확인. 기존 native helper/Qt와 동일하게 app.asar.unpacked/elgato-node 물리 경로에 Node20/24+LICENSE 복사·SHA256 및 실행 확인, 런타임 경로 선택 수정. NSIS asar=false 유지. #90은 수정 전 0.3.37 CI, #91 UI 초기 시험 실패, Elgato #11 성공; portable 재시험 미도달.
+- 0.3.37 소스: 기존 외부 플러그인 관리 화면에 Stream Deck 원본 .streamDeckPlugin/.sdPlugin ZIP/폴더 설치, 제조사 표시, 실행 승인/철회, 삭제·원본 ZIP 백업/복원 통합. 분리 레지스트리·교차 UUID 충돌 검사, 액션 목록은 본체 실행 연결까지 노출 금지 및 연동 예정 명시. 공식 Counter+Probe 관리 UI/설치본 자동 시험 추가. #90 UI 초기 시험 실패, Ulanzi #21/Elgato #10 성공; 관리 화면 E2E 미도달. 다음: 공통 실행·액션 목록·원본 PI 연결.
 - 0.3.36 소스: Elgato Node 20.20.2(지원 종료, 명시 요구 호환용)/24.23.0 공식 Windows x64 배포본 ZIP/EXE SHA256 고정, LICENSE 보존, II 전용 설치 경로 및 선언 버전별 선택, PATH/버전 대체 금지. Elgato 실행 모듈 패키징 및 실제 바이너리/모듈 로딩 자동 시험, 혼합 원본 Counter 번들 Node20 실행 시험 추가. Elgato #9 성공, 본체 #89 패키징 실행 실패/실기 미확인. Node24 원본 플러그인 시험, 본체 관리/UI/PI/USB 후속.
 - 정식 1.0.0 사용자 확정: Ulanzi+Stream Deck 통합·원본 실기·안정화 우선, POP/통합 스토어는 출시 이후. 혼합 실행 어댑터: 별도 원본 레지스트리/신뢰/설정, 공통 PageRouter, 소유 엔진별 입력·수명·프레임 전달, 교차 UUID 충돌 차단. 기존 Probe+공식 Counter 동시 시험 CI 추가; 본체 UI/패키징/Node 런타임/PI/노브/실기 후속. Elgato #8 혼합 원본 동시 실행 시험 성공.
 - 0.3.35 소스: 공통 UI 규격 AGENTS/로드맵 기록. 파일·클립보드 원본 UserImages 자동 저장/내용 해시 중복 방지/사용자 이미지 팩/우클릭 개별 삭제, 저장된 버튼 이미지 독립. 아이콘팩 제목 클릭 범위 이름 끝, 수량·독립 드래그 핸들 분리, 순서 저장, 특수문자 창 라이브러리 동일 하단 기준 배치. 자동 시험 추가(Windows #88 성공/실기 미확인). Elgato 05 별도 검증 후 본체 통합 로드맵 유지.
@@ -20,4 +21,3 @@
 - 0.3.29 소스: #78 로그 Fusion 최초 등록/기존 저장 가상 HID 성공, 프로필 복사 실패(II는 writeProfile IPC 없이 localStorage 사용) 수정: 기존 persist(false) 및 실패 롤백. 원본 로컬 백업 ZIP 내보내기, 파일 SHA256 재추출 검증, 기존 ZIP 설치 경로 복원, 중복/덮어쓰기 거부, 실행 승인 별도. 원본 패키지만 포함(전역/개별 설정·신뢰 제외). 원본 Probe 자동 시험 확장; 본체 #80 통합 로그(Fusion 최초/저장, 프로필 복사, ZIP) 및 패키지 실행 성공, 호스트 #18 성공; 본체 #80 최종 성공·0.3.29 설치 EXE 배포 확인; 실기 미확인.
 - 0.3.28 소스: #77 성공, 사용자 Fusion 저장 누락 확인 및 최초 명령 등록 시 편집기/실기 일치 요구. 빈 Fusion 액션 첫 명령 즉시 저장/전송, 기존 명령 수정 저장·취소 유지. 프로필 복제 시 원본 Ulanzi 인스턴스 최신 호스트 설정을 읽어 새 ID의 프로필 설정으로 복사, 원본/전역 설정 유지, 상태 변경·저장 실패 방어. 원본 PI/가상 HID 회귀 추가; CI/실기 미확인. 다음 ZIP 백업·복원.
 - 0.3.20 Beta 본체 CI #69 및 호스트 #13 성공. 사용자 0.3.20 실행 및 PI 메인 모니터 표시 확인. Probe 0.1.4 원본 유지.
-- 0.3.27 소스: 사용자 Fusion 편집기 정상/실기 기본 마름모와 일반 명령명 표시 보고. 코드상 dirty 상태의 예약 갱신 소실 가능성과 IPC 미수락 미검증 확인. 저장 직후 즉시 재동기화, dirty/오프라인에서 pending 유지, 실제 IPC 수락 성공 후 캐시, 미수락/오류 재시도. 가상 HID 기존 Fusion 슬롯의 명령·아이콘 저장→실제 ZIP 비교 시험 추가. 원인 확정/실기/CI 미확인. 기존 사용자 디자인·명령 실행 유지.
