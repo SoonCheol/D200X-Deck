@@ -256,6 +256,7 @@ app.whenReady().then(async()=>{
   if(typeof token!=='string'||!token||!Array.isArray(entries))throw Error('외부 액션 페이지 형식 오류');
   externalPage=token;return external().reconcile(token,entries,options);
  });
+ handler('external-read-settings',entries=>external().readSettings(entries));
  handler('external-inspector',(slot,id)=>external().inspector(slot,id));
  handler('external-preview',(slot,id,gesture)=>external().preview(slot,id,gesture));
  const sendUSB=(event,value)=>{
@@ -638,14 +639,16 @@ app.whenReady().then(async()=>{
   assert.equal(managerCard,true);
   await panelView.webContents.executeJavaScript("document.querySelector('[data-command-id=ShapeRectangleTwoPoint]').click()");
   await until("DeckCore.visibleActions(state)[state.selected].settings.commandId==='ShapeRectangleTwoPoint'");
-  assert.equal(await run("inspectorSession.dirty"),true);
+  assert.equal(await run("inspectorSession.dirty"),false);
   assert.equal(await panelView.webContents.executeJavaScript("getComputedStyle(document.getElementById('detail')).display==='none'"),true);
+  await run("window.IIFusion.drop({id:'CICommand',name:'CI 명령'},state.selected)");
+  assert.equal(await run("inspectorSession.dirty"),true);
   const hoverResult=await run(`(()=>{const selected=state.selected,dirty=inspectorSession.dirty,snapshot=JSON.stringify(state),dt=new DataTransfer();dt.setData('application/x-d200x-action','hotkey');for(const target of document.querySelectorAll('#physical-controls .physical-control,#key-grid .deck-key')){for(const type of ['dragenter','dragover','dragleave'])target.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));}return {same:JSON.stringify(state)===snapshot&&state.selected===selected&&inspectorSession.dirty===dirty,dialog:!!document.querySelector('#inspector-unsaved-dialog')};})()`);
   assert.deepEqual(hoverResult,{same:true,dialog:false});
-  console.log('FUSION_CLICK_INSERT_OK: actual manager card, draft, no detail, hover preserves draft');
+  console.log('FUSION_CLICK_INSERT_OK: first actual manager card committed, existing command draft, no detail, hover preserves draft');
   await run("document.querySelector('#inspector .inspector-cancel').click()");
   await until("!document.getElementById('app').classList.contains('fusion-inline-open')");
-  assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.commandId"),'');
+  assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.commandId"),'ShapeRectangleTwoPoint');
   await run("document.querySelector('#ii-action-settings').click()");
   await until("document.getElementById('app').classList.contains('fusion-inline-open')");
   await run("window.IIFusion.drop({id:'CICommand',name:'CI 명령'},state.selected)");
@@ -864,6 +867,21 @@ app.whenReady().then(async()=>{
   try{
    await run("(()=>{inspectorSession=null;const a=newAction('fusion-command');currentPage()[5]=a;state.selected=5;activePressTab='single';persist();render();})()");
    await new Promise(r=>setTimeout(r,600));
+   await run("window.iconLabConfigureIntegration('fusion-command',5);true;");
+   await until("window.IIFusion.panelOpen()");
+   const firstPrior=fake.pages.length+fake.keys.length;
+   assert(await run("window.IIFusion.insert({id:'DrawPolyline',name:'폴리선'})"));
+   await until("!inspectorSession?.dirty&&window.getD200XDisplayItem(currentPage()[5],5)?.icon?.kind==='file'");
+   const firstExpected=Buffer.from(await run("window.renderDeckKeyImage(window.getD200XDisplayItem(currentPage()[5],5),5)"),'base64');
+   let firstMatch=false;for(let i=0;i<60&&!firstMatch;i++){
+    for(const bytes of [...fake.pages.slice(-3),...fake.keys.slice(-6)]){
+     const z=await require('jszip').loadAsync(bytes),man=JSON.parse(await z.file('manifest.json').async('string')),name=man['0_1']?.ViewParam?.[0]?.Icon;
+     if(name&&(await z.file(name).async('nodebuffer')).equals(firstExpected)){firstMatch=true;break;}
+    }
+    if(!firstMatch)await new Promise(r=>setTimeout(r,100));
+   }
+   assert(firstMatch&&fake.pages.length+fake.keys.length>firstPrior,'First Fusion command missing from device ZIP before Save');
+   console.log('FUSION_FIRST_ASSIGN_OK: first command automatically committed and transmitted without Save');
    const prior=fake.pages.length+fake.keys.length;
    await run("(()=>{const a=currentPage()[5];a.settings.commandId='Extrude';a.settings.commandName='돌출';a.title='돌출';persistInspectorChange();renderGrid([5]);renderInspector();})()");
    await until("window.getD200XDisplayItem(currentPage()[5],5)?.icon?.kind==='file'");
@@ -1114,6 +1132,37 @@ app.whenReady().then(async()=>{
     assert.equal(await run("window.getD200XWideMode()"),'clock');
     await run("state.wideDisplay=JSON.parse("+JSON.stringify(oldWide)+");renderGrid([13]);window.scheduleD200XWideSync();true;");
     console.log('EXTERNAL_DIAL_WIDE_OK: original UA1 title/icon, rotation/down/held rotation/up, same editor and USB bitmap, native clock preserved');
+    // Real original PI saves to host storage; copied instance uses its own ID and the latest values.
+    const copyBefore=await run("JSON.stringify(state)"),settingId='ulanzi::'+plugin+'::'+plugin+'.settings';
+    try{
+     assert(await run("window.IIExternalAssignments.assign("+JSON.stringify(settingId)+",7,true)"));
+     await until("!window.D200XPageEntryPending()&&window.externalCIEvents.some(e=>e.token===window.D200XPageEntryToken()&&e.slot===7&&e.frame?.title==='설정 시험')");
+     const source=await run("({profile:state.profileId,instance:window.IIExternalAssignments.at(state,7).instanceId})");
+     const descriptor=id=>({pluginUUID:plugin,actionUUID:plugin+'.settings',instanceId:id,settings:{}});
+     const saveLabel=async(id,label)=>{
+      assert(await run("window.deckBridge.externalInspector(7,"+JSON.stringify(id)+")"));
+      const pi=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL().includes('actionid='+id));
+      assert(pi,'Original settings inspector missing');
+      try{
+       let ready=false;for(let i=0;i<80&&!ready;i++){ready=await pi.webContents.executeJavaScript("!!document.getElementById('save')&&!document.getElementById('save').disabled");if(!ready)await new Promise(r=>setTimeout(r,50));}
+       assert(ready,'Original settings inspector not ready');
+       await pi.webContents.executeJavaScript("document.getElementById('label').value="+JSON.stringify(label)+";document.getElementById('save').click();true;");
+       let saved=false;for(let i=0;i<80&&!saved;i++){saved=externalRuntime.readSettings([descriptor(id)])[0].label===label;if(!saved)await new Promise(r=>setTimeout(r,50));}
+       assert(saved,'Original plugin settings did not persist');
+      }finally{if(!pi.isDestroyed())pi.close();}
+     };
+     await saveLabel(source.instance,'Source latest');
+     const duplicate=await run("window.IIExternalAssignments.duplicateProfile('CI external copy',"+JSON.stringify(source.profile)+")");
+     assert(duplicate&&duplicate!==source.profile);
+     const copied=await run("window.IIExternalAssignments.at(state,7).instanceId");
+     assert.notEqual(copied,source.instance);
+     assert.deepEqual(await run("window.IIExternalAssignments.at(state,7).settings.pluginSettings"),{label:'Source latest'});
+     await until("!window.D200XPageEntryPending()&&window.externalCIEvents.some(e=>e.token===window.D200XPageEntryToken()&&e.slot===7&&e.frame?.title==='Source latest')");
+     await saveLabel(copied,'Copy independent');
+     assert.deepEqual(externalRuntime.readSettings([descriptor(source.instance),descriptor(copied)]),[{label:'Source latest'},{label:'Copy independent'}]);
+     console.log('EXTERNAL_PROFILE_COPY_OK: original PI settings, new ID, copied mount and independent subsequent save');
+    }finally{await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(copyBefore)+"));inspectorSession=null;persist();render();true;");}
+
     await run("window.IISettings.open('plugins');true;");
     await until("!!document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]:not(:disabled)')");
     await run("document.querySelector('#ii-external-plugin-list [data-plugin-op=remove]').click();true;");

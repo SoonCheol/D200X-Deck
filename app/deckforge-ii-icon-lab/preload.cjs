@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  settingsAbout:()=>invoke('settings-about'),settingsOpenLocation:kind=>invoke('settings-open-location',kind),
  externalBackups:()=>invoke('external-backups'),externalBackup:uuid=>invoke('external-backup',uuid),externalRestore:id=>invoke('external-restore',id),
  externalList:options=>invoke('external-list',options),externalImport:()=>invoke('external-import'),externalInstallPackage:()=>invoke('external-install-package'),externalTrust:(uuid,trusted)=>invoke('external-trust',uuid,trusted),externalRemove:uuid=>invoke('external-remove',uuid),
+ externalReadSettings:entries=>invoke('external-read-settings',entries),
  externalReconcile:(token,entries,options)=>invoke('external-reconcile',token,entries,options),externalInspector:(slot,id)=>invoke('external-inspector',slot,id),externalPreview:(slot,id,gesture)=>invoke('external-preview',slot,id,gesture),
  onExternalEvent:fn=>{const listener=(_e,value)=>fn(value);ipcRenderer.on('ii:external-event',listener);return ()=>ipcRenderer.removeListener('ii:external-event',listener);},
  appVersion:()=>invoke('settings-about').then(info=>info.version),

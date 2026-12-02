@@ -151,7 +151,36 @@ function assignExternal(id,index,confirmed=false){
  if(info.a.propertyInspector)void openExternalInspector(index,item).catch(e=>status(String(e.message||e)));
  return true;
 }
+// Copy settings into the detached new profile, not the source or host database.
+async function duplicateProfileWithExternalSettings(name,sourceId){
+ if(inspectorEditing||inspectorSession?.dirty||!window.deckBridge?.writeProfile)throw Error('속성 편집을 먼저 마치세요.');
+ const before=JSON.stringify(state),next=JSON.parse(before);
+ const original=sourceId===next.profileId?next:next.inactiveProfiles.find(p=>p.id===sourceId);
+ if(!original||!next.profileNames.some(p=>p.id===sourceId))throw Error('원본 프로필을 찾지 못했습니다.');
+ const source=DeckCore.profileSnapshot(original),oldActions=[];
+ DeckCore.walkSdkActions(source,a=>{if(isExternal(a))oldActions.push(a);});
+ const id=DeckCore.createProfile(next,name,true,sourceId);
+ if(!id)return false;
+ const destination=next.inactiveProfiles.find(p=>p.id===id),newActions=[];
+ DeckCore.walkSdkActions(destination,a=>{if(isExternal(a))newActions.push(a);});
+ if(oldActions.length!==newActions.length)throw Error('외부 액션 복사 구조 불일치');
+ const entries=oldActions.map(a=>({pluginUUID:a.settings.pluginUUID,actionUUID:a.settings.actionUUID,instanceId:a.instanceId,settings:a.settings.pluginSettings||{}}));
+ const values=entries.length?await window.deckBridge.externalReadSettings(entries):[];
+ if(!Array.isArray(values)||values.length!==entries.length)throw Error('외부 설정 읽기 실패');
+ for(let i=0;i<entries.length;i++){
+  const a=newActions[i],e=entries[i],v=values[i];
+  if(a.instanceId===e.instanceId||a.settings.pluginUUID!==e.pluginUUID||a.settings.actionUUID!==e.actionUUID||!v||typeof v!=='object'||Array.isArray(v))throw Error('외부 액션 복사 검증 실패');
+  a.settings.pluginSettings=JSON.parse(JSON.stringify(v));
+ }
+ if(inspectorEditing||inspectorSession?.dirty||JSON.stringify(state)!==before)throw Error('편집 상태가 변경되었습니다. 프로필 복제를 다시 실행하세요.');
+ if(!DeckCore.switchProfile(next,id))throw Error('복사본 프로필 전환 실패');
+ const saved=window.deckBridge.writeProfile(next);
+ if(!saved?.ok)throw Error('프로필 저장 실패. 원본을 보존했습니다.');
+ state=next;inspectorSession=null;controlGesture='down';render();
+ return id;
+}
 window.IIExternalAssignments={
+ duplicateProfile:duplicateProfileWithExternalSettings,
  is:isExternal,info:externalInfo,at:externalAt,assign:assignExternal,canAssign:externalCanAssign,dragAllowed:externalDragAllowed,descriptors:externalEntries,
  revision:()=>externalGeneration,
  // Use the same $UA1 title/icon contract as the existing wide compositor.

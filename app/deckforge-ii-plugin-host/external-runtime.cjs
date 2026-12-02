@@ -63,6 +63,14 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   if(closed||router.active.get(slot)!==m){win.destroy();throw Error('External action changed');}
   inspectors.add(win);win.once('closed',()=>inspectors.delete(win));return true;
  }
+ // Read the durable per-instance settings, including inactive or uninstalled plugins.
+ function readSettings(entries){
+  if(!Array.isArray(entries))throw Error('Invalid external settings request');
+  return entries.map(e=>{
+   if(typeof e?.pluginUUID!=='string'||!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){3}$/.test(e.pluginUUID)||typeof e.actionUUID!=='string'||!e.actionUUID.startsWith(e.pluginUUID+'.')||!/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(e.actionUUID)||typeof e.instanceId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(e.instanceId))throw Error('Invalid external action identity');
+   return host.settings.getAction(e.pluginUUID,{uuid:e.actionUUID,actionid:e.instanceId},e.settings||{});
+  });
+ }
  function preview(slot,instanceId,gesture){
   const m=router.active.get(slot);if(!m||router.token!==page||m.context.actionid!==instanceId)throw Error('External action unavailable');
   if(slot>=16&&['left','right','hold-left','hold-right'].includes(gesture)){host.input(m.plugin,m.context,'dialrotate',{rotateEvent:gesture});return true;}
@@ -72,7 +80,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  return {
   list:options=>registry.list(options),install:folder=>registry.install(folder),backups:()=>registry.backups(),backup:uuid=>registry.backup(uuid),restore:id=>registry.restore(id),
   trust:(uuid,trusted)=>registry.setTrusted(uuid,trusted),remove:uuid=>registry.remove(uuid),
-  reconcile,compose,input,inspector,preview,
+  reconcile,compose,input,inspector,preview,readSettings,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),
   async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();visuals.close();output.clear();raster.close();await host.close();}
  };
