@@ -3,9 +3,8 @@ on:
   push:
     branches: [deckforge-ii]
     paths:
+      - 'app/deckforge-ii-seal/**'
       - 'test/deckforge-ii-action-dispatch.test.cjs'
-      - 'app/deckforge-editor/deck-core.js'
-      - 'app/deckforge-editor/editor.js'
       - 'app/deckforge-ii-icon-lab/action-lab.js'
       - 'app/deckforge-ii-icon-lab/prepare.cjs'
       - 'app/deckforge-ii-icon-lab/windows-input.cjs'
@@ -24,9 +23,16 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
+      - name: Verify DeckForge I seal tests
+        run: node --test app/deckforge-ii-seal/verify.test.cjs
+      - name: Enforce DeckForge I seal before execution
+        run: node app/deckforge-ii-seal/verify.cjs
       - name: Compile II input helper and verify without injecting input
         shell: pwsh
         run: |

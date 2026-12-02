@@ -3,6 +3,7 @@ on:
   push:
     branches: [deckforge-ii]
     paths:
+      - 'app/deckforge-ii-seal/**'
       - 'app/deckforge-ii-elgato-host/**'
       - 'app/deckforge-ii-plugin-host/registry.cjs'
       - '.github/workflows/deckforge-ii-elgato-host.yml'
@@ -16,9 +17,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '20'
+      - name: Verify DeckForge I seal tests
+        run: node --test app/deckforge-ii-seal/verify.test.cjs
+      - name: Enforce DeckForge I seal before execution
+        run: node app/deckforge-ii-seal/verify.cjs
       - name: Stage unmodified official Counter source
         shell: pwsh
         run: |

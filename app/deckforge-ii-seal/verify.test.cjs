@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),{check,digest}=require('./verify.cjs');
+const bytes=Buffer.from('module.exports=1;\n');
+const item={path:'app/deckforge-ii-icon-lab/new-module.cjs',sha:digest(bytes),mode:'100644',bytes};
+test('independent file allowed',()=>assert.deepEqual(check(item,new Set()),[]));
+test('legacy location rejected',()=>assert.match(check({...item,path:'app/deckforge-editor/main.cjs'},new Set())[0],/Forbidden path/));
+test('exact legacy content rejected even renamed',()=>assert.match(check(item,new Set([digest(bytes)]))[0],/Sealed blob/));
+test('modified worktree and CRLF copy checked',()=>assert.match(check({...item,sha:'0'.repeat(40),bytes:Buffer.from('module.exports=1;\r\n')},new Set([digest(bytes)]))[0],/Sealed blob/));
+test('direct legacy dependency rejected',()=>assert.match(check({...item,bytes:Buffer.from("require('../deckforge-editor/main.cjs')")},new Set())[0],/Legacy source reference/));
+test('symlink mode rejected',()=>assert.match(check({...item,mode:'120000'},new Set())[0],/Forbidden file mode/));

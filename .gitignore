@@ -1,22 +1,6 @@
-.venv/
-__pycache__/
-*.pyc
-.DS_Store
-app/node_modules/
-app/dist/
-app/build/icon.iconset/
-
-# local secrets and credentials
-.env
-.env.*
-*.pem
-*.key
-*.p12
-*.mobileprovision
-.npmrc
-
-# build/install artifacts
+node_modules/
+app/deckforge-ii-lab-build/
+app/host-output-build/
+app/dist-ii-lab/
+app/dist-ii-installer/
 *.log
-*.dmg
-app/build/helpers/
-app/bin/
