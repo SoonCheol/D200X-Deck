@@ -65,6 +65,7 @@ async function main(){
    const custom={...dial,slot:17,actionUUID:layouts.uuid+'.custom-layout',instanceId:randomUUID(),settings:{value:0}};
    const built={...dial,slot:18,actionUUID:layouts.uuid+'.built-in-layout',instanceId:randomUUID(),settings:{value:0}};
    assert.deepEqual((await router.reconcile('layouts',[dial,custom,built])).errors,[]);router.displayedPage('layouts');
+   const diagnostics=[];eHost.on('diagnostic',v=>diagnostics.push(v));
    const current=slot=>frames.get(slot)?.frame;
    const rotate=(slot,state=3)=>assert(router.input({index:slot+1,kind:2,state},'layouts'));
    rotate(17);await until(()=>current(17)?.originalLayout==='layouts/custom-layout-2.json'&&current(17)?.feedback?.icon?.image?.startsWith('data:image/png;base64,'),'original custom pixmap');
@@ -75,8 +76,17 @@ async function main(){
    for(const expected of ['$A0','$A1','$B1','$B2','$C1']){
     rotate(18);await until(()=>current(18)?.originalLayout===expected&&current(18)?.feedback?.title?.text?.includes('Layout '+expected),'original built-in '+expected);
    }
-   await until(()=>current(18)?.feedback?.title?.text?.endsWith('25 · 75')&&current(18)?.feedback?.icon?.image?.startsWith('data:image/svg+xml;base64,'),'numbered built-in indicators and icon');
+   await until(()=>current(18)?.feedback?.title?.text?.endsWith('25 · 75'),'numbered built-in indicators');
+   // The pinned original sample refers to a missing image; do not patch its bytes.
+   assert(diagnostics.some(v=>v.plugin===layouts.uuid&&v.message.includes('Encoder feedback image icon1')));
+   assert(current(18)?.feedback?.icon?.image?.startsWith('data:image/svg+xml;base64,'),'fallback action icon');
    const {ElgatoFrames}=require('./frames.cjs'),meta=eHost.lookup(layouts.uuid).meta;
+   const warnings=[],numbered=new ElgatoFrames(meta.root,meta.actions.get(built.actionUUID),'','Encoder',m=>warnings.push(m));
+   numbered.apply('setFeedbackLayout',{layout:'$C1'});
+   numbered.apply('setFeedback',{title:'Layout $C1',icon1:{value:'imgs/actions/built-in-layout/built-in-layout.svg'},indicator1:25});
+   const validIcon=numbered.snapshot().feedback.icon.image;
+   numbered.apply('setFeedback',{icon1:{value:'../missing.svg'},indicator2:75});
+   assert.equal(numbered.snapshot().feedback.icon.image,validIcon);assert(numbered.snapshot().feedback.title.text.endsWith('25 · 75'));assert.equal(warnings.length,1);
    const direct=new ElgatoFrames(meta.root,meta.actions.get(custom.actionUUID),'','Encoder');
    direct.apply('setFeedbackLayout',{layout:'layouts/custom-layout-2.json'});
    assert.throws(()=>direct.apply('setFeedbackLayout',{layout:'../missing.json'}));

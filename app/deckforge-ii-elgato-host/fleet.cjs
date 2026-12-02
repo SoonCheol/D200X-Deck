@@ -51,7 +51,7 @@ class ElgatoFleet extends EventEmitter{
   if(!action||!dial&&!/^([0-4])_([0-2])$/.test(context.key)||!(action.Controllers||['Keypad']).includes(controller))throw Error('Unsupported physical control');
   if(this.contexts.has(k)||[...this.contexts.values()].some(m=>m.context.actionid===context.actionid))throw Error('Duplicate action context');
   const [column,row]=dial?[Number(dial[1]),0]:context.key.split('_').map(Number),device=this.options.registrationInfo.devices[0]?.id;
-  const m={plugin,context:{...context},settings,coordinates:{column,row},device,controller,frames:new ElgatoFrames(p.meta.root,action,'',controller),visible:true};
+  const m={plugin,context:{...context},settings,coordinates:{column,row},device,controller,frames:new ElgatoFrames(p.meta.root,action,'',controller,message=>this.emit('diagnostic',{plugin,message})),visible:true};
   this.contexts.set(k,m);
   try{p.host.mount({actionUUID:context.uuid,instanceId:context.actionid,device,controller:m.controller,coordinates:m.coordinates,settings});}
   catch(e){this.contexts.delete(k);throw e;}

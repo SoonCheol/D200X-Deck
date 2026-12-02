@@ -45,7 +45,8 @@ function normalizeValue(root,type,value){
  return typeof value==='string'||typeof value==='number'&&Number.isFinite(value)?value:undefined;
 }
 class ElgatoFrames{
- constructor(root,action,userTitle='',controller='Keypad'){
+ constructor(root,action,userTitle='',controller='Keypad',onDiagnostic=()=>{}){
+  this.onDiagnostic=onDiagnostic;
   this.root=root;this.action=action;this.state=0;this.controller=controller;this.layout=action.Encoder?.layout||'$A1';this.feedback=new Map();this.fields=null;
   if(controller==='Encoder')this.selectLayout(this.layout);
   this.defaults=(action.States||[]).map(s=>({image:manifestImage(root,s.Image||action.Icon),title:userTitle||s.Title||''}));
@@ -77,7 +78,15 @@ class ElgatoFrames{
     const update=entry&&typeof entry==='object'&&!Array.isArray(entry)?entry:{value:entry};
     const next={...previous};
     if(typeof update.enabled==='boolean')next.enabled=update.enabled;
-    if(Object.prototype.hasOwnProperty.call(update,'value'))next.value=normalizeValue(this.root,type,update.value);
+    if(Object.prototype.hasOwnProperty.call(update,'value')){
+     try{next.value=normalizeValue(this.root,type,update.value);}
+     catch(error){
+      if(type!=='image')throw error;
+      // A missing or invalid image cannot suppress independent text/gauge fields.
+      // Keep the previous valid image (or the action default) and report the error.
+      this.onDiagnostic('Encoder feedback image '+key+': '+error.message);
+     }
+    }
     nextFields.set(key,next);
    }
    this.feedback=nextFields;
