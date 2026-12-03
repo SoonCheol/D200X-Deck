@@ -19,12 +19,16 @@ function raster(bytes,type){
 function budget(){let total=0;return n=>{total+=n;if(total>MAX_TOTAL)throw Error('아이콘팩 전체 용량 초과');};}
 async function readZip(zip,entry,charge){
  if(!entry||entry.dir)throw Error('아이콘 파일 누락');
- const chunks=[];let size=0;
- for await(const chunk of entry.nodeStream('nodebuffer')){
-  size+=chunk.length;if(size>MAX_FILE)throw Error('개별 아이콘 용량 초과');
-  charge(chunk.length);chunks.push(chunk);
- }
- return Buffer.concat(chunks);
+ return new Promise((resolve,reject)=>{
+  const chunks=[];let size=0,finished=false;
+  const stream=entry.internalStream('nodebuffer');
+  stream.on('data',chunk=>{
+   if(finished)return;
+   try{size+=chunk.length;if(size>MAX_FILE)throw Error('개별 아이콘 용량 초과');charge(chunk.length);chunks.push(chunk);}
+   catch(error){finished=true;stream.pause();chunks.length=0;reject(error);}
+  }).on('error',error=>{if(!finished){finished=true;reject(error);}})
+    .on('end',()=>{if(!finished){finished=true;resolve(Buffer.concat(chunks,size));}}).resume();
+ });
 }
 function json(bytes){return JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,''));}
 function dataUrl(type,b){return 'data:'+type+';base64,'+b.toString('base64');}
