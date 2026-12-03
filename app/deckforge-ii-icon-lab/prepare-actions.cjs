@@ -21,7 +21,7 @@ module.exports=(src,out)=>{
  span("const APP_ID_PREFIX=", "async function inspectStartApplication("),
  span("let folderControlTail=", "// One shared last-used directory")
  ];
- // Adapt only the isolated program launch: bare EXE starts in its own working directory.
+ // Preserve the isolated program launch: bare EXE starts in its own working directory.
  const openPathIndex=chunks.length-1;
  const oldOpen='  if(!extra.trim()){\n    const error=await shell.openPath(filePath);';
  const newOpen=`  if(!extra.trim()&&process.platform==='win32'&&/\\.exe$/i.test(filePath)&&args.target==='file'){
@@ -38,10 +38,25 @@ module.exports=(src,out)=>{
     const error=await shell.openPath(filePath);`;
  if(!chunks[openPathIndex].includes(oldOpen))throw Error('EXE launch integration anchor missing');
  chunks[openPathIndex]=chunks[openPathIndex].replace(oldOpen,newOpen);
+ // Only the ordinary file action may enter the II file module. All application callers keep the old route.
+ function replaceOnce(value,anchor,replacement){
+  if(value.split(anchor).length!==2)throw Error('II file-open integration anchor missing or ambiguous: '+anchor);
+  return value.replace(anchor,()=>replacement);
+ }
+ chunks[openPathIndex]=replaceOnce(chunks[openPathIndex],'async function openLocalPath(args){','async function openLocalPath(args,ordinaryFileAction=false){');
+ chunks[openPathIndex]=replaceOnce(chunks[openPathIndex],"  if(!extra.trim()){\n    const error=await shell.openPath(filePath);",[
+  "  if(!extra.trim()){",
+  "    if(ordinaryFileAction&&process.platform==='win32'&&stat.isFile()&&['file','auto'].includes(args.target)&&!/\\.(?:exe|lnk|url|com|bat|cmd|msi|msp|appref-ms|ps1|scr|cpl)$/i.test(filePath)){",
+  "      // Reuse the stat already obtained above; no second filesystem request or launch retry.",
+  "      return createIIFileOpener({shell,stat:async()=>stat})({filePath,target:args.target,args:extra});",
+  "    }",
+  "    const error=await shell.openPath(filePath);"
+ ].join('\n'));
+ chunks[openPathIndex]=replaceOnce(chunks[openPathIndex],"  return openLocalPath(args);\n});","  return openLocalPath(args,true);\n});");
  const header="'use strict';\nconst {app,clipboard,shell,nativeImage}=require('electron');\nconst fs=require('node:fs'),path=require('node:path'),http=require('node:http'),https=require('node:https');\nconst {pathToFileURL}=require('node:url');\nconst {randomUUID}=require('node:crypto');\nconst {execFile,spawn}=require('node:child_process');\nconst execFileAsync=require('node:util').promisify(execFile);\nconst DeckHotkeys=require('./hotkey-keys.js');\nconst {parseWindowsArgs}=require('./windows-args.cjs');\nconst {runFolderHelper}=require('./folder-helper.cjs');\nconst {runAppFocus,focusOrLaunch,createAppLaunchQueue}=require('./app-focus.cjs');\nmodule.exports=function(window,log){\nconst handlers=new Map();const ipcMain={handle:(name,fn)=>handlers.set(name,fn)};\nconst linkInput=id=>id;\nconst aiEvidence={helper:record=>log('folder-control',record)};\nconst writeAppControlLog=async record=>log('app-control',record);\n";
  const inputHeader="\nconst input=require('./windows-input.cjs').createInputActions({resolveHotkey:value=>DeckHotkeys.resolve(value),clipboard});\nif(process.platform==='win32')void input.warm().catch(e=>log('native-input-warm-error',{message:String(e.message||e)}));\n";
  const footer="\nconst run=async(name,args)=>{const start=performance.now();log('action-request',{name});try{let result;if(input.has(name)){if(process.platform!=='win32')throw Error('Windows에서만 지원합니다.');result=await input.run(name,args);}else{const fn=handlers.get('d200x:'+name);if(!fn)throw Error('미지원 기본 액션: '+name);result=await fn({sender:window.webContents},args);}log('action-result',{name,ok:result!==false,ms:performance.now()-start});return result;}catch(e){log('action-error',{name,message:String(e.message||e),ms:performance.now()-start});throw e;}};\nrun.close=()=>input.close();run.probe=()=>input.probe();return run;\n};\n";
- const generated=header+inputHeader+chunks.join('\n')+footer;
+ const generated=header+inputHeader+"const {createFileOpener:createIIFileOpener}=require('../windows-file-open.cjs');\n"+chunks.join('\n')+footer;
  if(/D200X(?:Key|Wheel|EditKey|SwitchKey|Unicode|VerifiedHotkey|SafeKey|PreviewKeys)\b/.test(generated))throw Error('Legacy real-time input implementation leaked into II');
  new (require('node:vm').Script)(generated,{filename:'lab-windows-actions.cjs'});
  fs.writeFileSync(path.join(ed,'lab-windows-actions.cjs'),generated);
