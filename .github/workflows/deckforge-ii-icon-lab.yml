@@ -52,5 +52,8 @@ jobs:
       - name: Verify independent profile page transactions and workspace persistence
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/profile-pages-ii.test.cjs
+      - name: Verify independent D200X packet and input mapping
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        run: node --test app/deckforge-ii-icon-lab/d200x-wire-ii.test.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
