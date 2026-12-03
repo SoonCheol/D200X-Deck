@@ -66,7 +66,7 @@ jobs:
           npm install --prefix $deps --no-audit --no-fund --no-save --package-lock=false jszip@3.10.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:NODE_PATH = Join-Path $deps 'node_modules'
-          node --test app/deckforge-ii-icon-lab/page-ii.test.cjs app/deckforge-ii-icon-lab/device-host-ii.test.cjs
+          node --test app/deckforge-ii-icon-lab/page-ii.test.cjs app/deckforge-ii-icon-lab/device-host-ii.test.cjs app/deckforge-ii-icon-lab/icon-pack-ii.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
