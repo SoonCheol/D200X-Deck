@@ -9,7 +9,7 @@ const groups={
   'fixture.cjs','fusion-artwork.cjs','fusion-basic-art.cjs','fusion-basic-menu.streamDeckIconPack',
   'fusion-core-ii.cjs','fusion-host.cjs','fusion-ui.js','github-host.cjs','github-ui.js','ha-host.cjs',
   'hotkeys-ii.cjs','icon-pack-ii.cjs','lab.css','library-window.js','marquee-gif.cjs','page-ii.cjs',
-  'plugin-package.cjs','press-engine.js','profile-pages-ii.cjs','profile-workspace-ii.cjs','profile-core-ii.js','sdk-state.cjs',
+  'plugin-package.cjs','press-engine.js','profile-pages-ii.cjs','profile-workspace-ii.cjs','profile-core-ii.js','composite-core-ii.js','sdk-state.cjs',
   'settings-ui.js','update-check.cjs','view.js','windows-dispatch.cjs','windows-file-open.cjs','windows-folder.cjs',
   'windows-input.cjs','windows-program.cjs','windows-registered-app.cjs','windows-resources.cjs',
   'fusion-bundled/DeckForgeIIBridge/DeckForgeIIBridge.py','fusion-bundled/DeckForgeIIBridge/DeckForgeIIBridge.manifest',

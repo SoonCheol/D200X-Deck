@@ -17,11 +17,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - name: Verify DeckForge I seal tests
-        run: node --test app/deckforge-ii-seal/verify.test.cjs
       - name: Enforce DeckForge I seal before execution
         id: seal
         run: node app/deckforge-ii-seal/verify.cjs
+      - name: Verify DeckForge I seal tests
+        run: node --test app/deckforge-ii-seal/verify.test.cjs
       - name: Verify independent file association dispatch
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/windows-file-open.test.cjs
@@ -74,6 +74,9 @@ jobs:
       - name: Verify browser-compatible independent profile navigation core
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/profile-core-ii.test.cjs
+      - name: Verify independent composite action planning and pause clock
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        run: node --test app/deckforge-ii-icon-lab/composite-core-ii.test.cjs
       - name: Stage independent II runtime files for packaging audit
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node app/deckforge-ii-icon-lab/stage-ii.cjs runtime

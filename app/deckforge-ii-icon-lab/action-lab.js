@@ -414,7 +414,7 @@ window.iconLabCompositeFields=(fields,draft)=>{
  if(draft.type==='multi-switch')draft.sequences??=[draft.children||[],[]];
  if(draft.type==='logic')draft.slots??={single:null,double:null,hold:null};
  draft.children??=[];
- if(draft.type==='multi'){const model=DeckCore.multiRows(draft);if(!draft.settings.rowDelays&&model?.rows)DeckCore.setMultiRows(draft,model.rows,model.tail||0);}
+ if(draft.type==='multi'){const model=window.IICompositeCore.multiRows(draft);if(!draft.settings.rowDelays&&model?.rows)window.IICompositeCore.setMultiRows(draft,model.rows,model.tail||0);}
  let tab=0;
  const selectAction=()=>{const s=document.createElement('select');s.add(new Option('액션 선택',''));for(const id of MULTI_ALLOWED.filter(simple))s.add(new Option(ACTIONS.get(id)?.label||id,id));return s;};
  const edit=step=>orderedMultiDialog(step,next=>{Object.assign(step,next);draw();});
@@ -638,18 +638,18 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
     cancelFolderAutoExit();persist();render();status('탐색 동작 실행 완료');
    }else if(composites.has(action.type)){
     const position=action.settings?.activeState===1?1:0,options={state:position,random:Math.random(),gesture:fromPress?slot:(document.querySelector('#ii-logic-gesture')?.value||'single')};
-    const plan=DeckCore.planComposite(action,options);
+    const plan=window.IICompositeCore.planComposite(action,options);
     if(plan.kind!=='composite'||!plan.steps.length)throw Error(plan.message||'하위 액션을 등록하세요.');
     if(plan.steps.some(s=>s.kind!=='delay'&&!simple(s.type)))throw Error('연결되지 않은 하위 액션이 있습니다.');
-    let n=0;const gate=DeckCore.createMultiPauseGate(controller.signal);record.gate=gate;
+    let n=0;const gate=window.IICompositeCore.createMultiPauseGate(controller.signal);record.gate=gate;
     runningMultiActions.add(runKey);
     const progress={controller,gate,step:1,total:plan.steps.filter(x=>x.kind!=='delay').length};
     if(action.type==='multi')runningMultiProgress.set(runKey,progress);
     if(state.selected===index)renderInspector();
     const refresh=()=>{renderGrid();window.refreshSelectedVisual?.();window.scheduleDeckSync?.(0);};
-    try{await DeckCore.runComposite(action,{...options,signal:controller.signal,wait:ms=>gate.wait(ms),nextActionMs:action.settings.nextActionMs||0,onStep:(step,total)=>{progress.step=step;progress.total=total;refresh();},execute:async step=>{
+    try{await window.IICompositeCore.runComposite(action,{...options,signal:controller.signal,wait:ms=>gate.wait(ms),nextActionMs:action.settings.nextActionMs||0,onStep:(step,total)=>{progress.step=step;progress.total=total;refresh();},execute:async step=>{
      await gate.ready();const result=await executeMultiStep(step,controller.signal,JSON.stringify([runKey,options.state,options.gesture,n++]));if(result===false)throw Error('하위 액션 실행 실패');
-    }});}finally{runningMultiActions.delete(runKey);if(runningMultiProgress.get(runKey)===progress)runningMultiProgress.delete(runKey);refresh();}
+    }});}finally{gate.close();runningMultiActions.delete(runKey);if(runningMultiProgress.get(runKey)===progress)runningMultiProgress.delete(runKey);refresh();}
     if(action.type==='multi-switch'){item.settings.activeState=1-position;persist();render();}
     status('SDK 복합 동작 실행 완료');
    }else if(action.type==='timer'){executeHardwareAction(DeckCore.previewHardwareEvent(index,'down'),true,true,item,true);status('SDK 타이머 실행 요청 · 실제 알림 확인');}
