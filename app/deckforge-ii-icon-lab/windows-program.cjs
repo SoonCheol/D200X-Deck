@@ -1,0 +1,72 @@
+'use strict';
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {execFile}=require('node:child_process');
+const {validatePath}=require('./windows-file-open.cjs');
+function helperPath(directory=__dirname){
+ const parent=path.dirname(directory);
+ const physical=path.basename(directory)==='app.asar'?directory+'.unpacked':path.basename(parent)==='app.asar'?path.join(parent+'.unpacked',path.basename(directory)):directory;
+ return path.join(physical,'ii-program-helper.exe');
+}
+function nativeRequest(request,{exe=helperPath(),execute=execFile}={}){
+ const payload=[request.file,request.args||'',request.cwd||''].map(x=>Buffer.from(x,'utf8').toString('base64')).join('\n')+'\n';
+ return new Promise((resolve,reject)=>{
+  const child=execute(exe,[request.mode,request.foreground?'1':'0',request.preventDuplicate?'1':'0',String(process.pid)],{windowsHide:true,timeout:12000,maxBuffer:65536,encoding:'utf8',shell:false},(error,stdout,stderr)=>{
+   if(error){reject(Error(String(stderr||'').trim()||error.message));return;}
+   resolve(String(stdout).trim());
+  });
+  child.stdin.on('error',reject);child.stdin.end(payload);
+ });
+}
+function createProgramActions({platform=process.platform,stat=fs.stat,realpath=fs.realpath,shell,request=nativeRequest,ownExe=process.execPath}={}){
+ const pending=new Map();
+ function queue(key,task){
+  const current=(pending.get(key)||Promise.resolve()).catch(()=>{}).then(task);
+  pending.set(key,current);const clear=()=>{if(pending.get(key)===current)pending.delete(key);};current.then(clear,clear);return current;
+ }
+ const eq=(a,b)=>path.win32.normalize(a).toLowerCase()===path.win32.normalize(b).toLowerCase();
+ async function prepare(file,args='',allowShortcut=false){
+  let selected=validatePath(file),cwd,extra=args;
+  if(typeof args!=='string'||args.includes('\0'))throw Error('잘못된 프로그램 인수');
+  if(allowShortcut&&/\.lnk$/i.test(selected)){
+   if(typeof shell?.readShortcutLink!=='function')throw Error('바로가기 해석 불가');
+   const link=shell.readShortcutLink(selected);selected=validatePath(link.target);
+   extra=[link.args||'',args].filter(Boolean).join(' ');
+   if(link.cwd)cwd=validatePath(link.cwd);
+  }
+  if(!/\.exe$/i.test(selected))throw Error('프로그램 실행·종료에는 EXE를 지정하세요.');
+  if(!(await stat(selected)).isFile())throw Error('실행 파일이 아닙니다.');
+  const canonical=validatePath(await realpath(selected));
+  if(!/\.exe$/i.test(canonical))throw Error('실행 파일 경로를 확인할 수 없습니다.');
+  let own=ownExe;try{own=await realpath(ownExe);}catch{}
+  if(eq(canonical,own))throw Error('현재 편집기 실행 파일은 제어할 수 없습니다.');
+  return {file:canonical,args:extra,cwd:cwd||path.win32.dirname(selected)};
+ }
+ async function run(name,a){
+  if(platform!=='win32')throw Error('Windows에서만 지원합니다.');
+  if(!a||typeof a!=='object')throw Error('잘못된 프로그램 요청');
+  if(name==='open-application'){
+   if(a.target!=='file')throw Error('등록 앱 실행은 별도 구현이 필요합니다.');
+   for(const k of ['foreground','preventDuplicate'])if(a[k]!==undefined&&typeof a[k]!=='boolean')throw Error('잘못된 실행 옵션');
+   const p=await prepare(a.filePath,a.args??'',true);
+   const foreground=a.foreground!==false,preventDuplicate=a.preventDuplicate!==false;
+   return queue(p.file.toLowerCase(),async()=>{
+    const result=await request({...p,mode:'open',foreground,preventDuplicate});
+    if(result==='STARTED'||(preventDuplicate&&result===(foreground?'FOCUSED':'PRESENT')))return true;
+    throw Error('프로그램 실행 결과 미확인: '+result);
+   });
+  }
+  if(name==='close-local-app'){
+   if(typeof a.force!=='boolean')throw Error('종료 유형을 지정하세요.');
+   const p=await prepare(a.filePath,'',true);
+   return queue(p.file.toLowerCase(),async()=>{
+    const result=await request({...p,mode:a.force?'force':'close',foreground:false,preventDuplicate:false});
+    if(result===(a.force?'TERMINATED':'CLOSE_REQUESTED'))return true;
+    throw Error('프로그램 종료 결과 미확인: '+result);
+   });
+  }
+  throw Error('지원하지 않는 프로그램 액션');
+ }
+ return {has:name=>['open-application','close-local-app'].includes(name),run};
+}
+module.exports={createProgramActions,nativeRequest,helperPath};

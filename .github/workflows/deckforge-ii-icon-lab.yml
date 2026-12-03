@@ -98,6 +98,8 @@ jobs:
           Copy-Item 'fusion-compat-fixture/LICENSE' "$dst/FusionDeckForge/LICENSE"
       - name: Build independent II Windows input helper
         run: node app/deckforge-ii-icon-lab/build-windows-input.cjs app/deckforge-ii-icon-lab/windows-input.cs app/deckforge-ii-lab-build/editor
+      - name: Verify and stage independent II program helper
+        run: node app/deckforge-ii-icon-lab/windows-program-verify.cjs app/deckforge-ii-lab-build
       - name: Build remaining legacy Windows application helpers
         run: |
           node app/deckforge-ii-lab-build/editor/build-folder-helper.cjs
@@ -175,6 +177,20 @@ jobs:
             if ((Get-FileHash $target).Hash -ne (Get-FileHash (Join-Path $source $name)).Hash) { throw "Packaged helper hash mismatch: $name" }
             Write-Host "PACKAGED_HELPER_OK: $name"
           }
+      - name: Verify packaged independent II program helper
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $resources = 'app/dist-ii-lab/DeckForge II-win32-x64/resources'
+          $source = 'app/deckforge-ii-lab-build/ii-program-helper.exe'
+          if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) {
+            $physical = Join-Path $resources 'app.asar.unpacked'
+            New-Item -ItemType Directory -Path $physical -Force | Out-Null
+            Copy-Item -LiteralPath $source -Destination $physical -Force
+          } else { $physical = Join-Path $resources 'app' }
+          $helper = Join-Path $physical 'ii-program-helper.exe'
+          if (!(Test-Path $helper -PathType Leaf) -or (Get-FileHash $helper).Hash -ne (Get-FileHash $source).Hash) { throw 'II program helper missing or mismatched' }
+          Write-Host 'PACKAGED_II_PROGRAM_HELPER_OK: x64 verified helper'
       - name: Place and verify packaged Qt color runtime
         shell: pwsh
         run: |
@@ -267,6 +283,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $file = "dist-ii-installer/DeckForge-II-${env:DF_II_VERSION}-Setup-win-x64.exe"
           if (!(Test-Path $file) -or (Get-Item $file).Length -lt 30MB) { throw 'II installer missing or unexpectedly small' }
+          $helper = 'dist-ii-installer/win-unpacked/resources/app/ii-program-helper.exe'
+          if (!(Test-Path $helper -PathType Leaf) -or (Get-FileHash $helper).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-program-helper.exe').Hash) { throw 'Installer program helper missing or mismatched' }
           $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'ii-installer-error.log'
