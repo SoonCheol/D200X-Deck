@@ -1,6 +1,7 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
+- 독립화 6차: EXE/EXE 바로가기 기본 아이콘 조회 및 오디오 파일 URL 생성 신규 II 모듈, main·IPC 연결. Electron getFileIcon(Windows 32px) 및 Node pathToFileURL, Linux 격리 모의시험 10/10(동일 Git blob 해시). 이름은 파일명 fallback, 고해상도/등록 앱 아이콘·제품명 및 실제 오디오 재생/출력/페이드·렌더러 연결 미완료. CI 시험 추가, 실제 Windows/Electron·전체 본체 미검증. I 재사용 없음, 봉인·배포 차단 유지.
 - #115 실제 로그: 전체 봉인 146 tracked/608 hashes 통과, 파일24/24·프로그램17/17, x64 프로그램 컴파일 후 첫 probe 확인 시간초과. 직접 EXE 시작(작업 폴더 명시), ERROR_ELEVATION_REQUIRED(740)만 Windows Shell/UAC 재호출, probe 시작·인수·cwd·창 확인 분리 및 실패 진단 추가. #8 성공 27 pass/1 TODO, 입력 x64/200 검증 왕복 15ms(실제 입력 아님). #28 원본 SDK 호스트 7단계 통과 후 삭제된 app lockfile npm ci 실패: 독립 Electron 45.2.1 시험 런타임으로 변경, 독립 HTML 시험을 장치 staging 전으로 이동. 봉인 성공 조건을 유지하며 개별 Windows 검증 실패 후에도 다른 단위 검증 실행. 신규 CI 미확인, 본체/장치 출력/배포 차단 유지.
 - 독립화 5차: 기본 IPC 요청 14종 단일 실행부·Win32 핫키 해석 신규 구현, main 진입점 및 브리지 핫키 연결 변경. Linux 격리 24 pass/0 fail/1 TODO(실제 loopback GET 포함). Windows #114 봉인 단위 6 pass 후 잔존 시험 참조 3개 차단 확인, 해당 참조 제거. 기존 편집기 통합 회귀 시험은 재작성 필요. 아이콘/오디오/복합·타이머·프로필/본체/Windows 실동작 미완료. 새 CI 미확인. 봉인·배포 중단 유지.
 - 봉인 후 독립화 4차: 폴더/탐색기 제어, 파일·폴더 자동 분기 신규 모듈 및 x64 COM 헬퍼 소스. Linux 격리 모의시험 18/18(동일 blob 해시), 새 창 확인·기존 창 재사용·직렬화·실패 재실행 금지. Windows 컴파일/비실행 CI 추가, 실제 Windows 11 탭·포커스·UNC 및 전체 봉인 검사·본체 연결 미확인. 기존 I 소스 재사용 없음, 배포 중단 유지.
@@ -17,5 +18,3 @@
 - 0.3.50 소스: 실행 버튼 점검 후 HA 실제 UI 클릭→모의 서버 HTTP OFF/ON 회귀 추가, 복합 밝기 하위 액션 연결 시 허용, 외부 미처리/대상 변경 실패 안내, Fusion 노브의 계획 unsupported 경로에 기존 명령 실행 함수 연결. UI 배치 변경 없음. NAS 꺼짐으로 HA 연결 시간초과 사용자 확인, HA 네트워크 설정 변경 없음. Windows #103 성공, HA_PREVIEW_RUN_OK 로그 확인; 실기 미확인.
 - 0.3.49 소스: Elgato #14 $C1 실패 원인: 고정 공식 Layout Previews 원본 built-in-layout.ts의 imgs/actions/layout/layout.svg가 원본 트리에 없음. 공통 encoder feedback 이미지 오류 격리/진단, 이전 유효 이미지 또는 기본 아이콘 유지, 제목/숫자 독립 적용. 원본 수정/UUID 예외 없음. 실제 원본 및 유효 이미지 후 오류 회귀 추가. Windows #102/Elgato #15 성공; 실기 미확인.
 - 0.3.48 소스: 업데이트 다운로드 중단 시 최대 3회 자동 재시도, 동일 요청 내 Range 이어받기 및 범위 검증, Range 무시 시 처음부터 안전 재수신, 120초 유휴 타임아웃, 전체 10분 제한 제거, 최종 SHA-256/크기 검사 및 기존 롤백 보존. 중단/재시도/이어받기 회귀 시험 추가. Windows #101 성공; 사용자 PC 미확인.
-- 0.3.47 소스: Windows 로그인 등록의 기존 사용자 지정 Run 이름과 Electron openAtLogin 기본 AppUserModelID 조회 불일치 수정(v45.2.1 browser_win.cc 확인). 동일 이름/경로 HKCU launchItems 및 enabled 검증, 불일치 오류/롤백, 자동 연결 저장 독립. 모의 시험을 실제 고유 Run 등록/비활성화/재등록/삭제·UI 적용 시험으로 교체. 신규 CI/실기 미확인.
-- 0.3.46 소스: 페이지 번호 자동 추가 시 보이는 고정 액션 포함 검사, 고정 상태 저장/재로드 유지, 동일 디자인 복제본만 고정 시/로드 시 정리. 별도 디자인, 가려진 고정 위치 및 다른 액션 보존. 추가/삽입/복제/재로드/고정 해제·재고정/폴더 시험 추가. UI 변경 없음. Windows #99 성공; 실기 미확인.

@@ -523,7 +523,7 @@ app.whenReady().then(async()=>{
   console.log('COMPACT_STARTUP_OK: '+JSON.stringify({actual,workArea}));
   win.setSize(980,preferredHeight);
  }
- windowsAction=require('./windows-dispatch.cjs').createWindowsActions({shell,clipboard});
+ windowsAction=require('./windows-dispatch.cjs').createWindowsActions({shell,clipboard,app});
  if(selfTest){assert.equal(await windowsAction.probe(),true);console.log('II_NATIVE_INPUT_PACKAGED_OK: compiled helper launched and responded without OS input');}
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));

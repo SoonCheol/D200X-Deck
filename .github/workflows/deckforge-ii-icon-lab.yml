@@ -46,5 +46,8 @@ jobs:
       - name: Verify independent action dispatcher and hotkeys
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test test/deckforge-ii-action-dispatch.test.cjs
+      - name: Verify independent icon and audio resource requests
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        run: node --test app/deckforge-ii-icon-lab/windows-resources.test.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs

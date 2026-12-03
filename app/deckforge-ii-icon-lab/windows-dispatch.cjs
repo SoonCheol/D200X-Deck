@@ -22,16 +22,18 @@ function createWebsiteAction({shell,validatePath,stat=fs.stat,fetcher=globalThis
   throw Error('확인되지 않은 웹 실행 방식: '+String(a.mode));
  };
 }
-function createDispatcher({input,apps,openLocal,openWebsite}={}){
+function createDispatcher({input,apps,openLocal,openWebsite,resources}={}){
  if(!input||!apps||typeof openLocal!=='function'||typeof openWebsite!=='function')throw TypeError('Independent action handlers required');
  let closed=false;
  async function run(name,args){
   if(closed)throw Error('기본 액션 실행부 종료됨');
+  if(name==='inspect-app-file'&&resources){if(typeof args!=='string')throw Error('잘못된 프로그램 경로');return resources.inspect(args);}
   if(typeof name!=='string'||!args||typeof args!=='object'||Array.isArray(args))throw Error('잘못된 기본 액션 요청');
   if(input.has(name))return input.run(name,args);
   if(apps.has(name))return apps.run(name,args);
   if(name==='open-local-path')return openLocal(args);
   if(name==='open-website')return openWebsite(args);
+  if(name==='audio-file-url'&&resources)return resources.audioUrl(args);
   throw Error('아직 연결되지 않은 기본 액션: '+name);
  }
  run.warm=()=>{if(closed)throw Error('기본 액션 실행부 종료됨');return input.warm();};
@@ -39,7 +41,7 @@ function createDispatcher({input,apps,openLocal,openWebsite}={}){
  run.close=()=>{if(!closed){closed=true;input.close();}};
  return run;
 }
-function createWindowsActions({shell,clipboard}={}){
+function createWindowsActions({shell,clipboard,app}={}){
  const {createFileOpener,validatePath}=require('./windows-file-open.cjs');
  const {createFolderActions,createLocalPathActions}=require('./windows-folder.cjs');
  const {createProgramActions}=require('./windows-program.cjs');
@@ -49,6 +51,8 @@ function createWindowsActions({shell,clipboard}={}){
  const input=createInputActions({resolveHotkey,clipboard});
  const apps=createAppActions({program:createProgramActions({shell})});
  const openLocal=createLocalPathActions({validatePath,file:createFileOpener({shell}),folder:createFolderActions({validatePath})});
- return createDispatcher({input,apps,openLocal,openWebsite:createWebsiteAction({shell,validatePath})});
+ const {createResources}=require('./windows-resources.cjs');
+ const resources=createResources({validatePath,getFileIcon:app?.getFileIcon?.bind(app),readShortcut:shell?.readShortcutLink?.bind(shell)});
+ return createDispatcher({input,apps,openLocal,openWebsite:createWebsiteAction({shell,validatePath}),resources});
 }
 module.exports={createDispatcher,createWindowsActions,createWebsiteAction};
