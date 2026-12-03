@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  inspectAppFile:filePath=>invoke('action','inspect-app-file',filePath),
  inspectDroppedTarget:(filePath,allowAppId=false)=>invoke('inspect-dropped-target',filePath,allowAppId),
  droppedFilePath:file=>webUtils.getPathForFile(file),
- nativeDropStart:(id,rects)=>invoke('native-drop-start',id,rects),
+ nativeDropStart:(id,rects,meta)=>invoke('native-drop-start',id,rects,meta),
  nativeDropCancel:id=>ipcRenderer.send('ii:native-drop-cancel',id),
  nativeDropWarning:()=>invoke('native-drop-warning'),
  onNativeDrop:fn=>ipcRenderer.on('ii:native-drop-event',(_e,value)=>fn(value)),

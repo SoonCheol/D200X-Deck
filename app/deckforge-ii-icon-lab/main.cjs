@@ -24,7 +24,7 @@ let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host.cjs');
-const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);});
+const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);},(event,fields)=>{if(logFile)log('native-drop-'+event,fields);});
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
 let startupOptions={autoConnect:true};
 // Keep the existing production registry name, with a unique disposable entry in CI.
@@ -470,11 +470,17 @@ app.whenReady().then(async()=>{
   const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
   return pick(filters,kind==='folder'?['openDirectory']:['openFile']);
  });
- handler('native-drop-start',(id,rects)=>{
-  if(selfTest||process.platform!=='win32'||!win.isVisible()||win.isMinimized())return false;
-  const physical=physicalSlots(rects,win.getContentBounds(),win.webContents.getZoomFactor(),point=>screen.dipToScreenPoint(point));
-  if(!physical.length)return false;
-  nativeDropHost.warm();return nativeDropHost.start(id,win.getNativeWindowHandle().readBigUInt64LE(0).toString(),physical);
+ handler('native-drop-start',(id,rects,meta)=>{
+  const types=Array.isArray(meta?.types)?meta.types.filter(t=>typeof t==='string').slice(0,32).map(t=>t.slice(0,128)):[];
+  const virtualSource=meta?.virtualSource===true&&!types.includes('Files');
+  const details={id,types,virtualSource,effectAllowed:typeof meta?.effectAllowed==='string'?meta.effectAllowed.slice(0,32):''};
+  if(selfTest||process.platform!=='win32'||!win.isVisible()||win.isMinimized()){log('native-drop-start',{...details,accepted:false,reason:'window-unavailable'});return false;}
+  const bounds=win.getContentBounds(),zoom=win.webContents.getZoomFactor();
+  const physical=physicalSlots(rects,bounds,zoom,point=>screen.dipToScreenPoint(point));
+  log('native-drop-slots',{...details,bounds,zoom,physical});
+  if(!physical.length){log('native-drop-start',{...details,accepted:false,reason:'invalid-slots'});return false;}
+  nativeDropHost.warm();const accepted=nativeDropHost.start(id,win.getNativeWindowHandle().readBigUInt64LE(0).toString(),physical,virtualSource);
+  log('native-drop-start',{...details,accepted,ready:nativeDropHost.ready,active:nativeDropHost.active});return accepted;
  });
  ipcMain.on('ii:native-drop-cancel',(event,id)=>{if(win&&event.sender===win.webContents&&typeof id==='string')nativeDropHost.cancel(id);});
  handler('native-drop-warning',async()=>{if(selfTest||!win.isVisible())return false;const result=await dialog.showMessageBox(win,{type:'warning',title:'DeckForge II',message:'드래그 등록 불가',detail:'이 대상을 드래그로 등록할 수 없습니다. 프로그램을 직접 선택하여 등록하시겠습니까?',buttons:['취소','프로그램 열기'],cancelId:0,defaultId:1,noLink:true});return result.response===1;});
@@ -574,6 +580,9 @@ app.whenReady().then(async()=>{
   assert.equal(dropBridge,true);
   const dropHover=await run("(()=>{const d=new DataTransfer();d.items.add(new File(['x'],'test.txt'));const b=document.querySelector('#key-grid [data-index=\"4\"]');const e=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:d});b.dispatchEvent(e);const accepted=e.defaultPrevented;if(nativeGridDrag)clearNativeGridDrag(nativeGridDrag,true);return accepted;})()");
   assert.equal(dropHover,true);fs.rmSync(dropFixture,{force:true});
+  const virtualHover=await run(`(()=>{const b=document.querySelector('#key-grid [data-index="4"]');const results=[];for(const type of ['', 'text/plain','application/x-deckforge-fusion-command','application/x-d200x-action']){const d=new DataTransfer();if(type)d.setData(type,'probe');const e=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:d});b.dispatchEvent(e);results.push({type,external:externalGridDrop(e),accepted:e.defaultPrevented});if(nativeGridDrag)clearNativeGridDrag(nativeGridDrag,true);}return results;})()`);
+  assert.deepEqual(virtualHover.map(v=>v.external),[true,true,false,false]);assert.equal(virtualHover[0].accepted,true);assert.equal(virtualHover[1].accepted,true);
+  console.log('II_VIRTUAL_DROP_HOVER_OK: empty and text-only external types accepted; internal action and Fusion excluded');
   console.log('II_NATIVE_DROP_BRIDGE_OK: packaged helper, ordinary file inspection, Files dragover, preload methods; physical OLE untested');
   // Exercise the exact empty-inspector render path and restore existing state.
   const brand=await run(`(()=>{const prev=state.selected;try{state.selected=null;renderInspector();const el=document.querySelector('#inspector.empty .ii-empty-brand');return {text:el?.textContent,src:el?.querySelector('img')?.getAttribute('src'),count:document.querySelectorAll('#inspector .ii-empty-brand').length,opacity:el?Number(getComputedStyle(el).opacity):null,width:el?.querySelector('img')?.getBoundingClientRect().width,height:el?.querySelector('img')?.getBoundingClientRect().height};}finally{state.selected=prev;renderInspector();}})()`);
