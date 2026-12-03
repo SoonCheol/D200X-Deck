@@ -58,5 +58,15 @@ jobs:
       - name: Verify independent asynchronous HID lifecycle and page scheduler
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/d200x-transport-ii.test.cjs
+      - name: Verify actual independent D200X ZIP bundles
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $deps = Join-Path $env:RUNNER_TEMP 'ii-zip-test'
+          npm install --prefix $deps --no-audit --no-fund --no-save --package-lock=false jszip@3.10.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:NODE_PATH = Join-Path $deps 'node_modules'
+          node --test app/deckforge-ii-icon-lab/page-ii.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
