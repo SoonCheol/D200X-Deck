@@ -17,10 +17,13 @@ module.exports=(src,out)=>{
  span("async function runCloseControl(", "ipcMain.handle('d200x:paste-text'"),
  span("function appFocusSpec(", "ipcMain.handle('d200x:type-text'"),
  span("function requireLocalWindowsPath(", "// Prefer the requested 256px"),
- span("async function extractLargeApplicationIcon(","const APP_ID_PREFIX="),
+ "async function inspectWindowsApplication(filePath){return iiResources.inspect(filePath);}\nipcMain.handle('d200x:inspect-app-file',async(event,filePath)=>{if(!window||event.sender!==window.webContents)throw Error('허용되지 않은 호출입니다.');return inspectWindowsApplication(filePath);});\n",
  span("const APP_ID_PREFIX=", "// Dedicated folder control; do not reuse process-based app focus"),
  span("let folderControlTail=", "// One shared last-used directory")
  ];
+ // Replace the existing audio resource endpoint only; other handlers stay intact.
+ const audioAnchor="ipcMain.handle('d200x:audio-file-url',async(event,args)=>{\n  if(!window||event.sender!==window.webContents)throw new Error('허용되지 않은 호출입니다.');\n  const filePath=args?.filePath;\n  if(typeof filePath!=='string'||filePath.length>4096||!path.win32.isAbsolute(filePath)||\n      /[\\x00-\\x1f\\x7f]/.test(filePath))throw new Error('올바른 Windows 오디오 파일을 선택하세요.');\n  if(!/\\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(filePath))throw new Error('지원하지 않는 오디오 파일 확장자입니다.');\n  const stat=await fs.promises.stat(filePath);\n  if(!stat.isFile())throw new Error('파일을 찾을 수 없습니다.');\n  return pathToFileURL(filePath).href;\n});";
+ chunks[1]=replaceOnce(chunks[1],audioAnchor,"ipcMain.handle('d200x:audio-file-url',async(event,args)=>{\n  if(!window||event.sender!==window.webContents)throw new Error('허용되지 않은 호출입니다.');\n  return iiResources.audioUrl(args);\n});");
  // Extend only the restored dropped-target inspector to accept ordinary files.
  const inspectIndex=chunks.length-2;
  const inspectAnchor="    return {...await inspectWindowsApplication(requested),kind:'file'};";
@@ -66,7 +69,8 @@ module.exports=(src,out)=>{
  const header="'use strict';\nconst {app,clipboard,shell,nativeImage}=require('electron');\nconst fs=require('node:fs'),path=require('node:path'),http=require('node:http'),https=require('node:https');\nconst {pathToFileURL}=require('node:url');\nconst {randomUUID}=require('node:crypto');\nconst {execFile,spawn}=require('node:child_process');\nconst execFileAsync=require('node:util').promisify(execFile);\nconst DeckHotkeys=require('./hotkey-keys.js');\nconst {parseWindowsArgs}=require('./windows-args.cjs');\nconst {runFolderHelper}=require('./folder-helper.cjs');\nconst {runAppFocus,focusOrLaunch,createAppLaunchQueue}=require('./app-focus.cjs');\nmodule.exports=function(window,log){\nconst handlers=new Map();const ipcMain={handle:(name,fn)=>handlers.set(name,fn)};\nconst linkInput=id=>id;\nconst aiEvidence={helper:record=>log('folder-control',record)};\nconst writeAppControlLog=async record=>log('app-control',record);\n";
  const inputHeader="\nconst input=require('./windows-input.cjs').createInputActions({resolveHotkey:value=>DeckHotkeys.resolve(value),clipboard});\nif(process.platform==='win32')void input.warm().catch(e=>log('native-input-warm-error',{message:String(e.message||e)}));\n";
  const footer="\nconst run=async(name,args)=>{const start=performance.now();log('action-request',{name});try{let result;if(input.has(name)){if(process.platform!=='win32')throw Error('Windows에서만 지원합니다.');result=await input.run(name,args);}else{const fn=handlers.get('d200x:'+name);if(!fn)throw Error('미지원 기본 액션: '+name);result=await fn({sender:window.webContents},args);}log('action-result',{name,ok:result!==false,ms:performance.now()-start});return result;}catch(e){log('action-error',{name,message:String(e.message||e),ms:performance.now()-start});throw e;}};\nrun.close=()=>input.close();run.probe=()=>input.probe();return run;\n};\n";
- const generated=header+inputHeader+"const {createFileOpener:createIIFileOpener}=require('../windows-file-open.cjs');\n"+chunks.join('\n')+footer;
+ const resourceHeader="const {createResources,createWindowsResourceProviders}=require('../windows-resources.cjs');\nconst iiResources=createResources({validatePath:requireLocalWindowsPath,getFileIcon:(...args)=>app.getFileIcon(...args),readShortcut:p=>shell.readShortcutLink(p),...createWindowsResourceProviders({execFileAsync,nativeImage})});\n";
+ const generated=header+inputHeader+"const {createFileOpener:createIIFileOpener}=require('../windows-file-open.cjs');\n"+resourceHeader+chunks.join('\n')+footer;
  if(/D200X(?:Key|Wheel|EditKey|SwitchKey|Unicode|VerifiedHotkey|SafeKey|PreviewKeys)\b/.test(generated))throw Error('Legacy real-time input implementation leaked into II');
  new (require('node:vm').Script)(generated,{filename:'lab-windows-actions.cjs'});
  fs.writeFileSync(path.join(ed,'lab-windows-actions.cjs'),generated);
