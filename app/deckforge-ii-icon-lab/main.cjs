@@ -23,6 +23,8 @@ const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
+const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host.cjs');
+const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);});
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
 let startupOptions={autoConnect:true};
 // Keep the existing production registry name, with a unique disposable entry in CI.
@@ -468,6 +470,15 @@ app.whenReady().then(async()=>{
   const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
   return pick(filters,kind==='folder'?['openDirectory']:['openFile']);
  });
+ handler('native-drop-start',(id,rects)=>{
+  if(selfTest||process.platform!=='win32'||!win.isVisible()||win.isMinimized())return false;
+  const physical=physicalSlots(rects,win.getContentBounds(),win.webContents.getZoomFactor(),point=>screen.dipToScreenPoint(point));
+  if(!physical.length)return false;
+  nativeDropHost.warm();return nativeDropHost.start(id,win.getNativeWindowHandle().readBigUInt64LE(0).toString(),physical);
+ });
+ ipcMain.on('ii:native-drop-cancel',(event,id)=>{if(win&&event.sender===win.webContents&&typeof id==='string')nativeDropHost.cancel(id);});
+ handler('native-drop-warning',async()=>{if(selfTest||!win.isVisible())return false;const result=await dialog.showMessageBox(win,{type:'warning',title:'DeckForge II',message:'드래그 등록 불가',detail:'이 대상을 드래그로 등록할 수 없습니다. 프로그램을 직접 선택하여 등록하시겠습니까?',buttons:['취소','프로그램 열기'],cancelId:0,defaultId:1,noLink:true});return result.response===1;});
+ handler('inspect-dropped-target',(filePath,allowAppId)=>windowsAction('inspect-dropped-target',{filePath,allowAppId:allowAppId===true}));
  handler('action',(name,args)=>{
   if(!windowsAction)throw Error('기본 액션 초기화 중');
   return windowsAction(name,args);
@@ -525,6 +536,12 @@ app.whenReady().then(async()=>{
  }
  windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
  if(selfTest){assert.equal(await windowsAction.probe(),true);console.log('II_NATIVE_INPUT_PACKAGED_OK: compiled helper launched and responded without OS input');}
+ win.on('show',()=>nativeDropHost.warm());
+ win.on('hide',()=>nativeDropHost.stop());
+ for(const event of ['minimize','move','resize'])win.on(event,()=>nativeDropHost.cancel());
+ win.on('closed',()=>nativeDropHost.stop());
+ win.webContents.on('render-process-gone',()=>nativeDropHost.stop());
+ if(!selfTest&&win.isVisible())nativeDropHost.warm();
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',event=>event.preventDefault());
@@ -547,6 +564,17 @@ app.whenReady().then(async()=>{
   assert.equal(win.getTitle(),windowTitle);
   assert.equal(await run('document.title'),windowTitle);
   assert.equal(await run('window.deckBridge.appVersion()'),app.getVersion());
+  // Exercise the actual bridge and Files hover, without simulating physical OLE delivery.
+  assert(fs.existsSync(nativeDropPath(path.join(__dirname,'editor'))),'Packaged native drop helper missing');
+  const dropFixture=path.join(app.getPath('userData'),'II drop fixture.txt');
+  fs.writeFileSync(dropFixture,'native drop fixture');
+  const inspected=await run('window.deckBridge.inspectDroppedTarget('+JSON.stringify(dropFixture)+',false)');
+  assert.equal(inspected.kind,'document');assert.equal(inspected.path,dropFixture);
+  const dropBridge=await run("['droppedFilePath','nativeDropStart','nativeDropCancel','nativeDropWarning','onNativeDrop','inspectDroppedTarget'].every(k=>typeof window.deckBridge[k]==='function')");
+  assert.equal(dropBridge,true);
+  const dropHover=await run("(()=>{const d=new DataTransfer();d.items.add(new File(['x'],'test.txt'));const b=document.querySelector('#key-grid [data-index=\"4\"]');const e=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:d});b.dispatchEvent(e);const accepted=e.defaultPrevented;if(nativeGridDrag)clearNativeGridDrag(nativeGridDrag,true);return accepted;})()");
+  assert.equal(dropHover,true);fs.rmSync(dropFixture,{force:true});
+  console.log('II_NATIVE_DROP_BRIDGE_OK: packaged helper, ordinary file inspection, Files dragover, preload methods; physical OLE untested');
   // Exercise the exact empty-inspector render path and restore existing state.
   const brand=await run(`(()=>{const prev=state.selected;try{state.selected=null;renderInspector();const el=document.querySelector('#inspector.empty .ii-empty-brand');return {text:el?.textContent,src:el?.querySelector('img')?.getAttribute('src'),count:document.querySelectorAll('#inspector .ii-empty-brand').length,opacity:el?Number(getComputedStyle(el).opacity):null,width:el?.querySelector('img')?.getBoundingClientRect().width,height:el?.querySelector('img')?.getBoundingClientRect().height};}finally{state.selected=prev;renderInspector();}})()`);
   assert.deepEqual(brand,{text:'DeckForge II',src:'./assets/deckforge-app.png',count:1,opacity:.48,width:26,height:26});
@@ -1662,5 +1690,6 @@ app.whenReady().then(async()=>{
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
+ nativeDropHost.stop();
  if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}
  marqueeEncoder.clear();quitting=true;windowsAction?.close();colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);stopSDK();});

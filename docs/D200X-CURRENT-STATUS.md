@@ -1,6 +1,7 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
 - 이전 상세 이력은 Git의 이전 CURRENT-STATUS 버전에 보존.
+- 0.3.57: 사용자 0.3.56 설치/연결/일반 파일 열기/EXE/폴더/볼륨 성공, 탐색기·시작 메뉴 드래그 입력 실패(0.3.55부터 연결 누락 확인). 기존 native-drop host/helper/renderer 경로만 II 스테이징·IPC 복구, 일반 파일은 file-open으로 등록. 1번 파일 열기 유지. Windows EXE/실기 재검증 전 2번 보류.
 - 0.3.56 소스: 0.3.55 정상 기준 #109 EXE 생성 확인. 사용자 승인 1번 일반 파일 열기만 백업 독립 모듈 연결; 기존 EXE/인수/폴더/앱 경로 유지, prepare 복사 및 생성 실행부 검증 추가. CI·사용자 실기 미확인. 다음 모듈 보류.
 - 0.3.55 소스: 사용자 실기 노브 변화량 1/2/5/10이 2/4/10/20%로 동작 보고. II x64 상주 처리기의 노브 volume/mute만 Core Audio 기본 재생 장치 직접 조회/설정/음소거 토글로 변경, 실제 현재 값 기준 1/2/5/10%p, 0~100% 클램프, 장치 변경 추적, COM 인터페이스 재사용, 실패 재실행 금지. 음소거 상태는 회전 시 유지, 시스템 볼륨 OSD는 기존 키 입력과 다를 수 있음. 미디어 키 액션/줌/스크롤/기타 UI 그대로. 64 경계 및 150 연속 수학 검증, IPC 모의/검증 모드 추가. CI 및 실기 반응 미확인.
 - 0.3.54 소스: I 봉인/재사용 금지 사용자 확정. II 독립 x64 사전 컴파일 SendInput 상주 EXE 및 9종 입력 IPC(볼륨/음소거·줌, 스크롤, 편집/창 전환, 단축키, 미디어, 시스템 단축키, 텍스트 직접/붙여넣기) 연결. 기존 실시간 PowerShell 핸들러 추출 제외 및 생성물 차단 검사; 0.3.53 오디오 PowerShell 제거. UI/프로필 유지. 컴파일·200회 검증 모드·패키지 실행 회귀 추가, Action Dispatch #4 43/43, 검증 모드 200회 17ms(실제 OS 입력 아님), Windows #107 설치본/릴리스 성공. 실기 음량 변화량 문제 사용자 보고. 비입력 앱/파일 헬퍼·공유 편집기·USB/Fusion 등 기존 빌드 의존성은 아직 제거 대상.
@@ -18,4 +19,3 @@
 - 0.3.43 소스: Elgato 원본 패키지의 layout JSON 선언 key/type·초깃값·enabled 읽기, 패키지 경계 검사. 내장 번호형 icon/indicator 및 사용자 정의 text/pixmap/bar/gbar 값의 기존 D200X 와이드 축약 표시. 공식 Layout Previews 내장/사용자 정의 전환 호스트·편집기 시험 추가. 그래프/정확한 배치/다중 이미지/터치는 미구현. Windows #96 성공; Elgato #14 $C1 전환 시험 타임아웃; 실기 미확인.
 - 0.3.42 소스: Stream Deck Encoder 목록/등록, 3개 노브 좌표·누름/해제·회전/누른 회전 공식 이벤트 연동, D200X 와이드 기존 $UA1로 제목/값/아이콘 축약 표시. 공식 Layout Previews 원본 Feedback 혼합 호스트/편집기 CI 추가. 원래 터치스트립 전체 레이아웃/그래프/터치·장치 유형 호환 및 측면은 후속. Windows #95/Ulanzi #23/Elgato #13 성공; 실기 미확인.
 - 0.3.41 소스: II 본체 공통 PageRouter에 Elgato/Ulanzi 연결, 오른쪽 제조사 표시·일반 LCD 버튼 등록, 원본 PI, 설정 파일 분리·프로필 형식 유지, Elgato manifest 원본 이미지·hardware target 출력. Elgato 노브·측면 미연결로 등록 차단. 공식 Counter/Probe 혼합 본체·PI·가상 장치 시험 추가. Windows #94/Ulanzi #22/Elgato #12 성공; 실기 미확인.
-- 0.3.40 소스: 사용자 실행 오류 ERR_UNHANDLED_ERROR / ULANZIDECK MAIN WEBSOCKET ERROR. 내장 원본 SDK가 Events.ERROR를 emit하나 기존 main에 onError 누락 확인. 원본 유지, 연결 전 error/close 및 server/peer 오류 처리, 요청 3종 정리, 기존 loopback→127.0.0.1 재시도·동시 재접속 공유, 초기 실패해도 편집기 유지, 종료 정리. 원본 SDK 소켓 OPEN 전 강제 종료→오류 이벤트→실제 정상 재연결 CI 추가. 최초 연결 실패 원인은 사용자 로그 없이는 미확인; Windows #93 성공, 사용자 PC 실행 정상 확인(12/02).

@@ -18,9 +18,19 @@ module.exports=(src,out)=>{
  span("function appFocusSpec(", "ipcMain.handle('d200x:type-text'"),
  span("function requireLocalWindowsPath(", "// Prefer the requested 256px"),
  span("async function extractLargeApplicationIcon(","const APP_ID_PREFIX="),
- span("const APP_ID_PREFIX=", "async function inspectStartApplication("),
+ span("const APP_ID_PREFIX=", "// Dedicated folder control; do not reuse process-based app focus"),
  span("let folderControlTail=", "// One shared last-used directory")
  ];
+ // Extend only the restored dropped-target inspector to accept ordinary files.
+ const inspectIndex=chunks.length-2;
+ const inspectAnchor="    return {...await inspectWindowsApplication(requested),kind:'file'};";
+ if(chunks[inspectIndex].split(inspectAnchor).length!==2)throw Error('Native drop inspection anchor missing');
+ chunks[inspectIndex]=chunks[inspectIndex].replace(inspectAnchor,()=>[
+  "    if(!stat.isFile())throw Error('일반 파일 또는 폴더가 아닙니다.');",
+  "    if(/\\.(exe|lnk|bat|cmd)$/i.test(requested))return {...await inspectWindowsApplication(requested),kind:'file'};",
+  "    let icon='';try{const image=await app.getFileIcon(requested,{size:'large'});if(image&&!image.isEmpty())icon='data:image/png;base64,'+image.toPNG().toString('base64');}catch{}",
+  "    return {kind:'document',path:requested,name:path.win32.basename(requested),icon};"
+ ].join('\n'));
  // Preserve the isolated program launch: bare EXE starts in its own working directory.
  const openPathIndex=chunks.length-1;
  const oldOpen='  if(!extra.trim()){\n    const error=await shell.openPath(filePath);';

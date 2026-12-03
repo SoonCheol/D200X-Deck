@@ -102,6 +102,8 @@ jobs:
         run: |
           node app/deckforge-ii-lab-build/editor/build-folder-helper.cjs
           node app/deckforge-ii-lab-build/editor/build-app-focus-helper.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node app/deckforge-ii-lab-build/editor/build-native-drop-helper.cjs
       - name: Install isolated dependencies
         working-directory: app/deckforge-ii-lab-build
         run: npm install --omit=dev --no-audit --no-fund
@@ -161,13 +163,13 @@ jobs:
           if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) {
             $physical = Join-Path $resources 'app.asar.unpacked/editor'
             New-Item -ItemType Directory -Path $physical -Force | Out-Null
-            foreach ($name in @('app-focus-helper.exe','folder-control-helper.exe','ii-input-helper.exe')) {
+            foreach ($name in @('app-focus-helper.exe','folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
               Copy-Item -LiteralPath (Join-Path $source $name) -Destination $physical -Force
             }
           } elseif (Test-Path (Join-Path $resources 'app/editor') -PathType Container) {
             $physical = Join-Path $resources 'app/editor'
           } else { throw 'Packaged editor directory missing' }
-          foreach ($name in @('app-focus-helper.exe','folder-control-helper.exe','ii-input-helper.exe')) {
+          foreach ($name in @('app-focus-helper.exe','folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
             $target = Join-Path $physical $name
             if (!(Test-Path $target -PathType Leaf)) { throw "Packaged helper missing: $name" }
             if ((Get-FileHash $target).Hash -ne (Get-FileHash (Join-Path $source $name)).Hash) { throw "Packaged helper hash mismatch: $name" }

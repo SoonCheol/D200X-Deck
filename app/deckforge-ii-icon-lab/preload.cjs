@@ -1,5 +1,5 @@
 'use strict';
-const {contextBridge,ipcRenderer}=require('electron');
+const {contextBridge,ipcRenderer,webUtils}=require('electron');
 const invoke=(name,...args)=>ipcRenderer.invoke('ii:'+name,...args);
 const listen=(event,fn)=>ipcRenderer.on('ii:usb-'+event,(_e,value)=>fn(value));
 contextBridge.exposeInMainWorld('deckBridge',{
@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld('deckBridge',{
  removeUserImage:filename=>invoke('remove-user-image',filename),removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
  choosePath:kind=>invoke('choose-path',kind),chooseColor:(initial,custom)=>invoke('choose-color',initial,custom),
  inspectAppFile:filePath=>invoke('action','inspect-app-file',filePath),
+ inspectDroppedTarget:(filePath,allowAppId=false)=>invoke('inspect-dropped-target',filePath,allowAppId),
+ droppedFilePath:file=>webUtils.getPathForFile(file),
+ nativeDropStart:(id,rects)=>invoke('native-drop-start',id,rects),
+ nativeDropCancel:id=>ipcRenderer.send('ii:native-drop-cancel',id),
+ nativeDropWarning:()=>invoke('native-drop-warning'),
+ onNativeDrop:fn=>ipcRenderer.on('ii:native-drop-event',(_e,value)=>fn(value)),
  audioFileUrl:filePath=>invoke('action','audio-file-url',{filePath}),
  sendHotkey:keys=>invoke('action','send-hotkey',{keys}),
  openWebsite:(url,mode,browserPath)=>invoke('action','open-website',{url,mode,browserPath}),

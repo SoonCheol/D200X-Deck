@@ -23,6 +23,15 @@ const lib=path.join(out,'lib');fs.mkdirSync(lib);
 for(const n of ['deck.js','page.js','protocol.js','constants.js','geometry.js','actions-meta.js','sysstats.js'])fs.cpSync(path.join(src,'../lib',n),path.join(lib,n));
 fs.cpSync(path.join(src,'transport.cjs'),path.join(ed,'transport.cjs'));
 fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'));
+// Restore the existing native OLE drop bridge only in the II staging tree.
+for(const n of ['native-drop-host.cjs','native-drop-helper.cs','build-native-drop-helper.cjs'])fs.copyFileSync(path.join(src,n),path.join(ed,n));
+const dropHelper=path.join(ed,'native-drop-helper.cs');
+let dropSource=fs.readFileSync(dropHelper,'utf8');
+dropSource=replace(dropSource,'      string ext=Path.GetExtension(path).ToLowerInvariant();\n      return ext==".exe"||ext==".lnk"||ext==".bat"||ext==".cmd" ? new {kind="path",value=path,name=name}:null;','      return new {kind="path",value=path,name=name};');
+dropSource=replace(dropSource,'      Inspect.SelfTest();','      Inspect.SelfTest();\n      string ordinary=Path.GetTempFileName();\n      try {if(FromValues(ordinary,null,null,null,null)==null)throw new Exception("Ordinary file drop rejected");} finally {File.Delete(ordinary);}');
+fs.writeFileSync(dropHelper,dropSource);
+const dropBuild=path.join(ed,'build-native-drop-helper.cjs');
+fs.writeFileSync(dropBuild,replace(fs.readFileSync(dropBuild,'utf8'),'../../tools/native-drop-probe/NativeDropProbe.cs','../../../tools/native-drop-probe/NativeDropProbe.cs'));
 for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','hotkey-keys.js','deckforge-dialog.js','fusion-press.js','icon-pack.cjs','builtin-iconpacks.json','fonts','ai','assets','bundled']){
  const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
 }
@@ -190,11 +199,31 @@ change('editor.js',s=>{
     });
     b.addEventListener('dblclick',event=>{event.preventDefault();window.IIEditorDoubleClick.activate(i);});
     b.addEventListener('contextmenu',event=>{if(i>=13)return;event.preventDefault();const open=()=>{choose(i);showMenu(i,event.clientX,event.clientY);};if(inspectorSession?.dirty&&state.selected!==i)showInspectorLeaveDialog(open);else open();});
-    b.addEventListener('dragover',event=>{if(i<13&&window.IIExternalAssignments.dragAllowed(event,i)&&(event.dataTransfer.types.includes('application/x-d200x-action')||event.dataTransfer.types.includes('application/x-deckforge-fusion-command')||event.dataTransfer.types.includes('text/plain'))){event.preventDefault();b.classList.add('drag-over');}});
+    const allowDrop=event=>{
+      if(i>=13||!window.IIExternalAssignments.dragAllowed(event,i))return;
+      const types=Array.from(event.dataTransfer?.types||[]);
+      if(externalGridDrop(event)){
+        event.preventDefault();b.classList.add('drag-over');
+        if(['link','linkMove'].includes(event.dataTransfer.effectAllowed))event.dataTransfer.dropEffect='link';
+        armNativeGrid(event);return;
+      }
+      if(types.includes('application/x-d200x-action')||types.includes('application/x-deckforge-fusion-command')||types.includes('text/plain')){event.preventDefault();b.classList.add('drag-over');}
+    };
+    b.addEventListener('dragenter',event=>{if(externalGridDrop(event))allowDrop(event);});
+    b.addEventListener('dragover',allowDrop);
     b.addEventListener('dragleave',()=>b.classList.remove('drag-over'));
-    b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');if(i<13){const command=window.DeckForgeFusionDrag?.decode(event.dataTransfer.getData('text/plain'));if(command)window.IIFusion.drop(command,i);else window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i,true);}});
+    b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');if(i<13){if(externalGridDrop(event)||event.dataTransfer?.files?.length){finishExternalGridDrop(i,event);return;}const command=window.DeckForgeFusionDrag?.decode(event.dataTransfer.getData('text/plain'));if(command)window.IIFusion.drop(command,i);else window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i,true);}});
     return b;
   }`);
+ s=replace(s,'function finishExternalGridDrop(index){','function finishExternalGridDrop(index,event){');
+ s=replace(s,'  void registerDroppedApplication(index,null,false,snapshot);',[
+  '  const files=Array.from(event?.dataTransfer?.files||[]);',
+  '  let filePath=null;',
+  '  if(files.length===1){try{filePath=window.deckBridge.droppedFilePath(files[0])||null;}catch{}}',
+  '  void registerDroppedApplication(index,filePath,false,snapshot);'
+ ].join('\n'));
+ s=replace(s,"    const action=newAction(info.kind==='folder'?'folder-shortcut':'open-app');","    const action=newAction(info.kind==='folder'?'folder-shortcut':info.kind==='document'?'file-open':'open-app');");
+ s=replace(s,"    if(info.kind==='folder')action.settings.path=info.path;","    if(info.kind==='folder'||info.kind==='document')action.settings.path=info.path;");
  s=span(s,'async function refreshSelectedVisual(){','window.refreshSelectedVisual=refreshSelectedVisual;',`async function refreshSelectedVisual(){
    const raw=DeckCore.visibleActions(state)[state.selected];
    const item=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;
