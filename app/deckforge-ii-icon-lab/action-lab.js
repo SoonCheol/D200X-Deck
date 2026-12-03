@@ -322,12 +322,12 @@ window.iconLabRenderLibrary=()=>{
   bindCategoryMove(section,header,category,query,p.name);section.append(header,body);root.append(section);
  }
 };
-let haStates=new Map(),haOnline=false;
+let haStates=new Map(),haOnline=false,haEventRevision=0;
 function sensorIds(item){return [...new Set([item.settings?.entityId,...(Array.isArray(item.settings?.sensorIds)?item.settings.sensorIds:[])].filter(Boolean))];}
 function haSignature(item,rows,online){if(!haKinds.has(item?.type))return null;return JSON.stringify([online,...(item.type==='ha-sensor'?sensorIds(item):[item.settings?.entityId]).map(id=>rows.get(id)||null)]);}
 function updateHA(value){const before=haStates,was=haOnline;haOnline=!!value.online;haStates=new Map(value.entities.map(x=>[x.entity_id,x]));const slots=DeckCore.visibleActions(state).flatMap((item,i)=>{const a=item?.pressMeta?pressDisplayAction(item):item;return haSignature(a,before,was)!==haSignature(a,haStates,haOnline)?[i]:[];});if(slots.length){renderGrid(slots);window.scheduleNativeDeckSync?.(slots);}const raw=DeckCore.visibleActions(state)[state.selected],selected=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;if(haSignature(selected,before,was)!==haSignature(selected,haStates,haOnline))window.refreshSelectedVisual?.();}
-window.deckBridge.onHA(updateHA);
-window.addEventListener('DOMContentLoaded',async()=>{try{const info=await window.deckBridge.haInfo();updateHA({online:info.online,entities:await window.deckBridge.haEntities()});}catch{}});
+window.deckBridge.onHA(value=>{haEventRevision++;updateHA(value);});
+window.addEventListener('DOMContentLoaded',async()=>{const rev=haEventRevision;try{const info=await window.deckBridge.haInfo(),entities=await window.deckBridge.haEntities();if(rev===haEventRevision)updateHA({online:info.online,entities});}catch{}});
 window.iconLabHAVisual=(item,forced=null)=>{const e=haStates.get(item.settings?.entityId),configured=!!item.settings?.entityId;const name=item.title||e?.name||'HA';
  if(item.type==='ha-sensor'){const rows=sensorIds(item).map(id=>{const x=haStates.get(id);return {name:x?.name||id,value:haOnline&&x?x.state+(x.unit?' '+x.unit:''):'—'};});return {...item,title:name,sensorDisplay:true,haRows:rows.length?rows:[{name:configured?'연결 안 됨':'미설정',value:'—'}]};}
  if(item.type==='ha-toggle'){const second=forced===null?haOnline&&e?.state==='on':forced;const icons=item.settings?.sdkStateIcons||{};const visual=resolveStateTitle({...item,title:name},second,{first:icons.off||item.icon,second:icons.on||item.icon,paired:true});return {...visual,haState:forced!==null?(second?'on':'off'):haOnline&&['on','off'].includes(e?.state)?e.state:'unknown'};}

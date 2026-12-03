@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage,powerMonitor}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -323,7 +323,7 @@ app.whenReady().then(async()=>{
  handler('choose-color',(initial,custom)=>colorDialog.select(initial,custom));
  ipcMain.on('ii:fixture',event=>{checked(event);event.returnValue=gifUri;});
  ipcMain.on('ii:self-test',event=>{checked(event);event.returnValue=selfTest;});
- ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:ha-state',value);}});
+ ha=createHA({file:path.join(app.getPath('userData'),'ha-connection.json'),secure:safeStorage,log,notify:value=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:ha-state',value);}});
  handler('ha-import-legacy',async()=>{if(selfTest)throw Error('CI: legacy import disabled');const legacy=path.join(app.getPath('appData'),'DeckForge','home-assistant-connection-v1.json');let value;try{value=JSON.parse(fs.readFileSync(legacy,'utf8'));}catch{throw Error('기존 DeckForge HA 연결 파일을 찾지 못했습니다.');}if(!value.tokenEncrypted)throw Error('기존 인증정보 형식이 다릅니다.');return ha.save({url:value.url,token:safeStorage.decryptString(Buffer.from(value.tokenEncrypted,'base64'))});});
  github=createGitHub({file:path.join(app.getPath('userData'),'github-connection.json'),secure:safeStorage,openUrl:url=>selfTest?Promise.resolve():require('electron').shell.openExternal(url),...(selfTest?{fetcher:async(url,opts)=>{if(opts.headers.Authorization!=='Bearer ci-github-token')return {ok:false,status:401};const route=new URL(url).pathname;const data=route==='/user'?{login:'ci'}:route==='/user/repos'?[{full_name:'ci/demo'}]:route.endsWith('/branches')?[{name:'main'}]:route.endsWith('/actions/workflows')?{workflows:[{id:42,name:'Windows'}]}:{workflow_runs:[{id:123,run_number:77,status:'completed',conclusion:'success'}]};return {ok:true,json:async()=>data};}}:{})});
  const fusionDir=path.join(__dirname,'fusion-manager');
@@ -345,7 +345,7 @@ app.whenReady().then(async()=>{
  handler('fusion-manager',async()=>{if(panelOpening)return panelOpening;if(panelSession)return true;panelOpening=(async()=>{const editor=win,bounds=editor.getBounds(),zoom=editor.webContents.getZoomFactor(),area=screen.getDisplayMatching(bounds).workArea;const sidebar=await editor.webContents.executeJavaScript("document.querySelector('.library').getBoundingClientRect().width");if(!Number.isFinite(sidebar))throw Error('오른쪽 패널을 찾을 수 없습니다.');const session={width:bounds.width,resized:false};panelSession=session;try{panelView=await managerModule().openEmbeddedManager(async(op,arg)=>{if(op==='open-deckforge'){win.show();win.focus();return true;}if(op==='insert-command'){if(panelSession!==session||editor.isDestroyed())return false;return editor.webContents.executeJavaScript('window.IIFusion.insert('+JSON.stringify({id:arg.id,name:arg.name})+')');}if(op==='read-icon')return artwork.icon(arg);if(op==='collect-icon'){const result=await fusion.icon(arg,true);return {...result,id:arg,data:await artwork.icon(arg)};}if(op==='read-tooltip')return fusion.tooltip(arg);if(op==='collect-tooltips')return fusion.collectMetadata();if(op==='language-changed')return fusion.reloadLanguage();if(op==='dock')return {available:false,attached:false};return true;},editor);if(panelSession!==session||editor.isDestroyed())return false;if(canResize()){const next=fit(bounds,bounds.width+Math.max(0,699-sidebar)*zoom,area);if(next.width!==bounds.width){editor.setBounds(next);session.resized=true;}}const rect=await editor.webContents.executeJavaScript('window.DeckForgeFusionPanel?.(true)');if(panelSession!==session)return false;setPanelBounds(rect);return true;}catch(e){if(panelSession===session)await closePanel();throw e;}})().finally(()=>{panelOpening=null;});return panelOpening;});
  handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
- if(!selfTest)ha.start();
+ if(!selfTest){ha.start();powerMonitor.on('resume',()=>{if(!quitting)ha.resume();});}
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const testUpdateVersion=()=>app.getVersion().replace(/\d+$/,n=>String(Number(n)+1));
@@ -860,10 +860,19 @@ app.whenReady().then(async()=>{
 
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-ha-url')");
-  const haCalls=[];
-  const mockHA=require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','application/json');if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}if(req.method==='POST'&&req.url.startsWith('/api/services/')){let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{haCalls.push({path:req.url,body:JSON.parse(body)});res.end('[]');});return;}res.end(JSON.stringify(req.url==='/api/states'?[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}]:req.url==='/api/services'?[]:{message:'API running'}));});
-  const haWS=new WebSocketServer({server:mockHA,path:'/api/websocket'});let haPeer;
-  haWS.on('connection',ws=>{haPeer=ws;ws.send(JSON.stringify({type:'auth_required'}));ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='auth'){ws.send(JSON.stringify({type:m.access_token==='ci-ha-token'?'auth_ok':'auth_invalid'}));}else if(m.type==='subscribe_events'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:null}));}else if(m.type==='get_states'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}},{entity_id:'sensor.ci',state:'23',attributes:{friendly_name:'CI temperature',unit_of_measurement:'°C'}},{entity_id:'switch.ci_z',state:'off',attributes:{friendly_name:'Z switch 10'}},{entity_id:'switch.ci_a',state:'off',attributes:{friendly_name:'A switch 2'}},{entity_id:'switch.ci_ko_b',state:'off',attributes:{friendly_name:'발코니등'}},{entity_id:'switch.ci_ko_g10',state:'off',attributes:{friendly_name:'거실등 10'}},{entity_id:'switch.ci_ko_g2',state:'off',attributes:{friendly_name:'거실등 2'}}]}));}});});
+  const haCalls=[],haRows=[{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}},{entity_id:'sensor.ci',state:'23',attributes:{friendly_name:'CI temperature',unit_of_measurement:'°C'}},{entity_id:'switch.ci_z',state:'off',attributes:{friendly_name:'Z switch 10'}},{entity_id:'switch.ci_a',state:'off',attributes:{friendly_name:'A switch 2'}},{entity_id:'switch.ci_ko_b',state:'off',attributes:{friendly_name:'발코니등'}},{entity_id:'switch.ci_ko_g10',state:'off',attributes:{friendly_name:'거실등 10'}},{entity_id:'switch.ci_ko_g2',state:'off',attributes:{friendly_name:'거실등 2'}}];
+  let haPeer,allowHAWS=true,holdHAHTTP=null,haStateReads=0,haSubscriptions=0;
+  const setHAState=state=>{haRows[0].state=state;};
+  const emitHAState=state=>{setHAState(state);haPeer.send(JSON.stringify({type:'event',id:1,event:{data:{entity_id:'switch.ci',new_state:{...haRows[0]}}}}));};
+  const mockHA=require('node:http').createServer((req,res)=>{
+   res.setHeader('Content-Type','application/json');
+   if(req.headers.authorization!=='Bearer ci-ha-token'){res.writeHead(401);res.end('{}');return;}
+   if(req.method==='POST'&&req.url.startsWith('/api/services/')){let body='';req.on('data',chunk=>body+=chunk);req.on('end',()=>{haCalls.push({path:req.url,body:JSON.parse(body)});if(req.url.endsWith('/turn_on'))setHAState('on');else if(req.url.endsWith('/turn_off'))setHAState('off');res.end('[]');});return;}
+   if(req.url==='/api/states'){haStateReads++;const payload=JSON.stringify(haRows);if(holdHAHTTP){const hold=holdHAHTTP;holdHAHTTP=null;hold(()=>res.end(payload));return;}res.end(payload);return;}
+   res.end(JSON.stringify(req.url==='/api/services'?[]:{message:'API running'}));
+  });
+  const haWS=new WebSocketServer({server:mockHA,path:'/api/websocket'});
+  haWS.on('connection',ws=>{haPeer=ws;ws.send(JSON.stringify({type:'auth_required'}));ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='auth'){ws.send(JSON.stringify({type:allowHAWS&&m.access_token==='ci-ha-token'?'auth_ok':'auth_invalid'}));}else if(m.type==='subscribe_events'){haSubscriptions++;ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:null}));}else if(m.type==='get_states'){ws.send(JSON.stringify({type:'result',id:m.id,success:true,result:haRows}));}});});
   await new Promise(ok=>mockHA.listen(0,'127.0.0.1',ok));
   try{
    await run("document.querySelector('#ii-ha-url').value="+JSON.stringify('http://127.0.0.1:'+mockHA.address().port)+";document.querySelector('#ii-ha-token').value='ci-ha-token';document.querySelector('#ii-ha-save').click()");
@@ -894,7 +903,7 @@ app.whenReady().then(async()=>{
    await until("!document.querySelector('dialog.ii-action-dialog')");
    assert(!fs.readFileSync(path.join(app.getPath('userData'),'ha-connection.json'),'utf8').includes('ci-ha-token'));
    await until("window.deckBridge.haInfo().then(x=>x.live===true)");
-   haPeer.send(JSON.stringify({type:'event',id:1,event:{data:{entity_id:'switch.ci',new_state:{entity_id:'switch.ci',state:'on',attributes:{friendly_name:'CI switch'}}}}}));
+   emitHAState('on');
    await until("window.deckBridge.haEntities().then(xs=>xs.some(x=>x.entity_id==='switch.ci'&&x.state==='on'))");
    assert.equal(await run("window.iconLabHAVisual({type:'ha-sensor',title:'온도',settings:{entityId:'sensor.ci'}}).haRows[0].value"),'23 °C');
    assert.equal(await run("window.iconLabHAVisual({type:'ha-toggle',title:'CI',settings:{entityId:'switch.ci'}}).haState"),'on');
@@ -909,13 +918,69 @@ app.whenReady().then(async()=>{
    for(let n=0;n<100&&!haCalls.length;n++)await new Promise(r=>setTimeout(r,50));
    assert.deepEqual(haCalls,[{path:'/api/services/switch/turn_off',body:{entity_id:'switch.ci'}}]);
    await until("window.iiUpdateSafe()");
-   haPeer.send(JSON.stringify({type:'event',id:1,event:{data:{entity_id:'switch.ci',new_state:{entity_id:'switch.ci',state:'off',attributes:{friendly_name:'CI switch'}}}}}));
+   emitHAState('off');
    await until("window.deckBridge.haEntities().then(xs=>xs.some(x=>x.entity_id==='switch.ci'&&x.state==='off'))");
    await run("document.querySelector('#inspector .action-preview-test').click()");
    for(let n=0;n<100&&haCalls.length<2;n++)await new Promise(r=>setTimeout(r,50));
    assert.deepEqual(haCalls[1],{path:'/api/services/switch/turn_on',body:{entity_id:'switch.ci'}});
    await until("window.iiUpdateSafe()");
    console.log('HA_PREVIEW_RUN_OK: saved switch action, actual HTTP off/on requests from preview button');
+   // External changes without a physical or editor action: compare real DOM artwork
+   // and the actual PNG contained in the virtual HID page/key ZIP.
+   const haTestDeck=new TestDeck(),haTestState=await run('JSON.stringify(state)');
+   let releaseHAHTTP=null;
+   try{
+    const slot=await run(`(()=>{const i=state.selected,a=currentPage()[i];if(a?.type!=='ha-toggle')throw Error('missing saved HA switch');const art=color=>{const c=document.createElement('canvas');c.width=c.height=196;const x=c.getContext('2d');x.fillStyle=color;x.fillRect(0,0,196,196);return {kind:'file',value:c.toDataURL('image/png')};};a.settings.sdkStateIcons={off:art('#bb2222'),on:art('#22bb22')};inspectorSession=null;persist();render();return i;})()`);
+    assert(Number.isInteger(slot)&&slot>=0&&slot<13);
+    const {COLUMNS}=require('./lib/constants');const zipSlot=(slot%COLUMNS)+'_'+Math.floor(slot/COLUMNS);
+    const readFrame=async(expected,base)=>{
+     for(let i=0;i<100;i++){
+      for(const bytes of [...haTestDeck.pages.slice(base.pages),...haTestDeck.keys.slice(base.keys)]){
+       const z=await require('jszip').loadAsync(bytes),man=JSON.parse(await z.file('manifest.json').async('string')),name=man[zipSlot]?.ViewParam?.[0]?.Icon;
+       if(name&&(await z.file(name).async('nodebuffer')).equals(expected))return;
+      }
+      await new Promise(r=>setTimeout(r,100));
+     }
+     throw Error('HA external state image missing in virtual HID ZIP');
+    };
+    const mark=()=>({pages:haTestDeck.pages.length,keys:haTestDeck.keys.length});
+    const verify=async(state,base)=>{
+     const visual='window.getD200XDisplayItem(DeckCore.visibleActions(state)['+slot+'],'+slot+')';
+     const layer='document.querySelector("#key-grid [data-index=\\"'+slot+'\\"] .ii-visual")';
+     await until('('+layer+')?.dataset.haState==='+JSON.stringify(state)+'&&('+layer+')?.querySelector(".ii-image")?.getAttribute("src")==='+visual+'.icon.value');
+     const expected=Buffer.from(await run('window.renderDeckKeyImage('+visual+','+slot+')'),'base64');
+     await readFrame(expected,base);return expected;
+    };
+    emitHAState('on');
+    await until("window.deckBridge.haEntities().then(xs=>xs.some(x=>x.entity_id==='switch.ci'&&x.state==='on'))");
+    await deviceHost.attach(haTestDeck);
+    await until("!window.D200XPageEntryPending()");
+    await verify('on',{pages:0,keys:0});
+    let prior=mark();emitHAState('off');const off=await verify('off',prior);
+    prior=mark();emitHAState('on');const on=await verify('on',prior);assert(!off.equals(on));
+    // Delayed HTTP snapshot cannot undo a newer WS event.
+    await ha.refresh();
+    const arrived=new Promise(resolve=>{holdHAHTTP=release=>{releaseHAHTTP=release;resolve();};});
+    const race=ha.refresh();await arrived;
+    prior=mark();emitHAState('off');await verify('off',prior);
+    releaseHAHTTP();releaseHAHTTP=null;await race;
+    assert.equal(ha.entities().find(x=>x.entity_id==='switch.ci').state,'off');
+    // No WS event: reconciliation still updates both images in live mode.
+    prior=mark();const reads=haStateReads;setHAState('on');await verify('on',prior);
+    assert(ha.info().live&&haStateReads>reads);
+    // Disconnect and reject WS authentication; HTTP fallback must remain usable.
+    allowHAWS=false;haPeer.terminate();await until("window.deckBridge.haInfo().then(x=>x.online&&!x.live)");
+    prior=mark();setHAState('off');await verify('off',prior);
+    prior=mark();setHAState('on');await verify('on',prior);
+    assert(!ha.info().live);await until("window.IISettings.statusLabel()==='폴링 연결 (3초)'");
+    allowHAWS=true;const subscriptions=haSubscriptions;ha.resume();
+    await until("window.deckBridge.haInfo().then(x=>x.live)");
+    assert(haSubscriptions>subscriptions);await until("window.IISettings.statusLabel()==='실시간 연결 (WebSocket)'");
+    assert.equal(haCalls.length,2,'external sync must not execute HA service');
+    assert(!fs.readFileSync(logFile,'utf8').includes('ci-ha-token'),'HA token leaked to log');
+    console.log('HA_EXTERNAL_SYNC_OK: DOM ON/OFF + actual HID ZIP, live HTTP reconciliation, stale HTTP protection, WS-off polling, resume subscription');
+   }finally{releaseHAHTTP?.();deviceHost.detach();await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(haTestState)+"));inspectorSession=null;persist();render();true;");}
+
    const sensorLayout=await run(`(async()=>{const rows=[{name:'실외 온도',value:'23 °C'},{name:'실내 습도',value:'42 %'},{name:'에어컨 전력',value:'100 W'}];const item={type:'ha-sensor',sensorDisplay:true,haRows:rows,title:'센서',titleStyle:{visible:true}};const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:196px;height:196px;z-index:-1';document.body.append(host);try{await window.iconLabPaint(host,item,0,false);const reads=host.querySelector('.ii-ha-readings'),initial=reads.getBoundingClientRect().height;item.titleStyle.visible=false;await window.iconLabPaint(host,item,0,false);const expanded=reads.getBoundingClientRect().height,rowsFit=Array.from(reads.children).every(x=>x.scrollHeight<=x.clientHeight+1);const png=await window.renderDeckKeyImage(item,0,false);const image=new Image();image.src='data:image/png;base64,'+png;await image.decode();const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,164,196,26).data;let light=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>150&&pixels[i+1]>150&&pixels[i+2]>150)light++;return {initial,expanded,rowsFit,light,hidden:host.querySelector('.ii-label').hidden};}finally{host.remove();}})()`);
    assert(sensorLayout.hidden&&sensorLayout.expanded>sensorLayout.initial+30&&sensorLayout.rowsFit&&sensorLayout.light>0,JSON.stringify(sensorLayout));
    console.log('HA_SENSOR_FULL_HEIGHT_OK: title hidden, three sensor rows and lower physical bitmap region');

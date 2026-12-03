@@ -7,12 +7,13 @@ function button(label,fn){const b=element('button',label);b.type='button';b.oncl
 function primary(button){button.classList.add('ii-button-primary');return button;}
 function rowButtons(...buttons){const row=element('div',null,'ii-settings-button-row');row.append(...buttons);return row;}
 function statusLabel(s){return s.online?'연결 정상':s.configured?'연결 오류 / 확인 중':'미설정';}
-function update(s){haStatus={configured:!!s.configured,online:!!s.online};for(const x of document.querySelectorAll('[data-ii-ha-status]')){x.dataset.state=haStatus.online?'online':haStatus.configured?'offline':'unset';x.textContent=statusLabel(haStatus);}}
+ function haLabel(s){return s.online?(s.live?'실시간 연결 (WebSocket)':'폴링 연결 (3초)'):statusLabel(s);}
+function update(s){haStatus={configured:!!s.configured,online:!!s.online,live:!!s.live};for(const x of document.querySelectorAll('[data-ii-ha-status]')){x.dataset.state=haStatus.online?'online':haStatus.configured?'offline':'unset';x.textContent=haLabel(haStatus);}}
 window.deckBridge.onHA(update);
 function updateGitHub(s){githubStatus={configured:!!s.configured,online:!!s.online,login:s.login||''};for(const x of document.querySelectorAll('[data-ii-github-status]')){x.dataset.state=s.online?'online':s.configured?'offline':'unset';x.textContent=statusLabel(githubStatus);}}
 function updateFusion(s){fusionStatus={configured:!!s.configured,online:!!s.online};for(const x of document.querySelectorAll('[data-ii-fusion-status]')){x.dataset.state=s.online?'online':s.configured?'offline':'unset';x.textContent=statusLabel(fusionStatus);}}
 window.IISettings={
- update,updateFusion,fusionStatus:()=>({...fusionStatus}),async needsFusion(){const s=await window.deckBridge.fusionInfo();updateFusion(s);return !s.configured;},updateGitHub,githubStatus:()=>({...githubStatus}),async needsGitHub(){const s=await window.deckBridge.githubInfo();updateGitHub(s);return !s.configured;},haStatus:()=>({...haStatus}),statusLabel:()=>statusLabel(haStatus),
+ update,updateFusion,fusionStatus:()=>({...fusionStatus}),async needsFusion(){const s=await window.deckBridge.fusionInfo();updateFusion(s);return !s.configured;},updateGitHub,githubStatus:()=>({...githubStatus}),async needsGitHub(){const s=await window.deckBridge.githubInfo();updateGitHub(s);return !s.configured;},haStatus:()=>({...haStatus}),statusLabel:()=>haLabel(haStatus),
  async needsHA(){const s=await window.deckBridge.haInfo();update(s);return !s.configured;},
  open(page='general',after=null){
   if(active){active.show(page);return;}
@@ -146,14 +147,14 @@ window.IISettings={
     try{const info=await window.deckBridge.githubInfo();if(rev===revision&&dialog.open)showInfo(info);}catch(e){msg.textContent=String(e.message||e);}return;
    }
    if(id!=='ha')return;
-   const msg=element('p','연결 상태 확인 중','hint');msg.setAttribute('role','status');
+   const msg=element('p','연결 상태 확인 중','hint');msg.setAttribute('role','status');msg.dataset.iiHaStatus='';
    const url=element('input');url.type='url';url.id='ii-ha-url';url.placeholder='http://homeassistant.local:8123';
    const token=element('input');token.type='password';token.id='ii-ha-token';token.autocomplete='off';token.placeholder='기존 토큰 유지 시 비워 두세요';
    const field=(label,input)=>{const row=element('label',label);row.append(input);return row;};
-   const save=button('연결 확인 및 저장',async()=>{if(busy)return;busy=true;save.disabled=true;try{const info=await window.deckBridge.haSave({url:url.value,token:token.value});update(info);token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;save.disabled=false;}});save.id='ii-ha-save';
-   const check=button('연결 확인',async()=>{if(busy)return;try{const info=await window.deckBridge.haRefresh();update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}});
-   const legacy=button('기존 연결 가져오기',async()=>{if(busy||!confirm('기존 연결 정보를 복사하시겠습니까? DeckForge I은 변경하지 않습니다.'))return;busy=true;try{const info=await window.deckBridge.haImportLegacy();update(info);url.value=info.url;token.value='';msg.textContent=statusLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}});panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,rowButtons(legacy,check,primary(save)));
-   try{const info=await window.deckBridge.haInfo();if(rev!==revision||!dialog.open)return;url.value=info.url;update(info);msg.textContent=statusLabel(info);}catch(e){msg.textContent=String(e.message||e);}
+   const save=button('연결 확인 및 저장',async()=>{if(busy)return;busy=true;save.disabled=true;try{const info=await window.deckBridge.haSave({url:url.value,token:token.value});update(info);token.value='';msg.textContent=haLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;save.disabled=false;}});save.id='ii-ha-save';
+   const check=button('연결 확인',async()=>{if(busy)return;try{const info=await window.deckBridge.haRefresh();update(info);msg.textContent=haLabel(info);}catch(e){msg.textContent=String(e.message||e);}});
+   const legacy=button('기존 연결 가져오기',async()=>{if(busy||!confirm('기존 연결 정보를 복사하시겠습니까? DeckForge I은 변경하지 않습니다.'))return;busy=true;try{const info=await window.deckBridge.haImportLegacy();update(info);url.value=info.url;token.value='';msg.textContent=haLabel(info);if(info.online&&after)finish();}catch(e){msg.textContent=String(e.message||e);}finally{busy=false;}});panel.append(field('서버 주소',url),field('장기 액세스 토큰',token),msg,rowButtons(legacy,check,primary(save)));
+   try{const info=await window.deckBridge.haInfo();if(rev!==revision||!dialog.open)return;url.value=info.url;update(info);msg.textContent=haLabel(info);}catch(e){msg.textContent=String(e.message||e);}
   }
   for(const [id,label] of Object.entries(names)){if(id==='ha'||id==='update')nav.append(element('hr'));const b=button(label,()=>void show(id));b.dataset.page=id;nav.append(b);}
   active={show};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
