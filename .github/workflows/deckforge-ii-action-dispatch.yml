@@ -6,6 +6,8 @@ on:
       - 'app/deckforge-ii-seal/**'
       - 'test/deckforge-ii-action-dispatch.test.cjs'
       - 'app/deckforge-ii-icon-lab/action-lab.js'
+      - 'app/deckforge-ii-icon-lab/windows-dispatch.cjs'
+      - 'app/deckforge-ii-icon-lab/hotkeys-ii.cjs'
       - 'app/deckforge-ii-icon-lab/prepare.cjs'
       - 'app/deckforge-ii-icon-lab/windows-input.cjs'
       - 'app/deckforge-ii-icon-lab/windows-input.cs'

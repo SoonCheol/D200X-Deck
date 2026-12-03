@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage,shell}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -382,7 +382,7 @@ app.whenReady().then(async()=>{
   const registrationInfo={application:{font:'Arial',language:'en',platform:'windows',platformVersion:require('node:os').release(),version:'7.1.0'},colors:{buttonMouseOverBackgroundColor:'#444444',buttonPressedBackgroundColor:'#555555',buttonPressedBorderColor:'#999999',buttonPressedTextColor:'#ffffff',highlightColor:'#ffffff'},devicePixelRatio:1,devices:[{id:'deckforge-ii-virtual',name:'DeckForge II',size:{columns:5,rows:3},type:0}]};
   const elgatoHost=new ElgatoFleet({WebSocketServer,registrationInfo,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:createBundledNodeResolver(bundledNodeRoot(__dirname))});
   const elgatoManagement={createMixedRouting,openInspector:require('./elgato/inspector-window.cjs').openElgatoInspector,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
-  externalRuntime=createExternalRuntime({userData,elgatoManagement,WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./editor/hotkey-keys.js'),language:'ko',log,showWindows:!selfTest,
+  externalRuntime=createExternalRuntime({userData,elgatoManagement,WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./hotkeys-ii.cjs'),language:'ko',log,showWindows:!selfTest,
    sendHotkey:keys=>selfTest?(log('external-test-hotkey',{keys}),true):windowsAction('send-hotkey',{keys}),
    openExternal:url=>selfTest?(log('external-test-url',{url}),true):shell.openExternal(url),
    openLocal:async(file,url)=>{if(selfTest)return true;if(new URL(url).search)await shell.openExternal(url);else{const error=await shell.openPath(file);if(error)throw Error(error);}return true;},
@@ -523,7 +523,7 @@ app.whenReady().then(async()=>{
   console.log('COMPACT_STARTUP_OK: '+JSON.stringify({actual,workArea}));
   win.setSize(980,preferredHeight);
  }
- windowsAction=require('./editor/lab-windows-actions.cjs')(win,log);
+ windowsAction=require('./windows-dispatch.cjs').createWindowsActions({shell,clipboard});
  if(selfTest){assert.equal(await windowsAction.probe(),true);console.log('II_NATIVE_INPUT_PACKAGED_OK: compiled helper launched and responded without OS input');}
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));

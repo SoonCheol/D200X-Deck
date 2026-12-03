@@ -35,5 +35,7 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/windows-folder.test.cjs
       - name: Compile independent folder helper and validate without opening Explorer
         run: node app/deckforge-ii-icon-lab/windows-folder-verify.cjs
+      - name: Verify independent action dispatcher and hotkeys
+        run: node --test test/deckforge-ii-action-dispatch.test.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs

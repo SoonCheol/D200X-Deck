@@ -2,7 +2,7 @@
 const {app,BrowserWindow}=require('electron'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createExternalRuntime}=require('./external-runtime.cjs'),{createRasterWindow}=require('./device-raster.cjs');
 const {parseState}=require('../deckforge-ii-icon-lab/sdk-state.cjs');
-const hotkeys=require('../deckforge-editor/hotkey-keys.js');
+const hotkeys=require('../deckforge-ii-icon-lab/hotkeys-ii.cjs');
 const root=path.resolve(process.argv.at(-1)),{WebSocketServer}=require(path.join(root,'node_modules','ws'));
 const encoder=require('../host-output-build/node_modules/gifenc');
 const {createDeviceHost,TestDeck}=require('../host-output-build/device-host.cjs');

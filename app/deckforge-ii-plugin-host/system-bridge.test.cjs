@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),path=require('node:path');
-const {UlanziHost}=require('./host.cjs'),{createSystemBridge}=require('./system-bridge.cjs'),hotkeys=require('../deckforge-editor/hotkey-keys.js');
+const {UlanziHost}=require('./host.cjs'),{createSystemBridge}=require('./system-bridge.cjs'),hotkeys=require('../deckforge-ii-icon-lab/hotkeys-ii.cjs');
 const root=path.resolve(process.argv[2]),{WebSocketServer}=require(path.join(root,'node_modules','ws'));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function main(){
