@@ -1,0 +1,12 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "addin",
+  "id": "net.homedisk.deckforge.ii.fusion",
+  "author": "DeckForge II",
+  "description": {
+    "": "Independent authenticated local command bridge"
+  },
+  "version": "0.1.0",
+  "runOnStartup": true,
+  "supportedOS": "windows"
+}

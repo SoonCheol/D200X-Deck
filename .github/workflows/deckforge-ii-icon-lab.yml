@@ -68,5 +68,8 @@ jobs:
           $env:NODE_PATH = Join-Path $deps 'node_modules'
           node --test app/deckforge-ii-icon-lab/page-ii.test.cjs app/deckforge-ii-icon-lab/device-host-ii.test.cjs app/deckforge-ii-icon-lab/icon-pack-ii.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify independent Fusion bridge host and loopback requests
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        run: node --test app/deckforge-ii-icon-lab/fusion-core-ii.test.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
