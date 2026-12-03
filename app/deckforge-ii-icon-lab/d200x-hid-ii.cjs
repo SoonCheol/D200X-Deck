@@ -18,17 +18,17 @@ class Deck extends EventEmitter{
    const api=this.hid||require('node-hid');
    const selected=W.interfacePath(await api.devicesAsync(0x2207,0x0019));
    if(epoch!==this.epoch)return false;
-   const h=await api.HIDAsync.open(selected);
+   const h=await api.HIDAsync.open(selected,{nonExclusive:false});
    if(epoch!==this.epoch){await h.close();return false;}
    this.handle=h;
    h.on('error',e=>{if(this.handle===h)this.fail(e);});
    h.on('data',data=>{
-    if(this.handle!==h||!this.connected)return;
-    const v=W.input(data);if(v?.type==='key')this.emit('key',v.event);
-    if(v?.type==='info'){this.info=v.text;this.publish('D200X 연결됨');}
+    if(this.handle!==h)return;
+    const v=W.input(data);if(v?.type==='key'&&this.connected)this.emit('key',v.event);
+    if(v?.type==='info'){this.info=v.text;if(this.connected)this.publish('D200X 연결됨');}
    });
    try{
-    await this.writeFrames([W.packet(W.COMMAND.INPUT_ENABLE),W.packet(W.COMMAND.INFO)],h,epoch);
+    const handshake=this.writeFrames([W.packet(W.COMMAND.INPUT_ENABLE),W.packet(W.COMMAND.INFO)],h,epoch);this.tail=handshake;await handshake;
     if(this.handle!==h||epoch!==this.epoch)return false;
     this.connected=true;this.publish('D200X 연결됨');return true;
    }catch(e){if(this.handle===h)this.fail(e);throw e;}
@@ -57,7 +57,8 @@ class Deck extends EventEmitter{
   ++this.epoch;const h=this.handle;this.handle=null;this.connected=false;this.info=null;
   const prior=this.tail,closing=this.closing;
   // Do not reopen a handle until pending writes and close have settled.
-  this.closing=Promise.allSettled([prior,closing]).then(async()=>{if(h)await h.close();}).catch(e=>{this.emit('diagnostic',{message:'HID close failed: '+String(e.message||e)});});
+  this.closing=Promise.allSettled([prior,closing]).then(async results=>{if(results[1].status==='rejected')throw results[1].reason;if(h)await h.close();});
+  void this.closing.catch(e=>this.emit('diagnostic',{message:'HID close failed: '+String(e.message||e)}));
   this.publish(message);return this.closing;
  }
  pushPage(zip){return this.enqueue(W.transfer(W.COMMAND.PAGE,zip));}

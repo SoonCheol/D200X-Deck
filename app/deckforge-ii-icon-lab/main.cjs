@@ -456,10 +456,10 @@ app.whenReady().then(async()=>{
  handler('marquee-start',(...args)=>marqueeEncoder.start(...args));handler('marquee-append',(...args)=>marqueeEncoder.append(...args));handler('marquee-finish',id=>marqueeEncoder.finish(id));handler('marquee-abort',id=>marqueeEncoder.abort(id));
  handler('device-sleep',()=>deviceHost.sleep());
  handler('device-display-info',()=>deviceHost.displayPolicy());
- handler('device-display-save',value=>{
+ handler('device-display-save',async value=>{
   const next=validateDisplayPolicy(value),prior=deviceHost.displayPolicy(),tmp=displayFile+'.tmp';
-  try{fs.writeFileSync(tmp,JSON.stringify(next));deviceHost.setDisplayPolicy(next);fs.renameSync(tmp,displayFile);return next;}
-  catch(e){try{fs.rmSync(tmp,{force:true});deviceHost.setDisplayPolicy(prior);}catch{}throw e;}
+  try{fs.writeFileSync(tmp,JSON.stringify(next));await deviceHost.setDisplayPolicy(next);fs.renameSync(tmp,displayFile);return next;}
+  catch(e){try{fs.rmSync(tmp,{force:true});await deviceHost.setDisplayPolicy(prior);}catch{}throw e;}
  });
  handler('device-brightness',value=>deviceHost.brightness(value));
  handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
@@ -1228,7 +1228,7 @@ app.whenReady().then(async()=>{
    const sleepDeck=new TestDeck(),sleepHost=createDeviceHost({send:()=>{},log:()=>{},displayPolicy:{idleSeconds:0,detachSeconds:60}});
    await sleepHost.attach(sleepDeck);
    try{assert.equal(sleepDeck.sleepTimes.at(-1),0);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.equal(sleepDeck.sleepTimes.at(-1),0);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}
-   finally{sleepHost.detach();}
+   finally{await sleepHost.detach();}
    assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection reset, manual sleep/wake, normal disconnect delay, invalid policy rejected');
    console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
    await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
@@ -1290,8 +1290,8 @@ app.whenReady().then(async()=>{
     h2.sync(images,'blank',false,'marquee-ci');await waitFor(()=>d2.keys.length===2);assert.equal(d2.pages.length,1);
     h2.sync(images,'blank',false,'marquee-ci-next');await waitFor(()=>d2.pages.length===2);
     console.log('NATIVE_MARQUEE_GIF_OK: encoder, cache, static PNG, PAGE GIF, independent KEY, page transition (mock HID)');
-   }finally{h2.detach();}
-  }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
+   }finally{await h2.detach();}
+  }finally{await new Promise(ok=>usbHTTP.close(ok));await deviceHost.detach();}
   console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');
   // Original fixture is staged outside userData by CI and is never shipped.
   if(process.env.DF_II_EXTERNAL_TEST_PLUGIN){
@@ -1637,7 +1637,7 @@ app.whenReady().then(async()=>{
      console.log('ELGATO_EDITOR_MANAGEMENT_OK: original Counter archive, shared settings UI, independent approval, original ZIP backup and restore, shared catalogue');
     }
     console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
-   }finally{deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
+   }finally{await deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
   }
   const {centeredBounds,ownedBounds}=require('./external/inspector-window.cjs');
   assert.deepEqual(centeredBounds({x:-1500,y:100,width:980,height:900},{x:-1920,y:0,width:1920,height:1040},420,440),{x:-1220,y:330,width:420,height:440});
