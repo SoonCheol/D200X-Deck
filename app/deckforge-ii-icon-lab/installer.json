@@ -17,7 +17,7 @@
     ],
     "artifactName": "DeckForge-II-${version}-Setup-win-x64.exe",
     "signAndEditExecutable": true,
-    "icon": "editor/app-icon.ico"
+    "icon": "deckforge-ii-icon-lab/editor/app-icon.ico"
   },
   "nsis": {
     "oneClick": true,
@@ -27,9 +27,9 @@
     "createDesktopShortcut": true,
     "runAfterFinish": true,
     "deleteAppDataOnUninstall": false,
-    "installerIcon": "editor/app-icon.ico",
-    "uninstallerIcon": "editor/app-icon.ico",
-    "installerHeaderIcon": "editor/app-icon.ico"
+    "installerIcon": "deckforge-ii-icon-lab/editor/app-icon.ico",
+    "uninstallerIcon": "deckforge-ii-icon-lab/editor/app-icon.ico",
+    "installerHeaderIcon": "deckforge-ii-icon-lab/editor/app-icon.ico"
   },
   "forceCodeSigning": false
 }

@@ -8,7 +8,7 @@ const required=[
  'editor/bundled/DeckForge_IoT_LINE_ON_OFF.streamDeckIconPack','editor/bundled/DeckForge_Logo_Icons_White_Color.streamDeckIconPack',
  'fusion-manager/main.cjs','fusion-manager/fusion-menu-catalog.json',
  'fusion-manager/fusion-command-catalog-final.json','fusion-manager/fusion-command-english-names-v1.json',
- 'ii-input-helper.exe','ii-program-helper.exe','ii-folder-helper.exe','ii-registered-helper.exe',
+ 'qt-color/DeckForgeColor.exe','ii-input-helper.exe','ii-program-helper.exe','ii-folder-helper.exe','ii-registered-helper.exe',
  'elgato-node/20/node.exe','elgato-node/24/node.exe'
 ];
 const missing=required.filter(n=>!fs.existsSync(path.join(lab,n)));

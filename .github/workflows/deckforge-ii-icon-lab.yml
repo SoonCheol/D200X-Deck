@@ -74,5 +74,25 @@ jobs:
       - name: Stage independent II runtime files for packaging audit
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node app/deckforge-ii-icon-lab/stage-ii.cjs runtime
+      - name: Compile Windows helpers into independent runtime stage
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        run: node app/deckforge-ii-icon-lab/stage-native-ii.cjs
+      - name: Stage pinned official Node runtimes
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          & app/deckforge-ii-icon-lab/stage-elgato-node.ps1 -Destination app/deckforge-ii-lab-build/deckforge-ii-icon-lab/elgato-node
+      - name: Install independent runtime dependencies
+        working-directory: app/deckforge-ii-lab-build
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Smoke test staged runtime in actual Electron
+        shell: pwsh
+        run: |
+          $deps = Join-Path $env:RUNNER_TEMP 'ii-runtime-electron'
+          npm install --prefix $deps --no-audit --no-fund --no-save --package-lock=false electron@45.2.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$deps/node_modules/.bin/electron.cmd" app/deckforge-ii-icon-lab/runtime-smoke-electron.cjs app/deckforge-ii-lab-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Require independent II build preparation (publication disabled)
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node app/deckforge-ii-icon-lab/prepare.cjs
