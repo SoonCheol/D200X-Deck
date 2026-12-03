@@ -377,12 +377,12 @@ app.whenReady().then(async()=>{
  // Lazy construction: existing profiles without external actions retain the original path.
  const external=()=>{
   if(externalRuntime)return externalRuntime;
-  const {createExternalRuntime}=require('./external/external-runtime.cjs');
+  const {createExternalRuntime}=require('../deckforge-ii-plugin-host/external-runtime.cjs');
   const {shell,Notification}=require('electron');
-  const userData=app.getPath('userData'),{ElgatoFleet}=require('./elgato/fleet.cjs'),{createElgatoRegistry}=require('./elgato/registry.cjs'),{createMixedRouting}=require('./elgato/mixed-routing.cjs'),{createBundledNodeResolver,bundledNodeRoot}=require('./elgato/node-runtime.cjs');
+  const userData=app.getPath('userData'),{ElgatoFleet}=require('../deckforge-ii-elgato-host/fleet.cjs'),{createElgatoRegistry}=require('../deckforge-ii-elgato-host/registry.cjs'),{createMixedRouting}=require('../deckforge-ii-elgato-host/mixed-routing.cjs'),{createBundledNodeResolver,bundledNodeRoot}=require('../deckforge-ii-elgato-host/node-runtime.cjs');
   const registrationInfo={application:{font:'Arial',language:'en',platform:'windows',platformVersion:require('node:os').release(),version:'7.1.0'},colors:{buttonMouseOverBackgroundColor:'#444444',buttonPressedBackgroundColor:'#555555',buttonPressedBorderColor:'#999999',buttonPressedTextColor:'#ffffff',highlightColor:'#ffffff'},devicePixelRatio:1,devices:[{id:'deckforge-ii-virtual',name:'DeckForge II',size:{columns:5,rows:3},type:0}]};
   const elgatoHost=new ElgatoFleet({WebSocketServer,registrationInfo,settingsFile:path.join(userData,'elgato-plugin-settings.json'),resolveNode:createBundledNodeResolver(bundledNodeRoot(__dirname))});
-  const elgatoManagement={createMixedRouting,openInspector:require('./elgato/inspector-window.cjs').openElgatoInspector,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
+  const elgatoManagement={createMixedRouting,openInspector:require('../deckforge-ii-elgato-host/inspector-window.cjs').openElgatoInspector,engine:{host:elgatoHost,registry:createElgatoRegistry({userData,host:elgatoHost}),visuals:elgatoHost.visuals}};
   externalRuntime=createExternalRuntime({userData,elgatoManagement,WebSocketServer,BrowserWindow,dialog,parent:()=>win,parseState:SDKState.parseState,encoder:require('gifenc'),hotkeys:require('./hotkeys-ii.cjs'),language:'ko',log,showWindows:!selfTest,
    sendHotkey:keys=>selfTest?(log('external-test-hotkey',{keys}),true):windowsAction('send-hotkey',{keys}),
    openExternal:url=>selfTest?(log('external-test-url',{url}),true):shell.openExternal(url),
@@ -511,12 +511,12 @@ app.whenReady().then(async()=>{
  // Verify the real startup geometry before enlarging the hidden test window
  // for the existing full-height interaction suite.
  if(selfTest){
-  const {createBundledNodeResolver:resolveBundledNode,bundledNodeRoot:physicalNodeRoot}=require('./elgato/node-runtime.cjs');
+  const {createBundledNodeResolver:resolveBundledNode,bundledNodeRoot:physicalNodeRoot}=require('../deckforge-ii-elgato-host/node-runtime.cjs');
   assert.equal(physicalNodeRoot(path.join(__dirname,'app.asar')),path.join(__dirname,'app.asar.unpacked','elgato-node'));
   const bundledNode=resolveBundledNode(physicalNodeRoot(__dirname));
   assert.equal(bundledNode(20).nodeMajor,20);assert.equal(bundledNode(24).nodeMajor,24);assert.throws(()=>bundledNode(22),/Unsupported declared/);
-  assert.equal(typeof require('./elgato/fleet.cjs').ElgatoFleet,'function');
-  assert.equal(typeof require('./elgato/mixed-routing.cjs').createMixedRouting,'function');
+  assert.equal(typeof require('../deckforge-ii-elgato-host/fleet.cjs').ElgatoFleet,'function');
+  assert.equal(typeof require('../deckforge-ii-elgato-host/mixed-routing.cjs').createMixedRouting,'function');
   console.log('ELGATO_BUNDLED_NODE_OK: exact official x64 Node 20 and 24, staged production modules');
   const actual=win.getBounds();assert.equal(actual.height,height,'Compact startup height');
   assert.equal(actual.width,width,'Compact startup width');
@@ -1515,7 +1515,7 @@ app.whenReady().then(async()=>{
 
     // The actual unchanged official Counter is staged outside userData by CI.
     if(process.env.DF_II_ELGATO_TEST_PLUGIN){
-     const original=process.env.DF_II_ELGATO_TEST_PLUGIN,meta=require('./elgato/host.cjs').inspectNodePackage(original),uuid=meta.manifest.UUID;
+     const original=process.env.DF_II_ELGATO_TEST_PLUGIN,meta=require('../deckforge-ii-elgato-host/host.cjs').inspectNodePackage(original),uuid=meta.manifest.UUID;
      const originalZip=new JSZip();
      function add(dir,relative){for(const ent of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,ent.name),name=relative+'/'+ent.name;if(ent.isDirectory())add(file,name);else if(ent.isFile())originalZip.file(name,fs.readFileSync(file));else throw Error('Invalid original Counter entry');}}
      add(original,path.basename(original));
@@ -1640,7 +1640,7 @@ app.whenReady().then(async()=>{
     console.log('EXTERNAL_EDITOR_IPC_OK: original installed SDK, main/preload, single device host PAGE/KEY, physical event routing, remove');
    }finally{await deviceHost.detach();await externalRuntime.close();externalRuntime=null;externalPage=null;}
   }
-  const {centeredBounds,ownedBounds}=require('./external/inspector-window.cjs');
+  const {centeredBounds,ownedBounds}=require('../deckforge-ii-plugin-host/inspector-window.cjs');
   assert.deepEqual(centeredBounds({x:-1500,y:100,width:980,height:900},{x:-1920,y:0,width:1920,height:1040},420,440),{x:-1220,y:330,width:420,height:440});
   assert.deepEqual(ownedBounds(win,420,440),centeredBounds(win.getBounds(),screen.getDisplayMatching(win.getBounds()).workArea,420,440));
   console.log('OWNED_WINDOW_POSITION_OK: editor monitor, negative coordinates and work area');

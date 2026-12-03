@@ -31,7 +31,7 @@ async function installPluginPackage(file,tempRoot,install){
   return {entry,parts};
  });
  const roots=new Set(rows.map(r=>r.parts[0]));
- if((roots.size===1&&[...roots][0].endsWith('.sdPlugin'))||/\.streamDeckPlugin$/i.test(file))return require('./elgato/archive.cjs').installElgatoArchive(file,tempRoot,install,JSZip);
+ if((roots.size===1&&[...roots][0].endsWith('.sdPlugin'))||/\.streamDeckPlugin$/i.test(file))return require('../deckforge-ii-elgato-host/archive.cjs').installElgatoArchive(file,tempRoot,install,JSZip);
  const nested=roots.size===1&&[...roots][0].endsWith('.ulanziPlugin');
  const folder=nested?[...roots][0]:path.basename(file).replace(/\.zip$/i,'');
  if(!folder.endsWith('.ulanziPlugin')||partsOf(folder).length!==1)throw Error('원본 .ulanziPlugin 폴더를 포함한 ZIP을 선택하세요.');

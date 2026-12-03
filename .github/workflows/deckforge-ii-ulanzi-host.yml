@@ -27,6 +27,8 @@ jobs:
         run: node --test app/deckforge-ii-seal/verify.test.cjs
       - name: Enforce DeckForge I seal before execution
         run: node app/deckforge-ii-seal/verify.cjs
+      - name: Stage existing II device transport for output test
+        run: node app/deckforge-ii-plugin-host/stage-device-output.cjs
       - run: node --check app/deckforge-ii-plugin-host/host.cjs
       - run: node --check app/deckforge-ii-plugin-host/host.test.cjs
       - run: node test/fixtures/ulanzi-reference/stage.cjs host-reference
@@ -68,8 +70,6 @@ jobs:
         run: |
           & $env:II_ELECTRON_TEST_EXE app/deckforge-ii-plugin-host/html-main-electron.test.cjs official-ulanzi-sdk/UlanziDeckSimulator/plugins/com.ulanzi.analogclock.ulanziPlugin host-reference/com.deckforge.reference.probe.ulanziPlugin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Stage existing II device transport for output test
-        run: node app/deckforge-ii-plugin-host/stage-device-output.cjs
       - name: Install pinned II image dependencies
         working-directory: app/host-output-build
         run: npm install --omit=dev --ignore-scripts --no-audit --no-fund

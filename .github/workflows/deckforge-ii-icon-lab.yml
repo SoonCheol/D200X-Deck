@@ -71,5 +71,8 @@ jobs:
       - name: Verify independent Fusion bridge host and loopback requests
         if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/fusion-core-ii.test.cjs
+      - name: Stage independent II runtime files for packaging audit
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        run: node app/deckforge-ii-icon-lab/stage-ii.cjs runtime
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs
