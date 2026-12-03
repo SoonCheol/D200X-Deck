@@ -26,7 +26,7 @@ fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'
 // Restore the existing native OLE drop bridge only in the II staging tree.
 for(const n of ['native-drop-host.cjs','native-drop-helper.cs','build-native-drop-helper.cjs'])fs.copyFileSync(path.join(src,n),path.join(ed,n));
 const dropHelper=path.join(ed,'native-drop-helper.cs');
-let dropSource=fs.readFileSync(dropHelper,'utf8');
+let dropSource=fs.readFileSync(dropHelper,'utf8').replace(/\r\n/g,'\n');
 dropSource=replace(dropSource,'      string ext=Path.GetExtension(path).ToLowerInvariant();\n      return ext==".exe"||ext==".lnk"||ext==".bat"||ext==".cmd" ? new {kind="path",value=path,name=name}:null;','      return new {kind="path",value=path,name=name};');
 dropSource=replace(dropSource,'      Inspect.SelfTest();','      Inspect.SelfTest();\n      string ordinary=Path.GetTempFileName();\n      try {if(FromValues(ordinary,null,null,null,null)==null)throw new Exception("Ordinary file drop rejected");} finally {File.Delete(ordinary);}');
 fs.writeFileSync(dropHelper,dropSource);
