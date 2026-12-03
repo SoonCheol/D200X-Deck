@@ -51,3 +51,7 @@ if(process.env.DF_II_PROGRAM_STAGE){
  });
  test('program module is staged beside its native helper destination',()=>{assert.equal(typeof require(path.join(stage,'windows-program.cjs')).createProgramActions,'function');assert.equal(require(path.join(stage,'windows-program.cjs')).helperPath(),path.join(stage,'ii-program-helper.exe'));});
 }
+
+test('new foreground window can report verified focus with duplicate prevention disabled',async()=>{const {run}=fixture({request:async()=> 'FOCUSED'});assert.equal(await run('open-application',launch({preventDuplicate:false,foreground:true})),true);});
+test('WindowsApps alias path stays intact for native identity verification',async()=>{const localAppData='C:\\Users\\Test\\AppData\\Local',filePath=localAppData+'\\Microsoft\\WindowsApps\\notepad.exe';const {run,calls}=fixture({localAppData,lstat:async()=>({isFile:()=>true,isSymbolicLink:()=>false}),realpath:async x=>{if(x===filePath)throw Error('alias cannot resolve');return x;}});await run('open-application',launch({filePath}));await run('close-local-app',{filePath,force:false});assert.equal(calls[0].file,filePath);assert.equal(calls[1].file,filePath);});
+test('unknown alias identity never triggers a second launch',async()=>{let n=0;const {run}=fixture({request:async()=>{n++;throw Error('ALIAS_IDENTITY_UNCONFIRMED');}});await assert.rejects(run('open-application',launch()),/ALIAS_IDENTITY_UNCONFIRMED/);assert.equal(n,1);});

@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs/promises'),path=require('node:path');
 const {createProgramActions,nativeRequest}=require('./windows-program.cjs');
 const dir=process.env.II_PROGRAM_TEST_DIR;
-test('Windows EXE launch, duplicate suppression, graceful and force close, full-path isolation',{skip:process.platform!=='win32'||!dir},async()=>{
+test('Windows EXE launch, duplicate suppression, graceful and force close, full-path isolation',{skip:process.platform!=='win32'||!dir},async(t)=>{
  const source=path.join(dir,'ii-program-probe.exe'),a=path.join(dir,'a'),b=path.join(dir,'b');
  await fs.mkdir(a,{recursive:true});await fs.mkdir(b,{recursive:true});
  const x=path.join(a,'ii-program-probe.exe'),y=path.join(b,'ii-program-probe.exe');
@@ -33,8 +33,32 @@ test('Windows EXE launch, duplicate suppression, graceful and force close, full-
  try{
   await open(x);await confirmStart(a);
   await Promise.all([open(x),open(x)]);assert.equal((await read(a)).trim().split(/\r?\n/).length,1);
-  await open(y);await confirmStart(b);
+  // A real interactive desktop may be absent on a Windows CI worker.
+  // Never treat a skipped foreground scenario as a foreground success.
+  const focusState=await waitFile(a,'focus.txt');
+  if(focusState.startsWith('unavailable')){
+   t.diagnostic('II_PROGRAM_FOREGROUND_UNVERIFIED: no foreground HWND in CI desktop');
+   await open(y);await confirmStart(b);
+  }else{
+   const focusOpen=filePath=>run('open-application',{filePath,target:'file',args:'"space value" 테스트',foreground:true,preventDuplicate:true});
+   const waitFocus=async(d,wanted)=>{
+    for(let i=0;i<100;i++){try{if((await fs.readFile(path.join(d,'focus.txt'),'utf8'))===wanted)return;}catch(e){if(e.code!=='ENOENT'&&e.code!=='EBUSY')throw e;}await new Promise(r=>setTimeout(r,50));}
+    throw Error('Foreground probe mismatch: '+wanted);
+   };
+   await focusOpen(y);await confirmStart(b);await waitFocus(b,'foreground|normal');
+   await fs.writeFile(path.join(a,'minimize.txt'),'minimize');
+   await waitFocus(a,'background|minimized');
+   await focusOpen(x);await waitFocus(a,'foreground|normal');
+   assert.equal((await read(a)).trim().split(/\r?\n/).length,1,'restore must not create duplicate');
+   await focusOpen(y);await waitFocus(b,'foreground|normal');
+   assert.equal((await read(b)).trim().split(/\r?\n/).length,1,'focus must not create duplicate');
+   t.diagnostic('II_PROGRAM_FOREGROUND_OK: new launch, competing window, minimized restore, duplicate suppression');
+  }
+  await run('open-application',{filePath:x,target:'file',args:'--background',foreground:false,preventDuplicate:false});
+  for(let i=0;i<100&&(await read(a)).trim().split(/\r?\n/).length<2;i++)await new Promise(r=>setTimeout(r,50));
+  assert.equal((await read(a)).trim().split(/\r?\n/).length,2,'background peer started');
   await close(x,false);assert.equal(await waitFile(a,'closed.txt'),'normal');
+  await close(x,true);
   const yPid=Number((await read(b)).split('|')[0]);assert.doesNotThrow(()=>process.kill(yPid,0));
   await close(y,true);await assert.rejects(fs.stat(path.join(b,'closed.txt')),e=>e.code==='ENOENT');
   assert.throws(()=>process.kill(yPid,0),e=>e.code==='ESRCH');

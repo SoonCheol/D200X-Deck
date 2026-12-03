@@ -11,14 +11,14 @@ function helperPath(directory=__dirname){
 function nativeRequest(request,{exe=helperPath(),execute=execFile}={}){
  const payload=[request.file,request.args||'',request.cwd||''].map(x=>Buffer.from(x,'utf8').toString('base64')).join('\n')+'\n';
  return new Promise((resolve,reject)=>{
-  const child=execute(exe,[request.mode,request.foreground?'1':'0',request.preventDuplicate?'1':'0',String(process.pid)],{windowsHide:true,timeout:12000,maxBuffer:65536,encoding:'utf8',shell:false},(error,stdout,stderr)=>{
+  const child=execute(exe,[request.mode,request.foreground?'1':'0',request.preventDuplicate?'1':'0',String(process.pid)],{windowsHide:true,timeout:20000,maxBuffer:65536,encoding:'utf8',shell:false},(error,stdout,stderr)=>{
    if(error){reject(Error(String(stderr||'').trim()||error.message));return;}
    resolve(String(stdout).trim());
   });
   child.stdin.on('error',reject);child.stdin.end(payload);
  });
 }
-function createProgramActions({platform=process.platform,stat=fs.stat,realpath=fs.realpath,shell,request=nativeRequest,ownExe=process.execPath}={}){
+function createProgramActions({platform=process.platform,stat=fs.stat,realpath=fs.realpath,lstat=fs.lstat,localAppData=process.env.LOCALAPPDATA,shell,request=nativeRequest,ownExe=process.execPath}={}){
  const pending=new Map();
  function queue(key,task){
   const current=(pending.get(key)||Promise.resolve()).catch(()=>{}).then(task);
@@ -35,8 +35,19 @@ function createProgramActions({platform=process.platform,stat=fs.stat,realpath=f
    if(link.cwd)cwd=validatePath(link.cwd);
   }
   if(!/\.exe$/i.test(selected))throw Error('프로그램 실행·종료에는 EXE를 지정하세요.');
-  if(!(await stat(selected)).isFile())throw Error('실행 파일이 아닙니다.');
-  const canonical=validatePath(await realpath(selected));
+  const aliasRoot=localAppData?path.win32.join(localAppData,'Microsoft','WindowsApps')+'\\':'';
+  const isAlias=aliasRoot&&path.win32.normalize(selected).toLowerCase().startsWith(aliasRoot.toLowerCase());
+  let canonical;
+  if(isAlias){
+   // realpath may fail or erase the app execution alias identity. Native code
+   // must independently validate its reparse data before matching processes.
+   const info=await lstat(selected);
+   if(!info.isFile()&&!info.isSymbolicLink())throw Error('실행 파일이 아닙니다.');
+   canonical=selected;
+  }else{
+   if(!(await stat(selected)).isFile())throw Error('실행 파일이 아닙니다.');
+   canonical=validatePath(await realpath(selected));
+  }
   if(!/\.exe$/i.test(canonical))throw Error('실행 파일 경로를 확인할 수 없습니다.');
   let own=ownExe;try{own=await realpath(ownExe);}catch{}
   if(eq(canonical,own))throw Error('현재 편집기 실행 파일은 제어할 수 없습니다.');
@@ -52,7 +63,7 @@ function createProgramActions({platform=process.platform,stat=fs.stat,realpath=f
    const foreground=a.foreground!==false,preventDuplicate=a.preventDuplicate!==false;
    return queue(p.file.toLowerCase(),async()=>{
     const result=await request({...p,mode:'open',foreground,preventDuplicate});
-    if(result==='STARTED'||(preventDuplicate&&result===(foreground?'FOCUSED':'PRESENT')))return true;
+    if(result==='STARTED'||(foreground&&result==='FOCUSED')||(preventDuplicate&&!foreground&&result==='PRESENT'))return true;
     throw Error('프로그램 실행 결과 미확인: '+result);
    });
   }

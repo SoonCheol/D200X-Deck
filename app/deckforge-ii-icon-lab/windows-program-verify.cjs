@@ -7,6 +7,8 @@ try{
  for(const [source,exe,flags] of [['windows-program-native.cs','ii-program-helper.exe',['/target:exe']],['windows-program-probe.cs','ii-program-probe.exe',['/target:winexe','/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll']]]){
   execFileSync(csc,['/nologo','/platform:x64','/optimize+','/codepage:65001',...flags,'/out:'+path.join(out,exe),path.join(__dirname,source)],{stdio:'inherit'});
  }
+ const identity=execFileSync(path.join(out,'ii-program-helper.exe'),['--validate'],{encoding:'utf8',windowsHide:true});
+ if(identity.trim()!=='II_PROGRAM_IDENTITY_OK')throw Error('Native identity verification failed');console.log(identity.trim());
  execFileSync(process.execPath,['--test',path.join(__dirname,'windows-program.integration.test.cjs')],{stdio:'inherit',env:{...process.env,II_PROGRAM_TEST_DIR:out}});
  if(process.argv[2]){
   const stage=path.resolve(process.argv[2]);if(!fs.statSync(stage).isDirectory()||!fs.statSync(path.join(stage,'windows-program.cjs')).isFile())throw Error('Program module stage missing');
