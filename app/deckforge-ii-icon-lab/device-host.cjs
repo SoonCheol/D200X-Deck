@@ -62,7 +62,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
  async function attach(fakeDeck=null){
   if(transport||attaching)return status();
   const mine=++generation;attaching=true;paused=false;send('status',status());
-  try{if(retiring)await retiring;if(mine!==generation)return status();if(!fakeDeck){const conflicts=await check();if(mine!==generation)return status();if(conflicts.length)throw Error('먼저 기존 DeckForge 및 Ulanzi Studio를 종료하세요: '+conflicts.join(', '));}}catch(e){if(mine===generation)detach(String(e.message||e));throw e;}
+  try{if(retiring)await retiring;if(mine!==generation)return status();if(!fakeDeck){const conflicts=await check();if(mine!==generation)return status();if(conflicts.length)throw Error('먼저 기존 DeckForge 및 Ulanzi Studio를 종료하세요: '+conflicts.join(', '));}}catch(e){if(mine===generation)await detach(String(e.message||e)).catch(()=>{});throw e;}
   if(mine!==generation)return status();attaching=false;
   const deck=fakeDeck||createDeck();
   if(!fakeDeck){const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
