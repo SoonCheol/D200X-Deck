@@ -20,22 +20,31 @@ jobs:
       - name: Verify DeckForge I seal tests
         run: node --test app/deckforge-ii-seal/verify.test.cjs
       - name: Enforce DeckForge I seal before execution
+        id: seal
         run: node app/deckforge-ii-seal/verify.cjs
       - name: Verify independent file association dispatch
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/windows-file-open.test.cjs
       - name: Verify independent program requests
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/windows-program.test.cjs
       - name: Compile independent program helper and exercise real Windows processes
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node app/deckforge-ii-icon-lab/windows-program-verify.cjs
       - name: Verify independent registered app requests
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/windows-registered-app.test.cjs
       - name: Compile independent registered app helper and check non-launching protocol
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node app/deckforge-ii-icon-lab/windows-registered-verify.cjs
       - name: Verify independent folder requests and local path routing
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test app/deckforge-ii-icon-lab/windows-folder.test.cjs
       - name: Compile independent folder helper and validate without opening Explorer
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node app/deckforge-ii-icon-lab/windows-folder-verify.cjs
       - name: Verify independent action dispatcher and hotkeys
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
         run: node --test test/deckforge-ii-action-dispatch.test.cjs
       - name: Require independent II build preparation (publication disabled)
         run: node app/deckforge-ii-icon-lab/prepare.cjs

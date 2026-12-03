@@ -13,13 +13,28 @@ test('Windows EXE launch, duplicate suppression, graceful and force close, full-
  const open=filePath=>run('open-application',{filePath,target:'file',args:'"space value" 테스트',foreground:false,preventDuplicate:true});
  const close=(filePath,force)=>run('close-local-app',{filePath,force});
  const marker=d=>path.join(d,'started.txt');
- const wait=async predicate=>{for(let i=0;i<100;i++){try{if(await predicate())return;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('Probe timeout');};
  const read=d=>fs.readFile(marker(d),'utf8');
+ const waitFile=async(d,name)=>{
+  const file=path.join(d,name);
+  for(let i=0;i<150;i++){
+   try{return await fs.readFile(file,'utf8');}catch(e){if(e.code!=='ENOENT')throw e;}
+   try{const error=await fs.readFile(path.join(d,'error.txt'),'utf8');throw Error('Probe exception: '+error);}catch(e){if(e.code!=='ENOENT')throw e;}
+   await new Promise(r=>setTimeout(r,100));
+  }
+  throw Error('Probe timeout: '+file+'; files: '+(await fs.readdir(d)).join(', '));
+ };
+ const confirmStart=async d=>{
+  const row=(await waitFile(d,'started.txt')).trim().split('|');
+  assert.match(row[0],/^\d+$/,'process ID');
+  assert.equal((await fs.realpath(row[1])).toLowerCase(),(await fs.realpath(d)).toLowerCase(),'working directory');
+  assert.equal(row[2],'space value;테스트','command-line arguments');
+  assert.equal(await waitFile(d,'shown.txt'),'shown','interactive window');
+ };
  try{
-  await open(x);await wait(async()=> (await read(a)).includes('|'+a+'|space value;테스트'));
+  await open(x);await confirmStart(a);
   await Promise.all([open(x),open(x)]);assert.equal((await read(a)).trim().split(/\r?\n/).length,1);
-  await open(y);await wait(async()=> (await read(b)).includes('|'+b+'|space value;테스트'));
-  await close(x,false);await wait(async()=> (await fs.readFile(path.join(a,'closed.txt'),'utf8'))==='normal');
+  await open(y);await confirmStart(b);
+  await close(x,false);assert.equal(await waitFile(a,'closed.txt'),'normal');
   const yPid=Number((await read(b)).split('|')[0]);assert.doesNotThrow(()=>process.kill(yPid,0));
   await close(y,true);await assert.rejects(fs.stat(path.join(b,'closed.txt')),e=>e.code==='ENOENT');
   assert.throws(()=>process.kill(yPid,0),e=>e.code==='ESRCH');

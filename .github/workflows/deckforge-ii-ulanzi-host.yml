@@ -38,33 +38,23 @@ jobs:
       - run: node app/deckforge-ii-plugin-host/page-router.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - run: node app/deckforge-ii-plugin-host/system-bridge.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
       - run: node app/deckforge-ii-plugin-host/picker-protocol.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
-      - name: Install existing Electron dependencies
-        working-directory: app
-        run: npm ci
+      - name: Install independent Electron test runtime
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'ii-electron-test'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          npm install --prefix $dir --no-audit --no-fund --no-save --package-lock=false electron@45.2.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "II_ELECTRON_TEST_EXE=$dir/node_modules/.bin/electron.cmd" >> $env:GITHUB_ENV
       - name: Verify original HTML inspector in Electron
         shell: pwsh
         run: |
-          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/inspector-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Stage existing II device transport for output test
-        run: node app/deckforge-ii-plugin-host/stage-device-output.cjs
-      - name: Install pinned II image dependencies
-        working-directory: app/host-output-build
-        run: npm install --omit=dev --ignore-scripts --no-audit --no-fund
-      - name: Verify original GIF and existing PAGE/KEY transport
-        shell: pwsh
-        run: |
-          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/device-output-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          & $env:II_ELECTRON_TEST_EXE app/deckforge-ii-plugin-host/inspector-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify independent HTML popup and picker adapter
         shell: pwsh
         run: |
-          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/window-services-electron.test.cjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify unified runtime against existing device host
-        shell: pwsh
-        run: |
-          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/external-runtime-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          & $env:II_ELECTRON_TEST_EXE app/deckforge-ii-plugin-host/window-services-electron.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Checkout pinned official HTML example
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -76,5 +66,20 @@ jobs:
       - name: Verify unchanged official Analog Clock HTML main
         shell: pwsh
         run: |
-          & app/node_modules/.bin/electron.cmd app/deckforge-ii-plugin-host/html-main-electron.test.cjs official-ulanzi-sdk/UlanziDeckSimulator/plugins/com.ulanzi.analogclock.ulanziPlugin host-reference/com.deckforge.reference.probe.ulanziPlugin
+          & $env:II_ELECTRON_TEST_EXE app/deckforge-ii-plugin-host/html-main-electron.test.cjs official-ulanzi-sdk/UlanziDeckSimulator/plugins/com.ulanzi.analogclock.ulanziPlugin host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Stage existing II device transport for output test
+        run: node app/deckforge-ii-plugin-host/stage-device-output.cjs
+      - name: Install pinned II image dependencies
+        working-directory: app/host-output-build
+        run: npm install --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Verify original GIF and existing PAGE/KEY transport
+        shell: pwsh
+        run: |
+          & $env:II_ELECTRON_TEST_EXE app/deckforge-ii-plugin-host/device-output-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify unified runtime against existing device host
+        shell: pwsh
+        run: |
+          & $env:II_ELECTRON_TEST_EXE app/deckforge-ii-plugin-host/external-runtime-electron.test.cjs host-reference/com.deckforge.reference.probe.ulanziPlugin
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

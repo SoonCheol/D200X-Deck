@@ -84,8 +84,18 @@ internal static class ProgramControl {
     }
     static string Launch(string file,string args,string cwd){
         if(!Directory.Exists(cwd))throw new DirectoryNotFoundException("Working directory missing");
-        var info=new ProcessStartInfo(file,args){UseShellExecute=true,WorkingDirectory=cwd};
-        using(Process started=Process.Start(info)){
+        // Direct process creation gives the child the requested working directory.
+        // Only ERROR_ELEVATION_REQUIRED proves that a direct start did not occur
+        // and permits asking Windows Shell to present its normal UAC prompt.
+        var info=new ProcessStartInfo(file,args){UseShellExecute=false,WorkingDirectory=cwd};
+        Process started;
+        try{started=Process.Start(info);}
+        catch(System.ComponentModel.Win32Exception e){
+            if(e.NativeErrorCode!=740)throw;
+            info.UseShellExecute=true;
+            started=Process.Start(info);
+        }
+        using(started){
             if(started==null)return "LAUNCH_UNCONFIRMED";
             return "STARTED";
         }
