@@ -25,6 +25,15 @@ internal static class RegisteredAppControl {
 
     delegate bool Visitor(IntPtr hwnd, IntPtr state);
     [DllImport("user32.dll", SetLastError = true)] static extern bool EnumWindows(Visitor visitor, IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr hwnd, Visitor visitor, IntPtr state);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder value, int size);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [StructLayout(LayoutKind.Sequential)] struct KeyboardInput { public ushort vk, scan; public uint flags, time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] struct Input {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public KeyboardInput key;
+    }
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -90,7 +99,11 @@ internal static class RegisteredAppControl {
         return GetPackageFamilyName(handle, ref n, family) == 0 && Equal(family.ToString(), id.Substring(0, bang));
     }
     static bool? Elevated(IntPtr handle) {
-        IntPtr token; if (!OpenProcessToken(handle, 8, out token)) return null;
+        IntPtr token;
+        if (!OpenProcessToken(handle, 8, out token)) {
+            // TOKEN_QUERY can be denied by the token DACL; ERROR_ACCESS_DENIED is not proof of elevation.
+            return null;
+        }
         try { int value, needed; return GetTokenInformation(token, 20, out value, 4, out needed) ? (bool?)(value != 0) : null; }
         finally { CloseHandle(token); }
     }
@@ -108,51 +121,122 @@ internal static class RegisteredAppControl {
     static bool Live(Match m) { return WaitForSingleObject(m.Handle, 0) == Waiting; }
     static bool Owns(Match m, IntPtr hwnd) { uint pid; GetWindowThreadProcessId(hwnd, out pid); return Live(m) && pid == (uint)m.Pid; }
 
-    static bool Eligible(IntPtr hwnd) {
+    static bool AllowedCloak(int cloaked, bool forFocus) {
+        // App cloak may be recoverable. Never pull a shell-cloaked (e.g. another virtual desktop)
+        // or inherited-cloaked window to the foreground.
+        return cloaked == 0 || (forFocus && cloaked == 1);
+    }
+    static bool Eligible(IntPtr hwnd, bool forFocus = false) {
         if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return false;
         long flags = GetWindowLongPtr(hwnd, -20).ToInt64(); int cloaked;
-        return ((flags & 0x80) == 0 || (flags & 0x40000) != 0) && (flags & 0x08000000) == 0 && DwmGetWindowAttribute(hwnd, 14, out cloaked, 4) == 0 && cloaked == 0;
+        return ((flags & 0x80) == 0 || (flags & 0x40000) != 0) && (flags & 0x08000000) == 0 && DwmGetWindowAttribute(hwnd, 14, out cloaked, 4) == 0 && AllowedCloak(cloaked, forFocus);
     }
-    static bool Fresh(Match match, IntPtr hwnd) {
-        if (!Owns(match, hwnd) || !Eligible(hwnd)) return false;
-        if (match.Terminal) return ProcessMatches(match.Handle, match.Id);
+    static bool ClassIs(IntPtr hwnd, string name) {
+        var value = new StringBuilder(256);
+        return GetClassName(hwnd, value, value.Capacity) != 0 && Equal(value.ToString(), name);
+    }
+    static bool FrameOwns(Match match, IntPtr hwnd) {
+        if (match.Terminal || !Live(match) || !ProcessMatches(match.Handle, match.Id) || !ClassIs(hwnd, "ApplicationFrameWindow")) return false;
+        uint framePid; GetWindowThreadProcessId(hwnd, out framePid);
+        if (framePid == 0 || framePid == (uint)match.Pid) return false;
+        IntPtr frame = OpenProcess(Query | Sync, false, (int)framePid);
+        if (frame == IntPtr.Zero) return false;
+        try {
+            int size = 32768; var image = new StringBuilder(size);
+            string expected = Path.Combine(Environment.SystemDirectory, "ApplicationFrameHost.exe");
+            if (WaitForSingleObject(frame, 0) != Waiting || !QueryFullProcessImageName(frame, 0, image, ref size) || !Equal(image.ToString(), expected)) return false;
+            bool found = false;
+            EnumChildWindows(hwnd, delegate(IntPtr child, IntPtr state) {
+                uint childPid; GetWindowThreadProcessId(child, out childPid);
+                if (childPid == (uint)match.Pid && ClassIs(child, "Windows.UI.Core.CoreWindow")) { found = true; return false; }
+                return true;
+            }, IntPtr.Zero);
+            uint currentPid; GetWindowThreadProcessId(hwnd, out currentPid);
+            return found && currentPid == framePid && Live(match) && WaitForSingleObject(frame, 0) == Waiting;
+        } finally { CloseHandle(frame); }
+    }
+    static bool Fresh(Match match, IntPtr hwnd, bool forFocus = false) {
+        if (!Eligible(hwnd, forFocus)) return false;
+        bool owns = Owns(match, hwnd);
+        if (match.Terminal) return owns && ProcessMatches(match.Handle, match.Id);
         string windowId = WindowId(hwnd);
-        return windowId != null ? Equal(windowId, match.Id) : ProcessMatches(match.Handle, match.Id);
+        if (windowId != null && !Equal(windowId, match.Id)) return false;
+        if (owns) return windowId != null || ProcessMatches(match.Handle, match.Id);
+        return forFocus && FrameOwns(match, hwnd);
+    }
+    static bool IsForeground(Match match, IntPtr hwnd) {
+        return GetForegroundWindow() == hwnd && !IsIconic(hwnd) && Fresh(match, hwnd, true) && Eligible(hwnd);
     }
     static bool WaitForeground(Match match, IntPtr hwnd) {
         for (int i = 0; i < 10; i++) {
-            if (!Fresh(match, hwnd)) return false;
-            if (GetForegroundWindow() == hwnd && !IsIconic(hwnd)) return true;
+            if (!Fresh(match, hwnd, true)) return false;
+            if (IsForeground(match, hwnd)) return true;
             Thread.Sleep(30);
         }
-        return Fresh(match, hwnd) && GetForegroundWindow() == hwnd && !IsIconic(hwnd);
+        return IsForeground(match, hwnd);
     }
     static bool Responsive(IntPtr hwnd) { UIntPtr result; return hwnd != IntPtr.Zero && SendMessageTimeoutW(hwnd, 0, UIntPtr.Zero, IntPtr.Zero, 0x23, 200, out result) != IntPtr.Zero; }
-    static bool Focus(Match match, IntPtr hwnd) {
-        if (!Fresh(match, hwnd)) return false;
+    static bool TryAltInput(IntPtr expectedForeground) {
+        // Last-resort user-action input: don't disturb a held modifier, mouse button or
+        // an elevated/unknown foreground process. No global foreground-lock setting changes.
+        if (expectedForeground == IntPtr.Zero || GetForegroundWindow() != expectedForeground) return false;
+        foreach (int key in new[] { 1, 2, 4, 16, 17, 18, 91, 92 })
+            if ((GetAsyncKeyState(key) & 0x8000) != 0) return false;
+        uint pid; GetWindowThreadProcessId(expectedForeground, out pid);
+        if (pid == 0) return false;
+        IntPtr h = OpenProcess(Query, false, (int)pid);
+        if (h == IntPtr.Zero) return false;
+        try { if (Elevated(h) != false) return false; } finally { CloseHandle(h); }
+        if (GetForegroundWindow() != expectedForeground) return false;
+        var down = new Input { type = 1, key = new KeyboardInput { vk = 0x12 } };
+        var up = new Input { type = 1, key = new KeyboardInput { vk = 0x12, flags = 2 } };
+        uint sent = SendInput(2, new[] { down, up }, Marshal.SizeOf(typeof(Input)));
+        if (sent == 1) SendInput(1, new[] { up }, Marshal.SizeOf(typeof(Input)));
+        return sent == 2;
+    }
+    static bool Focus(Match match, IntPtr hwnd, bool allowAlt = true) {
+        if (!Fresh(match, hwnd, true)) return false;
+        if (IsForeground(match, hwnd)) return true;
         if (IsIconic(hwnd)) {
             ShowWindowAsync(hwnd, 9);
-            for (int i = 0; i < 15 && IsIconic(hwnd) && Fresh(match, hwnd); i++) Thread.Sleep(40);
-            if (IsIconic(hwnd) || !Fresh(match, hwnd)) return false;
+            for (int i = 0; i < 15 && IsIconic(hwnd) && Fresh(match, hwnd, true); i++) Thread.Sleep(40);
+            if (IsIconic(hwnd) || !Fresh(match, hwnd, true)) return false;
+        } else {
+            // SW_SHOW preserves the normal/maximized size, unlike unconditional SW_RESTORE.
+            ShowWindowAsync(hwnd, 5);
         }
         SetForegroundWindow(hwnd);
         if (WaitForeground(match, hwnd)) return true;
         IntPtr foreground = GetForegroundWindow(); uint ignored;
         uint current = GetCurrentThreadId(), fg = GetWindowThreadProcessId(foreground, out ignored), target = GetWindowThreadProcessId(hwnd, out ignored);
-        if (fg == 0 || target == 0 || !Responsive(foreground) || !Responsive(hwnd) || !Fresh(match, hwnd) || GetForegroundWindow() != foreground) return false;
-        Message message; PeekMessage(out message, IntPtr.Zero, 0, 0, 0);
-        bool joinedFg = false, joinedTarget = false;
-        try {
-            if (fg != current) { joinedFg = AttachThreadInput(current, fg, true); if (!joinedFg) return false; }
-            if (target != current && target != fg) { joinedTarget = AttachThreadInput(current, target, true); if (!joinedTarget) return false; }
-            if (!Fresh(match, hwnd)) return false;
-            IntPtr active = GetForegroundWindow(); if (active != foreground && active != hwnd) return false;
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0203);
-            SetActiveWindow(hwnd); SetForegroundWindow(hwnd);
-        } finally {
-            if (joinedTarget) AttachThreadInput(current, target, false);
-            if (joinedFg) AttachThreadInput(current, fg, false);
+        if (fg != 0 && target != 0 && Responsive(foreground) && Responsive(hwnd) && Fresh(match, hwnd, true) && GetForegroundWindow() == foreground) {
+            Message message; PeekMessage(out message, IntPtr.Zero, 0, 0, 0);
+            bool joinedFg = false, joinedTarget = false;
+            try {
+                if (fg != current) joinedFg = AttachThreadInput(current, fg, true);
+                if (target != current && target != fg) joinedTarget = AttachThreadInput(current, target, true);
+                if (!Fresh(match, hwnd, true)) return false;
+                IntPtr active = GetForegroundWindow(); if (active != foreground && active != hwnd) return false;
+                if (joinedFg || joinedTarget || target == current) {
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x0203);
+                    if (joinedTarget || target == current || (target == fg && joinedFg)) SetActiveWindow(hwnd);
+                }
+                // Attachment can fail (e.g. differing input queues). Still try the OS request.
+                SetForegroundWindow(hwnd);
+            } finally {
+                if (joinedTarget) AttachThreadInput(current, target, false);
+                if (joinedFg) AttachThreadInput(current, fg, false);
+            }
+            if (WaitForeground(match, hwnd)) return true;
         }
+        if (!Fresh(match, hwnd, true)) return false;
+        if (IsForeground(match, hwnd)) return true;
+        if (GetForegroundWindow() != foreground) return false;
+        // One guarded Alt pair per action, and never an attempt to bypass UIPI.
+        if (allowAlt) TryAltInput(foreground);
+        if (!Fresh(match, hwnd, true)) return false;
+        IntPtr now = GetForegroundWindow(); if (now != foreground && now != hwnd) return false;
+        SetForegroundWindow(hwnd);
         return WaitForeground(match, hwnd);
     }
 
@@ -185,24 +269,28 @@ internal static class RegisteredAppControl {
         }
     }
 
-    static List<KeyValuePair<IntPtr, Match>> Windows(string id, List<Match> known, int parent, bool terminal) {
+    static List<KeyValuePair<IntPtr, Match>> Windows(string id, List<Match> known, int parent, bool terminal, bool forFocus = false) {
         var list = new List<KeyValuePair<IntPtr, Match>>();
         int ownPid, session; using (Process own = Process.GetCurrentProcess()) { ownPid = own.Id; session = own.SessionId; }
         if (!EnumWindows(delegate (IntPtr hwnd, IntPtr state) {
             try {
-                if (!Eligible(hwnd)) return true;
+                if (!Eligible(hwnd, forFocus)) return true;
                 uint pid; GetWindowThreadProcessId(hwnd, out pid);
                 if (pid == 0 || pid == (uint)parent || pid == (uint)ownPid) return true;
                 string explicitId = terminal ? null : WindowId(hwnd);
                 Match m = known.Find(x => x.Pid == (int)pid);
                 if (!terminal && explicitId != null && !Equal(explicitId, id)) return true;
+                // Only the opening/focus path maps a verified app's child to its host frame.
+                // Do not add the host to the process list used for termination.
+                if (forFocus && !terminal && m == null && explicitId == null && ClassIs(hwnd, "ApplicationFrameWindow"))
+                    m = known.Find(x => FrameOwns(x, hwnd));
                 if (m == null && !terminal && Equal(explicitId, id)) {
                     using (Process p = Process.GetProcessById((int)pid)) { if (p.SessionId != session) return true; }
                     IntPtr h = OpenProcess(Query | Sync, false, (int)pid);
                     if (h == IntPtr.Zero) return true;
                     m = new Match { Pid = (int)pid, Handle = h, Id = id }; known.Add(m);
                 }
-                if (m != null && Owns(m, hwnd) && (terminal || Equal(explicitId, id) || ProcessMatches(m.Handle, id)))
+                if (m != null && Fresh(m, hwnd, forFocus))
                     list.Add(new KeyValuePair<IntPtr, Match>(hwnd, m));
             } catch (InvalidOperationException) { } catch (ArgumentException) { } catch (COMException) { } catch (Win32Exception) { }
             return true;
@@ -258,7 +346,37 @@ internal static class RegisteredAppControl {
         if (!ShellExecuteEx(ref r)) throw new Win32Exception(Marshal.GetLastWin32Error());
     }
 
+    static HashSet<IntPtr> ExistingWindows(string id, bool terminal, bool admin, int parent) {
+        bool uncertain; var known = Processes(id, parent, false, terminal, admin, out uncertain);
+        try {
+            var result = new HashSet<IntPtr>();
+            foreach (var pair in Windows(id, known, parent, terminal, true)) result.Add(pair.Key);
+            return result;
+        } finally { foreach (Match m in known) m.Dispose(); }
+    }
+    static string FocusExisting(string id, bool terminal, bool admin, int parent) {
+        var watch = Stopwatch.StartNew(); bool altAvailable = true;
+        bool uncertainSeen = false;
+        for (int attempt = 0; attempt < 3 && watch.ElapsedMilliseconds < 4500; attempt++) {
+            bool uncertain; var known = Processes(id, parent, false, terminal, admin, out uncertain);
+            uncertainSeen |= uncertain;
+            try {
+                var windows = Windows(id, known, parent, terminal, true);
+                foreach (var pair in windows) if (IsForeground(pair.Value, pair.Key)) return "FOCUSED";
+                foreach (var pair in windows) {
+                    if (watch.ElapsedMilliseconds >= 4500) break;
+                    if (Focus(pair.Value, pair.Key, altAvailable)) return "FOCUSED";
+                    altAvailable = false;
+                }
+            } finally { foreach (Match m in known) m.Dispose(); }
+            if (attempt < 2) Thread.Sleep(100);
+        }
+        return uncertainSeen ? "IDENTITY_UNCONFIRMED" : "FOCUS_DENIED";
+    }
     static string Launch(string id, bool terminal, bool admin, bool foreground, int parent) {
+        // A duplicate-OFF press issues exactly one shell request. Prefer a genuinely new
+        // window, then fall back to an existing verified window if the app redirects activation.
+        var before = foreground ? ExistingWindows(id, terminal, admin, parent) : new HashSet<IntPtr>();
         if (terminal) {
             if (!admin && Elevated(GetCurrentProcess()) != false) return "NORMAL_TOKEN_UNCONFIRMED";
             string alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", TerminalFamily, "wt.exe");
@@ -271,21 +389,28 @@ internal static class RegisteredAppControl {
             try { Execute(null, null, null, foreground, pidl); } finally { Marshal.FreeCoTaskMem(pidl); }
         }
         if (!foreground) return "LAUNCH_REQUESTED";
-        var watch = Stopwatch.StartNew();
+        var watch = Stopwatch.StartNew(); bool altAvailable = true, uncertainSeen = false;
         do {
             bool uncertain;
             var matches = Processes(id, parent, false, terminal, admin, out uncertain);
+            uncertainSeen |= uncertain;
             try {
-                var windows = Windows(id, matches, parent, terminal);
-                foreach (var pair in windows) {
-                    if (watch.ElapsedMilliseconds >= 6500) break;
-                    if (Focus(pair.Value, pair.Key)) return "FOCUSED";
+                var windows = Windows(id, matches, parent, terminal, true);
+                for (int pass = 0; pass < 2; pass++) {
+                    // Give multi-window apps time to create their new window before focusing an old one.
+                    if (pass == 1 && watch.ElapsedMilliseconds < 1000) continue;
+                    foreach (var pair in windows) {
+                        if (before.Contains(pair.Key) != (pass == 1)) continue;
+                        if (watch.ElapsedMilliseconds >= 6500) break;
+                        if (Focus(pair.Value, pair.Key, altAvailable)) return "FOCUSED";
+                        altAvailable = false;
+                    }
                 }
             } finally { foreach (Match m in matches) m.Dispose(); }
             if (watch.ElapsedMilliseconds >= 5000) break;
             Thread.Sleep(100);
         } while (true);
-        return "FOCUS_DENIED";
+        return uncertainSeen ? "IDENTITY_UNCONFIRMED" : "FOCUS_DENIED";
     }
 
     static string Control(string mode, string id, bool foreground, bool duplicate, bool admin, int parent) {
@@ -294,7 +419,7 @@ internal static class RegisteredAppControl {
         if (opening && !duplicate) return Launch(id, terminal, admin, foreground, parent);
         bool uncertain; var known = Processes(id, parent, mode == "force", terminal, admin, out uncertain);
         try {
-            if (uncertain) return "IDENTITY_UNCONFIRMED";
+            if (uncertain && !opening) return "IDENTITY_UNCONFIRMED";
             if (mode == "force") {
                 if (known.Count == 0) return "FORCE_IDENTITY_UNCONFIRMED";
                 foreach (Match m in known) if (Live(m) && (!m.CanKill || !ProcessMatches(m.Handle, id))) return "TERMINATE_DENIED";
@@ -303,7 +428,7 @@ internal static class RegisteredAppControl {
                 foreach (Match m in known) if (WaitForSingleObject(m.Handle, 1000) != 0) ok = false;
                 return ok ? "TERMINATED" : "TERMINATE_UNCONFIRMED";
             }
-            var windows = Windows(id, known, parent, terminal);
+            var windows = Windows(id, known, parent, terminal, opening && foreground);
             if (mode == "probe") {
                 if (known.Count > 0 || windows.Count > 0) return "PRESENT";
                 if (id.IndexOf('!') >= 0) return "MISSING";
@@ -312,6 +437,9 @@ internal static class RegisteredAppControl {
             if (opening) {
                 if (windows.Count == 0) {
                     if (known.Count == 0) {
+                        // Unknown token is neither normal nor elevated. Never start a possibly
+                        // duplicate terminal just because access to another token was denied.
+                        if (uncertain) return foreground ? FocusExisting(id, terminal, admin, parent) : "IDENTITY_UNCONFIRMED";
                         if (!terminal && id.IndexOf('!') < 0 && !foreground) {
                             string state=ProbeClassic(id,parent);
                             if(state=="PRESENT")return "PRESENT";
@@ -319,12 +447,12 @@ internal static class RegisteredAppControl {
                         }
                         return Launch(id, terminal, admin, foreground, parent);
                     }
-                    return foreground ? "FOCUS_DENIED" : "PRESENT";
+                    return foreground ? FocusExisting(id, terminal, admin, parent) : "PRESENT";
                 }
                 if (!foreground) return "PRESENT";
-                foreach (var pair in windows) if (Fresh(pair.Value, pair.Key) && GetForegroundWindow() == pair.Key && !IsIconic(pair.Key)) return "FOCUSED";
-                foreach (var pair in windows) if (Focus(pair.Value, pair.Key)) return "FOCUSED";
-                return "FOCUS_DENIED";
+                // A positively identified matching window may be focused even when another
+                // terminal's token cannot be read. Never focus the unknown candidate.
+                return FocusExisting(id, terminal, admin, parent);
             }
             bool requested = false, failed = false;
             foreach (var pair in windows) if (Fresh(pair.Value, pair.Key)) {
@@ -345,6 +473,7 @@ internal static class RegisteredAppControl {
             if (argv.Length == 1 && argv[0] == "--self-test") {
                 if (IntPtr.Size != 8 || !ValidId("Example_abc!App") || ValidId("..") || ValidId("a\\b") || ValidId("a\0b")) throw new Exception("Native validation failed");
                 if (Marshal.SizeOf(typeof(PropertyValue)) != 24 || Marshal.SizeOf(typeof(ShellRequest)) != 112) throw new Exception("Native structure size mismatch");
+                if (Marshal.SizeOf(typeof(Input)) != 40 || Marshal.SizeOf(typeof(KeyboardInput)) != 24 || !AllowedCloak(0, false) || !AllowedCloak(1, true) || AllowedCloak(1, false) || AllowedCloak(2, true) || AllowedCloak(4, true) || AllowedCloak(3, true)) throw new Exception("Foreground input/cloak validation failed");
                 Console.WriteLine("II_REGISTERED_HELPER_SELFTEST_OK"); return 0;
             }
             int parent;
