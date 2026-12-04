@@ -391,6 +391,14 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-action-dialog .ii-program-options>.field>select{width:auto;max-width:none;min-width:0;padding-inline:4px;font-size:inherit}
 
 /* Open-program modal only: align the hold select with the existing 78px + 8px input column. */
-.ii-action-dialog .ii-program-open-options>.field:has(>select){display:grid;grid-template-columns:78px auto;gap:8px}
-.ii-action-dialog .ii-program-open-options>.field:has(>select)>label{text-align:right;justify-self:end}
-.ii-action-dialog .ii-program-open-options:not(:has(>[class] >select)){padding-left:86px}
+.ii-action-dialog .ii-program-options>.field:has(>select){display:grid;grid-template-columns:78px auto;gap:8px}
+.ii-action-dialog .ii-program-options>.field:has(>select)>label{text-align:right;justify-self:end}
+.ii-action-dialog .ii-program-options:not(:has(>.field>select)){padding-left:86px}
+
+/* Shared built-in execution option row; both checks remain independent checkboxes. */
+.ii-action-dialog .ii-program-options>.field>input[type=checkbox]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:15px;height:15px;min-width:15px;padding:0;border:1px solid #8b99a8;border-radius:50%;background:#272d35;cursor:pointer}
+.ii-action-dialog .ii-program-options>.field>input[type=checkbox]:checked{border-color:#78b9f3;background:#2676c1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.6 2.6L12 5.2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+.ii-action-dialog .ii-program-options>.field>input[type=checkbox]:focus-visible{outline:2px solid #a6d4ff;outline-offset:2px}
+.ii-action-dialog .ii-program-options>.field>input[type=checkbox]:disabled{opacity:.42;cursor:default}
+.ii-action-dialog .ii-program-options>.field:has(>select)+.field{margin-left:8px}
+@media(forced-colors:active){.ii-action-dialog .ii-program-options>.field>input[type=checkbox]{appearance:auto;-webkit-appearance:auto;forced-color-adjust:auto}}
