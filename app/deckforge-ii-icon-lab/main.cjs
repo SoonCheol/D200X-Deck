@@ -1162,6 +1162,12 @@ app.whenReady().then(async()=>{
 
    }
    if(id==='github-build'||id==='github-multi'){const footerLayout=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]'),footer=d.querySelector('.ii-github-footer'),refresh=footer?.querySelector('.ii-github-refresh'),buttons=footer?[...footer.querySelectorAll('button')]:[];if(!refresh||buttons.length!==3)return false;const r=refresh.getBoundingClientRect(),rects=buttons.map(b=>b.getBoundingClientRect());return rects.every(x=>Math.abs(x.height-r.height)<=1&&Math.abs(x.top-r.top)<=1)&&Math.abs(r.left-footer.getBoundingClientRect().left-parseFloat(getComputedStyle(footer).paddingLeft))<=2&&r.right<rects[1].left;})()`);assert(footerLayout,'GitHub footer alignment and button height');}
+    if(['open-app','terminal','terminal-admin'].includes(id)){
+     const row=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]'),r=d.querySelector('.ii-program-options');if(!r)return null;const labels=[...r.querySelectorAll('label')],rects=labels.map(x=>x.getBoundingClientRect());return {count:labels.length,hold:[...r.querySelectorAll('[data-field=hold] option')].map(o=>o.value),nowrap:labels.every(x=>getComputedStyle(x).whiteSpace==='nowrap'),sameLine:rects.every(x=>Math.abs(x.top-rects[0].top)<=2),overflow:r.scrollWidth-r.clientWidth};})()`);
+     assert(row&&row.count===(id==='open-app'?3:2)&&row.nowrap&&row.sameLine&&row.overflow<=1,'Program option row: '+JSON.stringify(row));
+     if(id==='open-app')assert.deepEqual(row.hold,['none','close','force']);
+     console.log('II_PROGRAM_OPTIONS_ROW_OK: '+id);
+    }
    inspectedControls+=await auditModal(id);
 
    await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
@@ -1181,6 +1187,7 @@ app.whenReady().then(async()=>{
   await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==='open-app'");
   await run("document.querySelector('#ii-action-settings').click()");
   await until("!!document.querySelector('dialog.ii-action-dialog[open]')");
+   await run("(()=>{const h=document.querySelector('dialog.ii-action-dialog[open] [data-field=hold]');if(!h||h.disabled)throw Error('primary hold option missing');h.value='force';h.dispatchEvent(new Event('change',{bubbles:true}));})()");
   await run("document.querySelector('dialog.ii-action-dialog[open] [data-path-picker=app]').click()");
   await until("document.querySelector('dialog.ii-action-dialog[open] [data-field=app]')?.value==="+JSON.stringify(probeExe));
   await run("Array.from(document.querySelectorAll('dialog.ii-action-dialog[open] .inspector-save-bar button')).find(b=>b.textContent==='확인').click()");
@@ -1195,6 +1202,8 @@ app.whenReady().then(async()=>{
   await until("document.querySelector('#inspector .action-preview-test')?.disabled===false");
   assert(await run("document.querySelector('#inspector .action-preview-test').getBoundingClientRect().height>0"));
   assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.app"),probeExe);
+   assert.equal(await run("DeckCore.visibleActions(state)[state.selected].settings.hold"),'force');
+   console.log('II_PROGRAM_HOLD_SETTING_OK: force saved through primary modal');
   await run("document.querySelector('#inspector .action-preview-test').click()");
   for(let n=0;n<200&&!fs.existsSync(marker);n++)await new Promise(r=>setTimeout(r,100));
   assert(fs.existsSync(marker),'EXE did not launch through UI/SDK. Status: '+await run("document.getElementById('ii-action-status')?.textContent"));

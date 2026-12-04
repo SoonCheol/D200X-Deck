@@ -31,7 +31,7 @@ test('Windows EXE launch, duplicate suppression, graceful and force close, full-
   assert.equal(await waitFile(d,'shown.txt'),'shown','interactive window');
  };
  try{
-  await open(x);await confirmStart(a);
+  const launchAt=performance.now();await open(x);assert(performance.now()-launchAt<10000,'open must not wait for inherited stdio or 20s timeout');await confirmStart(a);
   await Promise.all([open(x),open(x)]);assert.equal((await read(a)).trim().split(/\r?\n/).length,1);
   // A real interactive desktop may be absent on a Windows CI worker.
   // Never treat a skipped foreground scenario as a foreground success.

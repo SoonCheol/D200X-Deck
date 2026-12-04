@@ -267,6 +267,13 @@ change('editor.js',s=>{
  s=replace(s,"previewButton.textContent='▶ 실행 테스트'","previewButton.textContent='▶ 실행'");
  s=replace(s,"function runActionPreview(gesture='down'){","function runActionPreview(gesture='down',fromSdk=false){\n  if(!fromSdk&&Number.isInteger(state.selected)&&state.selected>=0&&state.selected<13&&window.iconLabRunAction())return;");
  s=replace(s,"function orderedMultiDialog(step,apply){","function orderedMultiDialog(step,apply,basic=false,opts=null){");
+ // Restore existing UI contract only; no new legacy source dependencies.
+ s=replace(s,"function openAppLegacyHold(item){","function openAppLegacyHold(item,primaryProgram=false){");
+ s=replace(s,"  if(!root||item!==root)return '';","  if(!root||(!primaryProgram&&item!==root))return '';");
+ s=replace(s,"function actionFields(item){","function actionFields(item,primaryProgram=false){");
+ s=s.replaceAll("openAppLegacyHold(item)+check","openAppLegacyHold(item,primaryProgram)+check");
+ s=replace(s,"    const prior=active;fields.innerHTML=actionFields(draft);active=prior;","    const primaryProgram=basic&&step.type==='open-app'&&Number.isInteger(state.selected)&&state.selected<13&&DeckCore.visibleActions(state)[state.selected]===step;\n    const prior=active;fields.innerHTML=actionFields(draft,primaryProgram);active=prior;");
+ s=replace(s,"    if(draft.type==='open-app')fields.querySelector('[data-field=\"hold\"]')?.closest('.field')?.remove();","    if(draft.type==='open-app'&&!primaryProgram)fields.querySelector('[data-field=\"hold\"]')?.closest('.field')?.remove();\n    if(basic&&['open-app','terminal','terminal-admin'].includes(draft.type)){\n      const row=document.createElement('div');row.className='ii-program-options';\n      const entries=['hold','foreground','preventDuplicate'].map(key=>fields.querySelector('[data-field=\"'+key+'\"]')?.closest('.field')).filter(Boolean);\n      if(entries.length){entries[0].before(row);row.append(...entries);}\n    }");
  s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic){window.iconLabCompositeFields(fields,draft);window.iconLabSpecialFields(fields,draft);}\n  opts?.fields?.(fields);\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
  s=replace(s,"  dialog.append(title,fields,footer);document.body.append(dialog);",`  if(basic){
     dialog.classList.add('ii-action-dialog');

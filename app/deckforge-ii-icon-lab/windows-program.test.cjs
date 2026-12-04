@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {createProgramActions}=require('./windows-program.cjs');
+const {createProgramActions,nativeRequest}=require('./windows-program.cjs');
 const exe='C:\\Apps\\한글 App\\sample.exe';
 const launch=(extra={})=>({filePath:exe,target:'file',...extra});
 function fixture(overrides={}){
@@ -55,3 +55,30 @@ if(process.env.DF_II_PROGRAM_STAGE){
 test('new foreground window can report verified focus with duplicate prevention disabled',async()=>{const {run}=fixture({request:async()=> 'FOCUSED'});assert.equal(await run('open-application',launch({preventDuplicate:false,foreground:true})),true);});
 test('WindowsApps alias path stays intact for native identity verification',async()=>{const localAppData='C:\\Users\\Test\\AppData\\Local',filePath=localAppData+'\\Microsoft\\WindowsApps\\notepad.exe';const {run,calls}=fixture({localAppData,lstat:async()=>({isFile:()=>true,isSymbolicLink:()=>false}),realpath:async x=>{if(x===filePath)throw Error('alias cannot resolve');return x;}});await run('open-application',launch({filePath}));await run('close-local-app',{filePath,force:false});assert.equal(calls[0].file,filePath);assert.equal(calls[1].file,filePath);});
 test('unknown alias identity never triggers a second launch',async()=>{let n=0;const {run}=fixture({request:async()=>{n++;throw Error('ALIAS_IDENTITY_UNCONFIRMED');}});await assert.rejects(run('open-application',launch()),/ALIAS_IDENTITY_UNCONFIRMED/);assert.equal(n,1);});
+
+// Descendant retains inherited stdout/err after the helper itself exits.
+test('framed result completes without inherited pipe EOF',async()=>{
+ const {spawn}=require('node:child_process');
+ const script="const {spawn}=require('node:child_process');const c=spawn(process.execPath,['-e','setTimeout(()=>{},5000)'],{stdio:['ignore',process.stdout,process.stderr],windowsHide:true});c.unref();console.log('II_PROGRAM '+process.argv[1]+' STARTED');";
+ const stages=[],before=performance.now();
+ const result=await nativeRequest({file:exe,mode:'open'},{execute:(_exe,args,opts)=>spawn(process.execPath,['-e',script,args[4]],opts),diagnostic:(_kind,row)=>stages.push(row.stage)});
+ assert.equal(result,'STARTED');assert(performance.now()-before<4500,'must not wait for descendant pipe EOF');assert(stages.includes('exit'));
+});
+test('exit without framed result is not success',async()=>{
+ const {spawn}=require('node:child_process');
+ await assert.rejects(nativeRequest({file:exe,mode:'open'},{execute:(_exe,_args,opts)=>spawn(process.execPath,['-e',"console.log('STARTED')"],opts)}),/RESULT_MISSING/);
+});
+test('close interrupts only dispatched open, then runs normally',async()=>{
+ let ready,entered;const readyPromise=new Promise(r=>ready=r),enteredPromise=new Promise(r=>entered=r);const events=[];
+ const {run}=fixture({request:async(p,opts)=>{
+  if(p.mode==='close'){events.push('close');return 'CLOSE_REQUESTED';}
+  events.push('open');entered();await readyPromise;
+  assert.equal(opts.signal.aborted,false,'not before native dispatch');
+  opts.onDispatched();events.push('dispatched');
+  if(opts.signal.aborted){events.push('aborted');throw Error('OPEN_SUPERSEDED_BY_CLOSE');}
+  await new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>{events.push('aborted');reject(Error('OPEN_SUPERSEDED_BY_CLOSE'));},{once:true}));
+ }});
+ const opening=run('open-application',launch());const rejected=assert.rejects(opening,/SUPERSEDED/);await enteredPromise;
+ const closing=run('close-local-app',{filePath:exe,force:false});await new Promise(r=>setImmediate(r));assert.deepEqual(events,['open']);
+ ready();await rejected;assert.equal(await closing,true);assert.deepEqual(events,['open','dispatched','aborted','close']);
+});

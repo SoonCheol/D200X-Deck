@@ -228,6 +228,8 @@ internal static class ProgramControl {
         // A windowless process can have been started successfully, without claiming focus.
         return matchedWindow||target.IsPackage?"FOCUS_DENIED":"STARTED";
     }
+    static string protocolToken;
+    static void Report(string status){Console.WriteLine("II_PROGRAM "+protocolToken+" "+status);Console.Out.Flush();}
     static string Launch(Target target,string args,string cwd,bool foreground,int parent){
         string file=target.File;
         var before=new HashSet<IntPtr>();
@@ -246,7 +248,7 @@ internal static class ProgramControl {
         }
         using(started){
             if(started==null)return "LAUNCH_UNCONFIRMED";
-            if(foreground)return FocusAfterLaunch(target,parent,started.Id,before);
+            if(foreground){Report("OPEN_DISPATCHED");return FocusAfterLaunch(target,parent,started.Id,before);}
             return "STARTED";
         }
     }
@@ -257,7 +259,8 @@ internal static class ProgramControl {
             if(uncertain)return "IDENTITY_UNCONFIRMED";
             if(mode=="open"){
                 if(matches.Count==0)return Launch(target,args,cwd,foreground,parent);
-                return foreground?Activate(matches):"PRESENT";
+                if(foreground){Report("OPEN_DISPATCHED");return Activate(matches);}
+                return "PRESENT";
             }
             if(matches.Count==0)return "NOT_FOUND";
             if(mode=="close"){
@@ -296,14 +299,15 @@ internal static class ProgramControl {
             if(argv.Length==1&&argv[0]=="--validate"){
                 ValidateIdentity();Console.WriteLine("II_PROGRAM_IDENTITY_OK");return 0;
             }
-            int parent;
-            if(argv.Length!=4||(argv[0]!="open"&&argv[0]!="close"&&argv[0]!="force")||(argv[1]!="0"&&argv[1]!="1")||(argv[2]!="0"&&argv[2]!="1")||!Int32.TryParse(argv[3],out parent)||parent<=0)throw new ArgumentException("Invalid request");
+            int parent;Guid nonce;
+            if(argv.Length!=5||(argv[0]!="open"&&argv[0]!="close"&&argv[0]!="force")||(argv[1]!="0"&&argv[1]!="1")||(argv[2]!="0"&&argv[2]!="1")||!Int32.TryParse(argv[3],out parent)||parent<=0||!Guid.TryParseExact(argv[4],"N",out nonce))throw new ArgumentException("Invalid request");
+            protocolToken=argv[4];
             string file=ReadField(),args=ReadField(),cwd=ReadField();
             if(!Path.IsPathRooted(file)||!String.Equals(Path.GetExtension(file),".exe",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Invalid executable");
             Target target=ResolveTarget(Path.GetFullPath(file));
             if(!File.Exists(file)&&!target.IsPackage)throw new ArgumentException("Invalid executable");
             if(args.IndexOf('\0')>=0)throw new ArgumentException("Invalid arguments");
-            Console.WriteLine(Control(argv[0],target,args,cwd,argv[1]=="1",argv[2]=="1",parent));
+            Report(Control(argv[0],target,args,cwd,argv[1]=="1",argv[2]=="1",parent));
             return 0;
         }catch(Exception error){Console.Error.WriteLine(error.Message);return 1;}
     }

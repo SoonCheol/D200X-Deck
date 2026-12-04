@@ -382,3 +382,10 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #icon-library-count{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ii-close-icon-library-footer{flex:none;box-sizing:border-box;min-width:64px;height:28px;border:1px solid #666;border-radius:4px;padding:3px 10px;background:#494949;color:#eee;font-size:12px}
 #ii-close-icon-library-footer:hover{background:#555}
+
+/* Program and terminal options: existing font and modal width, one horizontal row. */
+.ii-action-dialog .ii-program-options{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;overflow-x:auto}
+.ii-action-dialog .ii-program-options>.field{display:flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0;margin:0}
+.ii-action-dialog .ii-program-options>.field>label{white-space:nowrap;overflow-wrap:normal;text-align:left;flex:none}
+.ii-action-dialog .ii-program-options>.field>input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
+.ii-action-dialog .ii-program-options>.field>select{width:auto;max-width:none;min-width:0;padding-inline:4px;font-size:inherit}
