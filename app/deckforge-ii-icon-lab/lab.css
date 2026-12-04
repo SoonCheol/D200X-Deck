@@ -389,3 +389,8 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-action-dialog .ii-program-options>.field>label{white-space:nowrap;overflow-wrap:normal;text-align:left;flex:none}
 .ii-action-dialog .ii-program-options>.field>input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
 .ii-action-dialog .ii-program-options>.field>select{width:auto;max-width:none;min-width:0;padding-inline:4px;font-size:inherit}
+
+/* Open-program modal only: align the hold select with the existing 78px + 8px input column. */
+.ii-action-dialog .ii-program-open-options>.field:has(>select){display:grid;grid-template-columns:78px auto;gap:8px}
+.ii-action-dialog .ii-program-open-options>.field:has(>select)>label{text-align:right;justify-self:end}
+.ii-action-dialog .ii-program-open-options:not(:has(>[class] >select)){padding-left:86px}

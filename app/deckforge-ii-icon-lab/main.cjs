@@ -1165,7 +1165,11 @@ app.whenReady().then(async()=>{
     if(['open-app','terminal','terminal-admin'].includes(id)){
      const row=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]'),r=d.querySelector('.ii-program-options');if(!r)return null;const labels=[...r.querySelectorAll('label')],rects=labels.map(x=>x.getBoundingClientRect());return {count:labels.length,hold:[...r.querySelectorAll('[data-field=hold] option')].map(o=>o.value),nowrap:labels.every(x=>getComputedStyle(x).whiteSpace==='nowrap'),sameLine:rects.every(x=>Math.abs(x.top-rects[0].top)<=2),overflow:r.scrollWidth-r.clientWidth};})()`);
      assert(row&&row.count===(id==='open-app'?3:2)&&row.nowrap&&row.sameLine&&row.overflow<=1,'Program option row: '+JSON.stringify(row));
-     if(id==='open-app')assert.deepEqual(row.hold,['none','close','force']);
+     if(id==='open-app'){
+      assert.deepEqual(row.hold,['none','close','force']);
+      const aligned=await run(`(()=>{const d=document.querySelector('dialog.ii-action-dialog[open]'),r=d.querySelector('.ii-program-open-options'),h=r?.querySelector('[data-field=hold]'),app=d.querySelector('[data-field=app]'),args=d.querySelector('[data-field=args]');if(!h||!app||!args)return false;const x=h.getBoundingClientRect().left;return Math.abs(x-app.getBoundingClientRect().left)<=1&&Math.abs(x-args.getBoundingClientRect().left)<=1&&['foreground','preventDuplicate'].every((k,i)=>{const c=r.querySelector('[data-field='+k+']'),l=c?.parentElement.querySelector('label');return c&&l&&c.getBoundingClientRect().right<=l.getBoundingClientRect().left&&l.textContent===(i?'중복 실행 방지':'창 맨 앞으로');});})()`);
+      assert(aligned,'Open program field alignment and leading checkboxes');
+     }
      console.log('II_PROGRAM_OPTIONS_ROW_OK: '+id);
     }
    inspectedControls+=await auditModal(id);
