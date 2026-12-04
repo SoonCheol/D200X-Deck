@@ -6,7 +6,7 @@ const Language=require('./fusion-manager/fusion-language-catalog.cjs');
 const {installFusionAddin}=require('./editor/bundled-integration.cjs');
 const FusionSetup=require('./editor/ai/fusion-setup.js');
 const DesktopMcp=require('./editor/ai/fusion-desktop-mcp.cjs');
-const {runAppFocus}=require('./editor/app-focus.cjs');
+const {createRegisteredActions}=require('./windows-registered-app.cjs');
 function createFusion({discoveryFile,catalogFile,englishFile,dataDir,bundled,appData,fetcher=fetch,discover=readDiscovery,notify=()=>{},setupDeps=null}){
  const marker=path.join(dataDir,'fusion-connection.json'),icons=path.join(dataDir,'Cache','Fusion','original');
  const cacheDir=path.join(dataDir,'Cache','Fusion'),snapshotFile=path.join(cacheDir,'commands-v1.json'),tooltipFile=path.join(cacheDir,'descriptions','catalog-v1.json');
@@ -28,8 +28,8 @@ function createFusion({discoveryFile,catalogFile,englishFile,dataDir,bundled,app
    const signal=AbortSignal.timeout(150000);
    const mcp=DesktopMcp.createClient(fetcher,()=>DesktopMcp.DEFAULT_ENDPOINT);
    const readApps=async()=>{const {stdout}=await require('node:util').promisify(require('node:child_process').execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress'],{windowsHide:true,encoding:'utf8',timeout:15000,maxBuffer:2097152,signal});const rows=JSON.parse(stdout||'[]');return (Array.isArray(rows)?rows:[rows]).map(r=>({name:r.Name,appId:r.AppID}));};
-   const validAppId=id=>typeof id==='string'&&id.trim()&&id.length<=512&&!/[\x00-\x1f\x7f\\/:"]/.test(id)&&id!=='.'&&id!=='..';
-   const deps={apps:readApps,addin:install,health:async()=>(await check()).online,ensure:(target,s)=>mcp.ensureAddin(target,s),probe:async id=>{if(!validAppId(id))throw Error('Fusion AppID 오류');return (await runAppFocus(path.join(__dirname,'editor'),{kind:'AppID',target:id},'Probe')).status;},launch:async id=>{if(!validAppId(id))throw Error('Fusion AppID 오류');const child=require('node:child_process').spawn(path.win32.join(process.env.SystemRoot||'C:\\Windows','explorer.exe'),['shell:AppsFolder\\'+id],{detached:true,stdio:'ignore',shell:false});await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});child.unref();},sleep:(ms,s)=>require('node:timers/promises').setTimeout(ms,undefined,{signal:s}),...setupDeps};
+   const registered=createRegisteredActions();
+   const deps={apps:readApps,addin:install,health:async()=>(await check()).online,ensure:(target,s)=>mcp.ensureAddin(target,s),probe:id=>registered.probe('shell:AppsFolder\\'+id),launch:id=>registered.run('open-application',{filePath:'shell:AppsFolder\\'+id,target:'appid',foreground:false,preventDuplicate:true}),sleep:(ms,s)=>require('node:timers/promises').setTimeout(ms,undefined,{signal:s}),...setupDeps};
    let result;
    try{result=await FusionSetup.run(deps,signal);}catch(e){return {...info(),setupMessage:'초기 연결 실패: '+String(e.message||e)};}
    if(result.ready&&(await check()).online)return {...await enable(),setupMessage:'애드인 연결 완료'};

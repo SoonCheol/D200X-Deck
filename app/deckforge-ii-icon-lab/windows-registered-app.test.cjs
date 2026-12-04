@@ -129,3 +129,48 @@ if(process.env.DF_II_REGISTERED_STAGE){
   assert.equal(require(path.join(stage,'windows-registered-app.cjs')).helperPath(),path.join(stage,'ii-registered-helper.exe'));
  });
 }
+
+test('read-only registered probe preserves Fusion setup status contract',async()=>{
+ const calls=[],r=createRegisteredActions({platform:'win32',request:async p=>{calls.push(p);return ['PRESENT','MISSING','IDENTITY_UNCONFIRMED'][calls.length-1];}});
+ for(const expected of ['present','missing','unavailable'])assert.equal(await r.probe('shell:AppsFolder\\AutodeskInc.Fusion360'),expected);
+ assert.ok(calls.every(p=>p.mode==='probe'&&p.id==='AutodeskInc.Fusion360'&&!p.foreground));
+ await assert.rejects(r.probe('shell:AppsFolder\\..'));
+ assert.equal(calls.length,3);
+});
+test('probe and launch for same AppID share serialized queue',async()=>{
+ let active=0;const calls=[];
+ const r=createRegisteredActions({platform:'win32',request:async p=>{
+  assert.equal(active++,0);calls.push(p.mode);
+  await new Promise(resolve=>setTimeout(resolve,5));active--;
+  return p.mode==='probe'?'MISSING':'LAUNCH_REQUESTED';
+ }});
+ await Promise.all([r.probe(filePath),r.run('open-application',{...open,foreground:false})]);
+ assert.deepEqual(calls,['probe','open']);
+});
+if(process.env.DF_II_REGISTERED_STAGE){
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const stage=process.env.DF_II_REGISTERED_STAGE;
+ test('Fusion setup uses independent probe and launch without legacy loader',async()=>{
+  const source=fs.readFileSync(path.join(stage,'fusion-host.cjs'),'utf8'),calls=[];
+  // Evaluate just the two production adapter expressions, using the exact staged source.
+  const i=source.indexOf('probe:id=>registered.probe('),j=source.indexOf(',sleep:',i);
+  assert.ok(i>=0&&j>i);
+  const registered={probe:async p=>{calls.push(['probe',p]);return 'missing';},run:async(n,a)=>{calls.push(['run',n,JSON.parse(JSON.stringify(a))]);return true;}};
+  const deps=vm.runInNewContext('({'+source.slice(i,j)+'})',{registered});
+  assert.equal(await deps.probe('AutodeskInc.Fusion360'),'missing');
+  await deps.launch('AutodeskInc.Fusion360');
+  assert.deepEqual(calls,[['probe','shell:AppsFolder\\AutodeskInc.Fusion360'],['run','open-application',{filePath:'shell:AppsFolder\\AutodeskInc.Fusion360',target:'appid',foreground:false,preventDuplicate:true}]]);
+ });
+ test('all staged first-party runtime sources are free of removed app-focus dependency',()=>{
+  const bad=[];
+  function scan(dir){
+   for(const item of fs.readdirSync(dir,{withFileTypes:true})){
+    const full=path.join(dir,item.name);
+    if(item.isDirectory()){if(!['vendor','node_modules'].includes(item.name))scan(full);continue;}
+    if(!item.isFile()||!/\.(?:cjs|mjs|js|cs|ps1|json|html)$/i.test(item.name)||item.name==='prepare-actions.cjs'||/\.min\.js$/.test(item.name))continue;
+    if(/app-focus(?:-helper|\.cjs)|app-control\.ps1|\brunAppFocus\b/.test(fs.readFileSync(full,'utf8')))bad.push(path.relative(stage,full));
+   }
+  }
+  scan(stage);assert.deepEqual(bad,[]);
+ });
+}

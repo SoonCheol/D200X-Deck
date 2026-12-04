@@ -14,6 +14,7 @@ internal static class RegisteredAppControl {
 
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr h,uint flags,StringBuilder value,ref int size);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern int GetApplicationUserModelId(IntPtr h, ref uint size, StringBuilder id);
@@ -64,6 +65,7 @@ internal static class RegisteredAppControl {
         [PreserveSig] int SetValue(ref PropertyKey key, ref PropertyValue value);
         [PreserveSig] int Commit();
     }
+    [DllImport("shell32.dll")] static extern int SHGetPropertyStoreFromIDList(IntPtr pidl,uint flags,ref Guid iid,[MarshalAs(UnmanagedType.Interface)] out PropertyStore store);
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out PropertyStore store);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropertyValue value);
 
@@ -208,6 +210,49 @@ internal static class RegisteredAppControl {
         return list;
     }
 
+    // Read-only classic AppID fallback. Resolve the exact registered shell item
+    // to its executable, never search by title or kill a process by file name.
+    static string ClassicTarget(string id) {
+        IntPtr pidl=IntPtr.Zero;uint attrs;
+        try {
+            if(SHParseDisplayName("shell:AppsFolder\\"+id,IntPtr.Zero,out pidl,0,out attrs)<0||pidl==IntPtr.Zero)return null;
+            Guid iid=typeof(PropertyStore).GUID;PropertyStore store;
+            if(SHGetPropertyStoreFromIDList(pidl,0,ref iid,out store)<0||store==null)return null;
+            try {
+                var key=new PropertyKey{Format=new Guid("B9B4B3FC-2B51-4A42-B5D8-324146AFCF25"),Id=2};
+                PropertyValue value;int hr=store.GetValue(ref key,out value);
+                try {
+                    string target=hr>=0&&value.Type==31&&value.Pointer!=IntPtr.Zero?Marshal.PtrToStringUni(value.Pointer):null;
+                    if(String.IsNullOrEmpty(target)||!Path.IsPathRooted(target)||!Equal(Path.GetExtension(target),".exe")||!File.Exists(target))return null;
+                    string name=Path.GetFileName(target).ToLowerInvariant();
+                    if(Array.IndexOf(new[]{"explorer.exe","cmd.exe","powershell.exe","pwsh.exe","rundll32.exe","dllhost.exe","wscript.exe","cscript.exe","mshta.exe","applicationframehost.exe","svchost.exe","conhost.exe","wt.exe"},name)>=0)return null;
+                    return Path.GetFullPath(target);
+                } finally { PropVariantClear(ref value); }
+            } finally { Marshal.ReleaseComObject(store); }
+        } catch(COMException) {return null;} catch(ArgumentException) {return null;}
+        finally { if(pidl!=IntPtr.Zero)Marshal.FreeCoTaskMem(pidl); }
+    }
+    static string ProbeClassic(string id,int parent) {
+        string target=ClassicTarget(id);
+        if(target==null)return "IDENTITY_UNCONFIRMED";
+        bool uncertain=false;
+        using(Process own=Process.GetCurrentProcess()) {
+            foreach(Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(target)))using(p) {
+                try {
+                    if(p.Id==own.Id||p.Id==parent||p.SessionId!=own.SessionId)continue;
+                    IntPtr h=OpenProcess(Query|Sync,false,p.Id);
+                    if(h==IntPtr.Zero){uncertain=true;continue;}
+                    try {
+                        if(WaitForSingleObject(h,0)!=Waiting)continue;
+                        int size=32768;var image=new StringBuilder(size);
+                        if(!QueryFullProcessImageName(h,0,image,ref size)){uncertain=true;continue;}
+                        if(Equal(Path.GetFullPath(image.ToString()),target))return "PRESENT";
+                    }finally{CloseHandle(h);}
+                }catch(InvalidOperationException){}catch(Win32Exception){uncertain=true;}
+            }
+        }
+        return uncertain?"IDENTITY_UNCONFIRMED":"MISSING";
+    }
     static void Execute(string file, string parameters, string verb, bool foreground, IntPtr pidl) {
         var r = new ShellRequest { Size = Marshal.SizeOf(typeof(ShellRequest)), Mask = 0x100 | 0x400 | (pidl != IntPtr.Zero ? 0xC : 0u), Verb = verb, File = file, Parameters = parameters, IdList = pidl, Show = foreground ? 1 : 4 };
         if (!ShellExecuteEx(ref r)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -259,9 +304,21 @@ internal static class RegisteredAppControl {
                 return ok ? "TERMINATED" : "TERMINATE_UNCONFIRMED";
             }
             var windows = Windows(id, known, parent, terminal);
+            if (mode == "probe") {
+                if (known.Count > 0 || windows.Count > 0) return "PRESENT";
+                if (id.IndexOf('!') >= 0) return "MISSING";
+                return ProbeClassic(id,parent);
+            }
             if (opening) {
                 if (windows.Count == 0) {
-                    if (known.Count == 0) return Launch(id, terminal, admin, foreground, parent);
+                    if (known.Count == 0) {
+                        if (!terminal && id.IndexOf('!') < 0 && !foreground) {
+                            string state=ProbeClassic(id,parent);
+                            if(state=="PRESENT")return "PRESENT";
+                            if(state=="IDENTITY_UNCONFIRMED")return state;
+                        }
+                        return Launch(id, terminal, admin, foreground, parent);
+                    }
                     return foreground ? "FOCUS_DENIED" : "PRESENT";
                 }
                 if (!foreground) return "PRESENT";
@@ -291,7 +348,7 @@ internal static class RegisteredAppControl {
                 Console.WriteLine("II_REGISTERED_HELPER_SELFTEST_OK"); return 0;
             }
             int parent;
-            if (argv.Length != 5 || (argv[0] != "open" && argv[0] != "close" && argv[0] != "force" && argv[0] != "terminal") || (argv[1] != "0" && argv[1] != "1") || (argv[2] != "0" && argv[2] != "1") || (argv[3] != "0" && argv[3] != "1") || !Int32.TryParse(argv[4], out parent) || parent <= 0) throw new ArgumentException("Invalid request");
+            if (argv.Length != 5 || (argv[0] != "open" && argv[0] != "close" && argv[0] != "force" && argv[0] != "terminal" && argv[0] != "probe") || (argv[1] != "0" && argv[1] != "1") || (argv[2] != "0" && argv[2] != "1") || (argv[3] != "0" && argv[3] != "1") || !Int32.TryParse(argv[4], out parent) || parent <= 0) throw new ArgumentException("Invalid request");
             string line = Console.ReadLine(); if (line == null) throw new ArgumentException("Missing AppID");
             string id = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(line));
             if (argv[0] == "terminal" ? id != "" : (!ValidId(id) || argv[3] != "0")) throw new ArgumentException("Invalid AppID");

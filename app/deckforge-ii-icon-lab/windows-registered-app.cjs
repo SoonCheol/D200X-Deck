@@ -76,7 +76,18 @@ function createRegisteredActions({ platform = process.platform, request = native
       return true;
     });
   }
-  return { run };
+  async function probe(filePath) {
+    if (platform !== 'win32') throw Error('Windows에서만 지원합니다.');
+    const id=appId(filePath);
+    return queue('appid:'+id.toLowerCase(),async()=>{
+      const result=await request({mode:'probe',id,admin:false,foreground:false,preventDuplicate:true});
+      if(result==='PRESENT')return 'present';
+      if(result==='MISSING')return 'missing';
+      if(result==='IDENTITY_UNCONFIRMED')return 'unavailable';
+      throw Error('등록 앱 실행 상태 미확인: '+result);
+    });
+  }
+  return { run, probe };
 }
 
 function createAppActions({ program, registered = createRegisteredActions() } = {}) {
