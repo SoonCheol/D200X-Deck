@@ -100,10 +100,11 @@ jobs:
         run: node app/deckforge-ii-icon-lab/build-windows-input.cjs app/deckforge-ii-icon-lab/windows-input.cs app/deckforge-ii-lab-build/editor
       - name: Verify and stage independent II program helper
         run: node app/deckforge-ii-icon-lab/windows-program-verify.cjs app/deckforge-ii-lab-build
+      - name: Verify and stage independent II registered app helper
+        run: node app/deckforge-ii-icon-lab/windows-registered-verify.cjs app/deckforge-ii-lab-build
       - name: Build remaining legacy Windows application helpers
         run: |
           node app/deckforge-ii-lab-build/editor/build-folder-helper.cjs
-          node app/deckforge-ii-lab-build/editor/build-app-focus-helper.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node app/deckforge-ii-lab-build/editor/build-native-drop-helper.cjs
       - name: Install isolated dependencies
@@ -165,13 +166,13 @@ jobs:
           if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) {
             $physical = Join-Path $resources 'app.asar.unpacked/editor'
             New-Item -ItemType Directory -Path $physical -Force | Out-Null
-            foreach ($name in @('app-focus-helper.exe','folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
+            foreach ($name in @('folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
               Copy-Item -LiteralPath (Join-Path $source $name) -Destination $physical -Force
             }
           } elseif (Test-Path (Join-Path $resources 'app/editor') -PathType Container) {
             $physical = Join-Path $resources 'app/editor'
           } else { throw 'Packaged editor directory missing' }
-          foreach ($name in @('app-focus-helper.exe','folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
+          foreach ($name in @('folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
             $target = Join-Path $physical $name
             if (!(Test-Path $target -PathType Leaf)) { throw "Packaged helper missing: $name" }
             if ((Get-FileHash $target).Hash -ne (Get-FileHash (Join-Path $source $name)).Hash) { throw "Packaged helper hash mismatch: $name" }
@@ -191,6 +192,11 @@ jobs:
           $helper = Join-Path $physical 'ii-program-helper.exe'
           if (!(Test-Path $helper -PathType Leaf) -or (Get-FileHash $helper).Hash -ne (Get-FileHash $source).Hash) { throw 'II program helper missing or mismatched' }
           Write-Host 'PACKAGED_II_PROGRAM_HELPER_OK: x64 verified helper'
+          $sourceReg = 'app/deckforge-ii-lab-build/ii-registered-helper.exe'
+          if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) { Copy-Item -LiteralPath $sourceReg -Destination $physical -Force }
+          $helperReg = Join-Path $physical 'ii-registered-helper.exe'
+          if (!(Test-Path $helperReg -PathType Leaf) -or (Get-FileHash $helperReg).Hash -ne (Get-FileHash $sourceReg).Hash) { throw 'II registered helper missing or mismatched' }
+          Write-Host 'PACKAGED_II_REGISTERED_HELPER_OK: x64 verified helper'
       - name: Place and verify packaged Qt color runtime
         shell: pwsh
         run: |
@@ -285,6 +291,8 @@ jobs:
           if (!(Test-Path $file) -or (Get-Item $file).Length -lt 30MB) { throw 'II installer missing or unexpectedly small' }
           $helper = 'dist-ii-installer/win-unpacked/resources/app/ii-program-helper.exe'
           if (!(Test-Path $helper -PathType Leaf) -or (Get-FileHash $helper).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-program-helper.exe').Hash) { throw 'Installer program helper missing or mismatched' }
+          $helperReg = 'dist-ii-installer/win-unpacked/resources/app/ii-registered-helper.exe'
+          if (!(Test-Path $helperReg -PathType Leaf) -or (Get-FileHash $helperReg).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-registered-helper.exe').Hash) { throw 'Installer registered helper missing or mismatched' }
           $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'ii-installer-error.log'

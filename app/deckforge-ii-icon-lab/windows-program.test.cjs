@@ -32,7 +32,7 @@ if(process.env.DF_II_PROGRAM_STAGE){
  function handler(name,end,extra={}){
   const begin=generated.indexOf("ipcMain.handle('d200x:"+name+"'"),finish=generated.indexOf(end,begin);
   assert.ok(begin>=0&&finish>begin,name);
-  const window={webContents:{}},calls=[],scope={window,process:{platform:'win32',pid:1},app:{getVersion:()=> '0.3.62'},randomUUID:()=> 'test',linkInput:x=>x,APP_ID_PREFIX:'shell:AppsFolder\\',requireStartAppId:x=>x,writeAppControlLog:async()=>{},iiPrograms:{run:async(n,a)=>{calls.push(['new',n,a.filePath]);return true;}},runCloseControl:async(f)=>{calls.push(['old-close',f]);return true;},appFocusSpec:()=>null,openLocalPath:async(a)=>{calls.push(['old-open',a.filePath]);return true;},...extra};
+  const window={webContents:{}},calls=[],scope={window,process:{platform:'win32',pid:1},app:{getVersion:()=> '0.3.62'},randomUUID:()=> 'test',linkInput:x=>x,APP_ID_PREFIX:'shell:AppsFolder\\',requireStartAppId:x=>x,writeAppControlLog:async()=>{},iiApp:{run:async(n,a)=>{calls.push([a.target==='appid'||a.filePath?.startsWith('shell:AppsFolder\\')?'registered':'new',n,a.filePath]);return true;}},openLocalPath:async(a)=>{calls.push(['old-open',a.filePath]);return true;},...extra};
   let fn;scope.ipcMain={handle:(_n,f)=>{fn=f;}};
   vm.runInNewContext(generated.slice(begin,finish),scope);
   return {calls,run:a=>fn({sender:window.webContents},a)};
@@ -42,12 +42,12 @@ if(process.env.DF_II_PROGRAM_STAGE){
   for(const filePath of ['C:\\App.exe','C:\\Shortcut.lnk'])await h.run({filePath,target:'file'});
   await h.run({filePath:'shell:AppsFolder\\App',target:'appid',foreground:false,preventDuplicate:false});
   await h.run({filePath:'C:\\Script.cmd',target:'file',foreground:false,preventDuplicate:false});
-  assert.deepEqual(h.calls,[['new','open-application','C:\\App.exe'],['new','open-application','C:\\Shortcut.lnk'],['old-open','shell:AppsFolder\\App'],['old-open','C:\\Script.cmd']]);
+  assert.deepEqual(h.calls,[['new','open-application','C:\\App.exe'],['new','open-application','C:\\Shortcut.lnk'],['registered','open-application','shell:AppsFolder\\App'],['old-open','C:\\Script.cmd']]);
  });
- test('staged close keeps AppID on old route',async()=>{
+ test('staged close dispatches AppID to registered module',async()=>{
   const h=handler('close-local-app','\n\n// Validate a user-selected audio file');
   await h.run({filePath:'C:\\App.exe',force:false});await h.run({filePath:'shell:AppsFolder\\App',force:true});
-  assert.deepEqual(h.calls,[['new','close-local-app','C:\\App.exe'],['old-close','shell:AppsFolder\\App']]);
+  assert.deepEqual(h.calls,[['new','close-local-app','C:\\App.exe'],['registered','close-local-app','shell:AppsFolder\\App']]);
  });
  test('program module is staged beside its native helper destination',()=>{assert.equal(typeof require(path.join(stage,'windows-program.cjs')).createProgramActions,'function');assert.equal(require(path.join(stage,'windows-program.cjs')).helperPath(),path.join(stage,'ii-program-helper.exe'));});
 }
