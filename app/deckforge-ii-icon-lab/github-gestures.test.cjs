@@ -92,7 +92,7 @@ test('multi settings shows initial row, top add, auto catalog and preserves draf
  const root=new Node('root'),draft={type:'github-multi',settings:{targets:[],marqueeSpeed:2000}};
  const calls=[];let release;const pending=new Promise(r=>release=r);
  const window={addEventListener(){},deckBridge:{githubCatalog:async repo=>{calls.push(repo);if(!repo){await pending;return {repositories:[{label:'ci/a',value:'ci/a'}]};}return {branches:[{label:'main',value:'main'}],workflows:[{label:'Build',value:'1'}]};}}};
- const ctx={window,document:doc,Option,createInspectorCommand:(label,fn)=>Object.assign(new Node('button'),{textContent:label,onclick:fn})};
+ const ctx={window,state:{profileId:'p',page:0,selected:0},document:doc,Option,createInspectorCommand:(label,fn)=>Object.assign(new Node('button'),{textContent:label,onclick:fn})};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'github-ui.js'),'utf8'),ctx);
  window.IIGitHub.fields(root,draft);
  const get=cls=>root.querySelectorAll('.'+cls),section=get('ii-github-fields')[0],add=get('ii-github-add')[0],list=get('ii-github-list')[0];
@@ -106,4 +106,8 @@ test('multi settings shows initial row, top add, auto catalog and preserves draf
  add.onclick();assert.equal(get('ii-github-target').length,2);assert.equal(draft.settings.targets[0].repository,'ci/a');
  get('ii-github-remove')[1].onclick();get('ii-github-remove')[0].onclick();assert.equal(get('ii-github-target').length,1);assert.equal(draft.settings.targets[0].repository,'');
  assert.equal(get('ii-github-gesture-hint').length,0);assert.equal(draft.settings.marqueeSpeed,2000);
+ const options=get('ii-github-options')[0],check=options.children[0].children[0],speed=options.children[1];
+ assert.equal(check.checked,true);assert.equal(check.disabled,false);assert.equal(speed.disabled,false);
+ window.iiMultiMarqueeBlocked=()=>true;add.onclick();assert.equal(check.checked,false);assert.equal(check.disabled,true);assert.equal(speed.disabled,true);assert.notEqual(draft.settings.marquee,false);
+ window.iiMultiMarqueeBlocked=()=>false;add.onclick();assert.equal(check.checked,true);assert.equal(check.disabled,false);assert.equal(speed.disabled,false);assert.equal(draft.settings.marqueeSpeed,2000);
 });

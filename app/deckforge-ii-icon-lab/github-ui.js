@@ -60,7 +60,7 @@ function fields(root,draft){
    rail.append(handle,remove);box.append(rail);
   }
   list.append(box);void load();
- });if(multi)section.dispatchEvent(new Event('ii-marquee-budget-change'));}
+ });if(multi)updateMarqueeControls();}
  if(multi){const add=command('저장소 추가',()=>{rows.push(blank());draw();});add.className='ii-github-add';list.before(add);}
  const marquee=document.createElement('input');marquee.type='checkbox';marquee.checked=draft.settings.marquee!==false;marquee.onchange=()=>draft.settings.marquee=marquee.checked;const speed=select([{value:'1000',label:'빠르게'},{value:'2000',label:'보통'},{value:'3000',label:'느리게'}],String(draft.settings.marqueeSpeed||1000),'속도');speed.onchange=()=>draft.settings.marqueeSpeed=Number(speed.value);const options=document.createElement('div'),marqueeLabel=document.createElement('label');options.className='ii-github-options';marqueeLabel.append(marquee,document.createTextNode('긴 저장소명 흐르기'));speed.setAttribute('aria-label','마퀴 속도');options.append(marqueeLabel,speed);section.append(options);
  const updateMarqueeControls=()=>{if(!multi)return;const blocked=!!window.iiMultiMarqueeBlocked?.(rawVisual(draft,state.selected),state.selected);marquee.checked=!blocked&&draft.settings.marquee!==false;marquee.disabled=blocked;speed.disabled=blocked;const title=blocked?'GIF 300KB 초과 · 표시 이름 또는 글꼴을 변경하면 다시 확인':'마퀴 속도';marquee.title=blocked?title:'';speed.title=title;};
