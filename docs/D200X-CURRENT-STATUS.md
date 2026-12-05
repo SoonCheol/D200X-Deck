@@ -1,5 +1,7 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
+- 0.3.74 소스: 사용자 승인 UI만. 공통 속성/복합 하위 모달 옵션 행에 폴더 alwaysNewWindow(역전 체크 유지) 포함, 원형 앞배치·한 줄. 공통 편집 가능 단일행 data-field 입력 X 및 기존 input/change 이벤트·확인/취소 유지. 읽기전용/수치/비밀번호 제외. 560px·기존 글자/엔진 불변. 렌더/클릭 검증 추가. CI·실기 미확인.
+- 0.3.73 사용자 실기: 일반 터미널 전부 정상, 관리자 실행/전면/중복 성공, 최소화 복원 실패. 로그 error=5(SW_RESTORE/SET_PLACEMENT), 정상 권한 II에서 거부, 관리자 권한 II 실행 시 복원 성공. 관리자 복원 Gemini 협의 후속 보류. 메모장/계산기 정상, 시작메뉴 드래그 간헐 금지 표시 후 재시도 정상(원인 미확인). 전체 회귀 최종 단계로 연기. 6번은 UI 검증 이후.
 - 0.3.73 소스: 터미널만. Windows Terminal 공식 IslandWindow.cpp의 CASCADIA_HOSTING_WINDOW_CLASS + 검증된 PID/AppID/권한으로 실창 식별. 실창 0/권한 확실 재조회 시에만 새 창 요청, 기존 숨김/다른 데스크톱/불명 권한은 중복 실행 금지. ShowWindowAsync 후 동일 창 확인 및 기존 WINDOWPLACEMENT 비동기 복원(최대화 보존), 실제 복원/전면 확인 필수. icon-lab.jsonl terminal-native-trace 성공·실패 진단. CI/실기 미확인.
 - 0.3.72 #151 CI 성공. 사용자 실기 1~3단계 12/12, 4단계 4/5(미저장 우선 미실시), 5단계 관리자 실행/전면 성공, 일반 처음 실행·관리자 최소화/권한 구분 실패, 일반 전면/복원 미실시. 로그 일반 FOCUS_DENIED 약 0.32초, 관리자 II_TERMINAL_RESTORE_UNCONFIRMED 3회/약 3.88초. 원인 상세 미확정. 6단계 회귀 보류. 탭 약 1초 지연 개선 후보.
 - 0.3.72 소스: 5번 탭만. 공개 ExplorerTabUtility/QuickLook의 첫 ShellTabWindowClass Z 순서+IShellBrowser GetWindow 사례 참고, 활성 HWND의 유일 COM 경로 및 UIA 주소 교차 확인(불일치 거부, 한쪽 부재 시 확인된 경로 허용), 1초 폴링/2회 연속/선택·원복 검증. 단일창/OFF 유지. 기존 diagnostics/folder-control-*.jsonl에 성공·실패 native-trace 분리 기록. 실기/CI 미확인. 6번 보류.
@@ -22,6 +24,3 @@
 - 0.3.61: Windows #138 EXE 확인(HA WS/3초 HTTP 외부 동기화 및 가상 HID 검증 포함), 사용자 실제 HA 실기 결과 별도 미보고.
 - 0.3.60: 사용자 지정 타이머 알림음 재생 중 같은 버튼 재입력 시 알림음만 정지, audio-stop으로 모든 알림음 Audio 정지, URL 조회 중 취소·종료/실패 정리. 기존 내장 짧은 알림음·UI 및 모듈 불변. CI·실기 미확인.
 - 0.3.59: 2번 windows-resources만 백업 독립 모듈 기반 교체(프로그램 이름/256px 아이콘·바로가기·오디오 URL), 기존 응답/확장자/오류 호환 유지. Windows #135 EXE 생성 확인. 사용자 오디오 선택·재생 정상 및 2번 완료 승인(2026-12-03). 이름·아이콘 별도 실기 결과는 미보고. 3번 보류.
-- 0.3.58: Windows #134 EXE 생성 확인, 사용자 시작 메뉴 앱 드래그·탐색기 파일 드래그·일반 파일 열기 모두 정상 확인. 1번 모듈 및 드래그 복구 완료.
-- 0.3.57: 사용자 0.3.56 설치/연결/일반 파일 열기/EXE/폴더/볼륨 성공, 탐색기·시작 메뉴 드래그 입력 실패(0.3.55부터 연결 누락 확인). 기존 native-drop host/helper/renderer 경로만 II 스테이징·IPC 복구, 일반 파일은 file-open으로 등록. 1번 파일 열기 유지. Windows EXE/실기 재검증 전 2번 보류.
-- 0.3.56 소스: 0.3.55 정상 기준 #109 EXE 생성 확인. 사용자 승인 1번 일반 파일 열기만 백업 독립 모듈 연결; 기존 EXE/인수/폴더/앱 경로 유지, prepare 복사 및 생성 실행부 검증 추가. CI·사용자 실기 미확인. 다음 모듈 보류.

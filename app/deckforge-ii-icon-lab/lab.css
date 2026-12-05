@@ -384,21 +384,30 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #ii-close-icon-library-footer:hover{background:#555}
 
 /* Program and terminal options: existing font and modal width, one horizontal row. */
-.ii-action-dialog .ii-program-options{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;overflow-x:auto}
-.ii-action-dialog .ii-program-options>.field{display:flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0;margin:0}
-.ii-action-dialog .ii-program-options>.field>label{white-space:nowrap;overflow-wrap:normal;text-align:left;flex:none}
-.ii-action-dialog .ii-program-options>.field>input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
-.ii-action-dialog .ii-program-options>.field>select{width:auto;max-width:none;min-width:0;padding-inline:4px;font-size:inherit}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;overflow-x:auto}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field{display:flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0;margin:0}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>label{white-space:nowrap;overflow-wrap:normal;text-align:left;flex:none}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>select{width:auto;max-width:none;min-width:0;padding-inline:4px;font-size:inherit}
 
 /* Open-program modal only: align the hold select with the existing 78px + 8px input column. */
-.ii-action-dialog .ii-program-options>.field:has(>select){display:grid;grid-template-columns:78px auto;gap:8px}
-.ii-action-dialog .ii-program-options>.field:has(>select)>label{text-align:right;justify-self:end}
-.ii-action-dialog .ii-program-options:not(:has(>.field>select)){padding-left:86px}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field:has(>select){display:grid;grid-template-columns:78px auto;gap:8px}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field:has(>select)>label{text-align:right;justify-self:end}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options:not(:has(>.field>select)){padding-left:86px}
 
 /* Shared built-in execution option row; both checks remain independent checkboxes. */
-.ii-action-dialog .ii-program-options>.field>input[type=checkbox]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:15px;height:15px;min-width:15px;padding:0;border:1px solid #8b99a8;border-radius:50%;background:#272d35;cursor:pointer}
-.ii-action-dialog .ii-program-options>.field>input[type=checkbox]:checked{border-color:#78b9f3;background:#2676c1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.6 2.6L12 5.2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
-.ii-action-dialog .ii-program-options>.field>input[type=checkbox]:focus-visible{outline:2px solid #a6d4ff;outline-offset:2px}
-.ii-action-dialog .ii-program-options>.field>input[type=checkbox]:disabled{opacity:.42;cursor:default}
-.ii-action-dialog .ii-program-options>.field:has(>select)+.field{margin-left:8px}
-@media(forced-colors:active){.ii-action-dialog .ii-program-options>.field>input[type=checkbox]{appearance:auto;-webkit-appearance:auto;forced-color-adjust:auto}}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:15px;height:15px;min-width:15px;padding:0;border:1px solid #8b99a8;border-radius:50%;background:#272d35;cursor:pointer}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:checked{border-color:#78b9f3;background:#2676c1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.6 2.6L12 5.2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:focus-visible{outline:2px solid #a6d4ff;outline-offset:2px}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:disabled{opacity:.42;cursor:default}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field:has(>select)+.field{margin-left:8px}
+@media(forced-colors:active){:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]{appearance:auto;-webkit-appearance:auto;forced-color-adjust:auto}}
+
+/* Common single-line property input; existing input is the bound control. */
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field{position:relative;display:flex;align-items:center;flex:1 1 0%;min-width:0;width:100%;max-width:100%}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field>input{display:block;width:100%;min-width:0;max-width:100%;padding-right:29px}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field>.ii-clear-input{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:23px;height:23px;min-width:0;min-height:0;padding:0;border:0;border-radius:3px;background:transparent;color:#d7dbe0;font-size:19px;line-height:1;white-space:nowrap;cursor:pointer}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field>.ii-clear-input:hover{background:#505050;color:#fff}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field:has(>input:placeholder-shown)>.ii-clear-input,
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field:has(>input:disabled)>.ii-clear-input,
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field:has(>input:read-only)>.ii-clear-input{visibility:hidden;pointer-events:none}
