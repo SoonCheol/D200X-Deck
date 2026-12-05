@@ -19,19 +19,25 @@ function helperPath(directory = __dirname) {
   return path.join(physical, 'ii-registered-helper.exe');
 }
 
-function nativeRequest(p, { exe = helperPath(), execute = execFile } = {}) {
+function nativeRequest(p, { exe = helperPath(), execute = execFile, onDiagnostic } = {}) {
   const argv = [p.mode, p.foreground ? '1' : '0', p.preventDuplicate ? '1' : '0', p.admin ? '1' : '0', String(process.pid)];
   return new Promise((resolve, reject) => {
     const child = execute(exe, argv, { shell: false, windowsHide: true, timeout: p.admin ? 120000 : 20000, maxBuffer: 65536, encoding: 'utf8' }, (error, stdout, stderr) => {
-      if (error) reject(Error(String(stderr || '').trim() || error.message));
-      else {const result=String(stdout).trim();const details=String(stderr||'').trim();if(p.mode==='terminal'&&details&&!['FOCUSED','PRESENT','LAUNCH_REQUESTED'].includes(result))reject(Error('터미널 동작 미확인: '+result+' · '+details));else resolve(result);}
+      const result=String(stdout||'').trim(),details=String(stderr||'').trim();
+      if(p.mode==='terminal'){
+        Promise.resolve().then(()=>onDiagnostic?.({admin:p.admin,foreground:p.foreground,preventDuplicate:p.preventDuplicate,result,details,error:error?String(error.message||error):null})).catch(()=>{}).then(()=>{
+          if(error)reject(Error('터미널 제어 도우미 실행 실패: '+(error.killed?'시간 초과':String(error.code||'실행 오류'))));
+          else resolve(result);
+        });
+      }else if(error)reject(Error(details||error.message));
+      else resolve(result);
     });
     child.stdin.on('error', reject);
     child.stdin.end(Buffer.from(p.id || '', 'utf8').toString('base64') + '\n');
   });
 }
 
-function createRegisteredActions({ platform = process.platform, request = nativeRequest } = {}) {
+function createRegisteredActions({ platform = process.platform, request = nativeRequest, diagnostic } = {}) {
   const pending = new Map();
   function queue(key, task) {
     const next = (pending.get(key) || Promise.resolve()).catch(() => {}).then(task);
@@ -73,7 +79,7 @@ function createRegisteredActions({ platform = process.platform, request = native
       : [...(p.foreground ? ['FOCUSED'] : ['LAUNCH_REQUESTED']), ...(!p.foreground && p.preventDuplicate ? ['PRESENT'] : [])];
 
     return queue(key, async () => {
-      const result = await request(p);
+      const result = await request(p,p.mode==='terminal'?{onDiagnostic:diagnostic}:undefined);
       if (!accepted.includes(result)) throw Error('등록 앱 실행/종료 결과 미확인: ' + result);
       return true;
     });

@@ -38,7 +38,14 @@ internal static class RegisteredAppControl {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int mode);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool ShowWindowAsync(IntPtr hwnd, int mode);
+    [StructLayout(LayoutKind.Sequential)] struct WindowPlacement {
+        public uint length,flags,showCmd;
+        public int minX,minY,maxX,maxY,left,top,right,bottom;
+    }
+    [DllImport("user32.dll",SetLastError=true)] static extern bool GetWindowPlacement(IntPtr hwnd,ref WindowPlacement placement);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPlacement(IntPtr hwnd,ref WindowPlacement placement);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
@@ -173,10 +180,73 @@ internal static class RegisteredAppControl {
             return found && currentPid == framePid && Live(match) && WaitForSingleObject(frame, 0) == Waiting;
         } finally { CloseHandle(frame); }
     }
+    static void TerminalTrace(string stage){Console.Error.WriteLine("II_TERMINAL "+stage);}
+    static bool TerminalWindowIdentity(Match match,IntPtr hwnd){
+        return match.Terminal&&IsWindow(hwnd)&&GetAncestor(hwnd,2)==hwnd&&
+            ClassIs(hwnd,"CASCADIA_HOSTING_WINDOW_CLASS")&&Owns(match,hwnd)&&ProcessMatches(match.Handle,match.Id);
+    }
+    static string WindowState(Match match,IntPtr hwnd){
+        int cloak;int hr=DwmGetWindowAttribute(hwnd,14,out cloak,4);
+        return "pid="+match.Pid+" hwnd="+hwnd.ToInt64()+" iconic="+IsIconic(hwnd)+" visible="+IsWindowVisible(hwnd)+
+            " cloak="+(hr==0?cloak.ToString():"unknown")+" eligible="+Eligible(hwnd,true,true);
+    }
+    static bool TerminalRestoreIdentity(Match match,IntPtr hwnd){
+        if(!TerminalWindowIdentity(match,hwnd))return false;
+        int cloak;
+        if(DwmGetWindowAttribute(hwnd,14,out cloak,4)!=0)return false;
+        return cloak==0||cloak==1||(cloak==2&&CurrentDesktop(hwnd));
+    }
+    static uint RestoreShowCommand(uint flags){return (flags&2)!=0?3u:9u;}
+    static bool WaitTerminalRestore(Match match,IntPtr hwnd,int ms){
+        var watch=Stopwatch.StartNew();
+        do{
+            if(!TerminalRestoreIdentity(match,hwnd))return false;
+            if(!IsIconic(hwnd)&&Fresh(match,hwnd,true))return true;
+            Thread.Sleep(40);
+        }while(watch.ElapsedMilliseconds<ms);
+        return !IsIconic(hwnd)&&Fresh(match,hwnd,true);
+    }
+    static bool RestoreTerminal(Match match,IntPtr hwnd){
+        if(!TerminalRestoreIdentity(match,hwnd))return false;
+        TerminalTrace("RESTORE_BEGIN "+WindowState(match,hwnd));
+        var placement=new WindowPlacement{length=(uint)Marshal.SizeOf(typeof(WindowPlacement))};
+        bool got=GetWindowPlacement(hwnd,ref placement);int getError=got?0:Marshal.GetLastWin32Error();
+        bool posted=ShowWindowAsync(hwnd,9);int showError=posted?0:Marshal.GetLastWin32Error();
+        TerminalTrace("SW_RESTORE posted="+posted+" error="+showError+" placement="+got+" placementError="+getError);
+        if(WaitTerminalRestore(match,hwnd,240))return true;
+        // A queued show request is not a successful restore. Use the original
+        // placement (including maximized state) only while the same window remains minimized.
+        if(!TerminalRestoreIdentity(match,hwnd))return false;
+        if(IsIconic(hwnd)&&got){
+            placement.showCmd=RestoreShowCommand(placement.flags);
+            placement.flags=4; // WPF_ASYNCWINDOWPLACEMENT
+            bool ok=SetWindowPlacement(hwnd,ref placement);int error=ok?0:Marshal.GetLastWin32Error();
+            TerminalTrace("SET_PLACEMENT requested="+ok+" error="+error+" show="+placement.showCmd);
+        }
+        if(WaitTerminalRestore(match,hwnd,800))return true;
+        TerminalTrace("RESTORE_UNCONFIRMED "+WindowState(match,hwnd));
+        return false;
+    }
+    // Distinguish the real Terminal top-level window from a background process
+    // or its message-only/auxiliary windows. Hidden or remote-desktop main
+    // windows still count as existing, and never justify a second launch.
+    static int TerminalWindowCount(List<Match> known){
+        int count=0;
+        if(!EnumWindows(delegate(IntPtr hwnd,IntPtr state){
+            uint pid;GetWindowThreadProcessId(hwnd,out pid);
+            var m=known.Find(x=>x.Pid==(int)pid);
+            if(m!=null&&TerminalWindowIdentity(m,hwnd)){
+                count++;TerminalTrace("EXISTING "+WindowState(m,hwnd));
+            }
+            return true;
+        },IntPtr.Zero))throw new Win32Exception(Marshal.GetLastWin32Error());
+        return count;
+    }
+    static bool MayLaunchTerminal(bool uncertain,int count){return !uncertain&&count==0;}
     static bool Fresh(Match match, IntPtr hwnd, bool forFocus = false) {
         if (!Eligible(hwnd, forFocus,match.Terminal)) return false;
         bool owns = Owns(match, hwnd);
-        if (match.Terminal) return owns && ProcessMatches(match.Handle, match.Id);
+        if (match.Terminal) return TerminalWindowIdentity(match,hwnd);
         string windowId = WindowId(hwnd);
         if (windowId != null && !Equal(windowId, match.Id)) return false;
         if (owns) return windowId != null || ProcessMatches(match.Handle, match.Id);
@@ -216,9 +286,12 @@ internal static class RegisteredAppControl {
         if (!Fresh(match, hwnd, true)) return false;
         if (IsForeground(match, hwnd)) return true;
         if (IsIconic(hwnd)) {
-            ShowWindowAsync(hwnd, 9);
-            for (int i = 0; i < (match.Terminal?25:15) && IsIconic(hwnd) && Fresh(match, hwnd, true); i++) Thread.Sleep(40);
-            if (IsIconic(hwnd) || !Fresh(match, hwnd, true)) {if(match.Terminal)Console.Error.WriteLine("II_TERMINAL_RESTORE_UNCONFIRMED");return false;}
+            if(match.Terminal){if(!RestoreTerminal(match,hwnd))return false;}
+            else{
+                ShowWindowAsync(hwnd,9);
+                for(int i=0;i<15&&IsIconic(hwnd)&&Fresh(match,hwnd,true);i++)Thread.Sleep(40);
+                if(IsIconic(hwnd)||!Fresh(match,hwnd,true))return false;
+            }
         } else {
             // SW_SHOW preserves the normal/maximized size, unlike unconditional SW_RESTORE.
             ShowWindowAsync(hwnd, 5);
@@ -270,13 +343,17 @@ internal static class RegisteredAppControl {
                             IntPtr h = OpenProcess(Query | Sync | (force ? Kill : 0), false, p.Id);
                             bool canKill = force && h != IntPtr.Zero;
                             if (h == IntPtr.Zero && force) h = OpenProcess(Query | Sync, false, p.Id);
-                            if (h == IntPtr.Zero) { if (candidate) uncertain = true; continue; }
+                            if (h == IntPtr.Zero) { if (candidate) {uncertain = true;TerminalTrace("PROCESS_OPEN_DENIED pid="+p.Id);} continue; }
                             var m = new Match { Pid = p.Id, Handle = h, CanKill = canKill, Id = id, Terminal = terminal }; bool keep = false;
                             try {
                                 if (!Live(m)) continue;
                                 string actual = ProcessId(h);
                                 if (!ProcessMatches(h, id)) { if (candidate && actual == null) uncertain = true; continue; }
-                                if (terminal) { bool? e = Elevated(h); if (!e.HasValue) { uncertain = true; continue; } if (e.Value != admin) continue; }
+                                if (terminal) {
+                                    bool? e=Elevated(h);
+                                    TerminalTrace("PROCESS pid="+p.Id+" elevated="+(e.HasValue?e.Value.ToString():"unknown")+" requestedAdmin="+admin);
+                                    if(!e.HasValue){uncertain=true;continue;}if(e.Value!=admin)continue;
+                                }
                                 result.Add(m); keep = true;
                             } finally { if (!keep) m.Dispose(); }
                         } catch (InvalidOperationException) { } catch (Win32Exception) { if (terminal) uncertain = true; }
@@ -399,7 +476,9 @@ internal static class RegisteredAppControl {
             if (!admin && Elevated(GetCurrentProcess()) != false) return "NORMAL_TOKEN_UNCONFIRMED";
             string alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", TerminalFamily, "wt.exe");
             if (!File.Exists(alias)) return "TERMINAL_ALIAS_NOT_FOUND";
+            TerminalTrace("LAUNCH_REQUEST admin="+admin+" foreground="+foreground);
             Execute(alias, "-w new", admin ? "runas" : "open", foreground, IntPtr.Zero);
+            TerminalTrace("LAUNCH_ACCEPTED");
         } else {
             IntPtr pidl; uint attributes;
             Marshal.ThrowExceptionForHR(SHParseDisplayName("shell:AppsFolder\\" + id, IntPtr.Zero, out pidl, 0, out attributes));
@@ -453,6 +532,26 @@ internal static class RegisteredAppControl {
                 return ProbeClassic(id,parent);
             }
             if (opening) {
+                if(terminal){
+                    TerminalTrace("CONTROL admin="+admin+" foreground="+foreground+" known="+known.Count+" eligible="+windows.Count+" uncertain="+uncertain);
+                    if(windows.Count==0){
+                        int actual=TerminalWindowCount(known);
+                        if(MayLaunchTerminal(uncertain,actual)){
+                            // Re-enumerate before opening: a previous terminal launch can
+                            // be between process creation and window creation.
+                            Thread.Sleep(100);
+                            bool secondUncertain;var latest=Processes(id,parent,false,true,admin,out secondUncertain);
+                            try{
+                                int latestCount=TerminalWindowCount(latest);
+                                if(MayLaunchTerminal(secondUncertain,latestCount))return Launch(id,true,admin,foreground,parent);
+                                if(latestCount>0&&!foreground)return "PRESENT";
+                            }finally{foreach(Match m in latest)m.Dispose();}
+                            return foreground?FocusExisting(id,true,admin,parent):"IDENTITY_UNCONFIRMED";
+                        }
+                        if(actual>0&&!foreground)return "PRESENT";
+                        return foreground?FocusExisting(id,true,admin,parent):"IDENTITY_UNCONFIRMED";
+                    }
+                }
                 if (windows.Count == 0) {
                     if (known.Count == 0) {
                         // Unknown token is neither normal nor elevated. Never start a possibly
@@ -488,11 +587,14 @@ internal static class RegisteredAppControl {
 
     [STAThread] static int Main(string[] argv) {
         try {
+            Console.OutputEncoding=new UTF8Encoding(false);
             if (argv.Length == 1 && argv[0] == "--self-test") {
                 if (IntPtr.Size != 8 || !ValidId("Example_abc!App") || ValidId("..") || ValidId("a\\b") || ValidId("a\0b")) throw new Exception("Native validation failed");
                 if (Marshal.SizeOf(typeof(PropertyValue)) != 24 || Marshal.SizeOf(typeof(ShellRequest)) != 112) throw new Exception("Native structure size mismatch");
                 if (Marshal.SizeOf(typeof(Input)) != 40 || Marshal.SizeOf(typeof(KeyboardInput)) != 24 || !AllowedCloak(0, false) || !AllowedCloak(1, true) || AllowedCloak(1, false) || AllowedCloak(2, true) || AllowedCloak(4, true) || AllowedCloak(3, true)) throw new Exception("Foreground input/cloak validation failed");
                 if(!AllowedTerminalRestore(2,true,true)||AllowedTerminalRestore(2,true,false)||AllowedTerminalRestore(2,false,true)||AllowedTerminalRestore(4,true,true)||AllowedTerminalRestore(3,true,true))throw new Exception("Terminal minimized cloak validation failed");
+                if(Marshal.SizeOf(typeof(WindowPlacement))!=44||RestoreShowCommand(2)!=3||RestoreShowCommand(0)!=9||
+                    !MayLaunchTerminal(false,0)||MayLaunchTerminal(true,0)||MayLaunchTerminal(false,1))throw new Exception("Terminal restore/launch policy validation failed");
                 Console.WriteLine("II_REGISTERED_HELPER_SELFTEST_OK"); return 0;
             }
             int parent;

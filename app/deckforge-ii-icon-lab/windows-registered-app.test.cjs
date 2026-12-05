@@ -179,3 +179,15 @@ test('omitted terminal elevation defaults only to normal',async()=>{
  const {run,calls}=fixture();await run('open-terminal',{});await run('open-terminal',{admin:true});await assert.rejects(run('open-terminal',{admin:null}));
  assert.deepEqual(calls.map(p=>p.admin),[false,true]);
 });
+
+test('terminal native trace records success and refusal without exposing diagnostic dump',async()=>{
+ const traces=[];
+ let outcome='FOCUSED';
+ const execute=(file,argv,opts,cb)=>({stdin:{on(){},end(){cb(null,outcome+'\n','II_TERMINAL RESTORE_BEGIN pid=123\n');}}});
+ const registered=createRegisteredActions({platform:'win32',diagnostic:info=>traces.push(info),request:(p,opts)=>nativeRequest(p,{...opts,exe:'helper.exe',execute})});
+ assert.equal(await registered.run('open-terminal',{admin:true}),true);
+ outcome='FOCUS_DENIED';
+ await assert.rejects(registered.run('open-terminal',{admin:false}),e=>e.message.includes('FOCUS_DENIED')&&!e.message.includes('RESTORE_BEGIN'));
+ assert.deepEqual(traces.map(t=>[t.admin,t.result]),[[true,'FOCUSED'],[false,'FOCUS_DENIED']]);
+ assert.ok(traces.every(t=>t.details.includes('pid=123')));
+});
