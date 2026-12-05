@@ -448,12 +448,33 @@ app.whenReady().then(async()=>{
  handler('device-status',()=>deviceHost.status());
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
- handler('reveal-unsaved-editor',async()=>{
+ let unsavedRevealTask=null;
+ handler('reveal-unsaved-editor',()=>{
+  if(unsavedRevealTask)return unsavedRevealTask;
   if(!win||win.isDestroyed())return false;
   if(selfTest){log('unsaved-editor-test-request');return false;}
-  showEditor();
-  for(let i=0;i<10;i++){if(!win||win.isDestroyed())return false;if(win.isFocused())return true;await new Promise(resolve=>setTimeout(resolve,40));}
-  if(win&&!win.isDestroyed())win.flashFrame(true);return false;
+  const editor=win,priorTop=editor.isAlwaysOnTop();
+  unsavedRevealTask=(async()=>{
+   let focused=false;
+   try{
+    editor.setAlwaysOnTop(true);showEditor();
+    // Let Windows process the actual z-order request before restoring
+    // the normal topmost state. Only this explicit warning invocation.
+    for(let i=0;i<10;i++){
+     await new Promise(resolve=>setTimeout(resolve,40));
+     if(editor.isDestroyed())return false;
+     focused=editor.isFocused();
+     if(focused&&i>=2)break;
+     if(i===3&&!focused)editor.focus();
+    }
+   }finally{if(!editor.isDestroyed())editor.setAlwaysOnTop(priorTop);}
+   if(editor.isDestroyed())return false;
+   focused=editor.isFocused();
+   if(!focused)editor.flashFrame(true);
+   log('unsaved-editor-reveal',{focused});
+   return focused;
+  })().finally(()=>{unsavedRevealTask=null;});
+  return unsavedRevealTask;
  });
  handler('device-sync',async(images,mode,live,token)=>{
   if(externalPage===null)return deviceHost.sync(images,mode,live,token);
@@ -1349,6 +1370,16 @@ app.whenReady().then(async()=>{
    key(6,true);key(6,false);for(let i=0;i<50&&received.length===priorRequests;i++)await wait(100);
    assert.equal(received.at(-1),'/single');assert.equal(received.length,priorRequests+1);
    console.log('DEVICE_PAUSE_OK: connected while paused, input blocked and resumed');
+   // Exercise the real renderer overlay scheduler and wide-input dismissal.
+   await run("window.d200xActionStatus('폴더 열기 실패: 선택한 폴더가 존재하지 않습니다');true;");
+   assert.equal(await run("window.iiTestFolderNotice()?.detail"),'폴더가 존재하지 않습니다');
+   key(13,true);key(13,false);await until("window.iiTestFolderNotice()===null");
+   await run("window.d200xActionStatus('폴더 열기 실패: 선택한 폴더가 존재하지 않습니다');true;");
+   await wait(2100);
+   await run("window.d200xActionStatus('폴더 열기 실패: 선택한 폴더가 존재하지 않습니다');true;");
+   await wait(2100);assert.equal(await run("!!window.iiTestFolderNotice()"),true,'Repeated error must reset timer');
+   await until("window.iiTestFolderNotice()===null");
+   console.log('II_FOLDER_WIDE_NOTICE_OK: dismissal and repeated four-second timer');
    const sleepDeck=new TestDeck(),sleepHost=createDeviceHost({send:()=>{},log:()=>{},displayPolicy:{idleSeconds:0,detachSeconds:60}});
    await sleepHost.attach(sleepDeck);
    try{assert.equal(sleepDeck.sleepTimes.at(-1),0);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.equal(sleepDeck.sleepTimes.at(-1),0);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}

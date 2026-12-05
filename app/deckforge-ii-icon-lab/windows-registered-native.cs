@@ -126,10 +126,28 @@ internal static class RegisteredAppControl {
         // or inherited-cloaked window to the foreground.
         return cloaked == 0 || (forFocus && cloaked == 1);
     }
-    static bool Eligible(IntPtr hwnd, bool forFocus = false) {
-        if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || !IsWindowVisible(hwnd)) return false;
+    [ComImport,Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface VirtualDesktopManager {
+        [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr hwnd,[MarshalAs(UnmanagedType.Bool)]out bool current);
+    }
+    static bool CurrentDesktop(IntPtr hwnd){
+        object instance=null;
+        try{
+            instance=Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("AA509086-5CA9-4C25-8F95-589D3C07B48A"),true));
+            bool current;return ((VirtualDesktopManager)instance).IsWindowOnCurrentVirtualDesktop(hwnd,out current)==0&&current;
+        }catch{return false;}finally{if(instance!=null&&Marshal.IsComObject(instance))Marshal.ReleaseComObject(instance);}
+    }
+    static bool AllowedTerminalRestore(int cloaked,bool minimized,bool currentDesktop){
+        // Only a positively identified minimized terminal on this desktop can
+        // tolerate shell cloak. Never allow inherited/combined cloak flags.
+        return minimized&&currentDesktop&&(cloaked==0||cloaked==1||cloaked==2);
+    }
+    static bool Eligible(IntPtr hwnd, bool forFocus = false,bool terminal = false) {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
         long flags = GetWindowLongPtr(hwnd, -20).ToInt64(); int cloaked;
-        return ((flags & 0x80) == 0 || (flags & 0x40000) != 0) && (flags & 0x08000000) == 0 && DwmGetWindowAttribute(hwnd, 14, out cloaked, 4) == 0 && AllowedCloak(cloaked, forFocus);
+        if(((flags & 0x80)!=0&&(flags & 0x40000)==0)||(flags & 0x08000000)!=0||DwmGetWindowAttribute(hwnd,14,out cloaked,4)!=0)return false;
+        if(IsWindowVisible(hwnd)&&AllowedCloak(cloaked,forFocus))return true;
+        return terminal&&forFocus&&IsIconic(hwnd)&&AllowedTerminalRestore(cloaked,true,CurrentDesktop(hwnd));
     }
     static bool ClassIs(IntPtr hwnd, string name) {
         var value = new StringBuilder(256);
@@ -156,7 +174,7 @@ internal static class RegisteredAppControl {
         } finally { CloseHandle(frame); }
     }
     static bool Fresh(Match match, IntPtr hwnd, bool forFocus = false) {
-        if (!Eligible(hwnd, forFocus)) return false;
+        if (!Eligible(hwnd, forFocus,match.Terminal)) return false;
         bool owns = Owns(match, hwnd);
         if (match.Terminal) return owns && ProcessMatches(match.Handle, match.Id);
         string windowId = WindowId(hwnd);
@@ -199,8 +217,8 @@ internal static class RegisteredAppControl {
         if (IsForeground(match, hwnd)) return true;
         if (IsIconic(hwnd)) {
             ShowWindowAsync(hwnd, 9);
-            for (int i = 0; i < 15 && IsIconic(hwnd) && Fresh(match, hwnd, true); i++) Thread.Sleep(40);
-            if (IsIconic(hwnd) || !Fresh(match, hwnd, true)) return false;
+            for (int i = 0; i < (match.Terminal?25:15) && IsIconic(hwnd) && Fresh(match, hwnd, true); i++) Thread.Sleep(40);
+            if (IsIconic(hwnd) || !Fresh(match, hwnd, true)) {if(match.Terminal)Console.Error.WriteLine("II_TERMINAL_RESTORE_UNCONFIRMED");return false;}
         } else {
             // SW_SHOW preserves the normal/maximized size, unlike unconditional SW_RESTORE.
             ShowWindowAsync(hwnd, 5);
@@ -274,7 +292,7 @@ internal static class RegisteredAppControl {
         int ownPid, session; using (Process own = Process.GetCurrentProcess()) { ownPid = own.Id; session = own.SessionId; }
         if (!EnumWindows(delegate (IntPtr hwnd, IntPtr state) {
             try {
-                if (!Eligible(hwnd, forFocus)) return true;
+                if (!Eligible(hwnd, forFocus,terminal)) return true;
                 uint pid; GetWindowThreadProcessId(hwnd, out pid);
                 if (pid == 0 || pid == (uint)parent || pid == (uint)ownPid) return true;
                 string explicitId = terminal ? null : WindowId(hwnd);
@@ -474,6 +492,7 @@ internal static class RegisteredAppControl {
                 if (IntPtr.Size != 8 || !ValidId("Example_abc!App") || ValidId("..") || ValidId("a\\b") || ValidId("a\0b")) throw new Exception("Native validation failed");
                 if (Marshal.SizeOf(typeof(PropertyValue)) != 24 || Marshal.SizeOf(typeof(ShellRequest)) != 112) throw new Exception("Native structure size mismatch");
                 if (Marshal.SizeOf(typeof(Input)) != 40 || Marshal.SizeOf(typeof(KeyboardInput)) != 24 || !AllowedCloak(0, false) || !AllowedCloak(1, true) || AllowedCloak(1, false) || AllowedCloak(2, true) || AllowedCloak(4, true) || AllowedCloak(3, true)) throw new Exception("Foreground input/cloak validation failed");
+                if(!AllowedTerminalRestore(2,true,true)||AllowedTerminalRestore(2,true,false)||AllowedTerminalRestore(2,false,true)||AllowedTerminalRestore(4,true,true)||AllowedTerminalRestore(3,true,true))throw new Exception("Terminal minimized cloak validation failed");
                 Console.WriteLine("II_REGISTERED_HELPER_SELFTEST_OK"); return 0;
             }
             int parent;

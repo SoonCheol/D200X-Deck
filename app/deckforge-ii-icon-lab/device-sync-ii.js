@@ -17,6 +17,8 @@
   let lastSentImages = null;
   let lastSentWideMode='blank',lastSentPageStamp=null,lastSentPageToken=null;
   let warningPending=false,warningSending=false;
+  let folderNotice=null,folderNoticeTimer=null,folderNoticeReleaseUntil=0;
+  const FOLDER_NOTICE_MS=4000;
   let online = false,inputPaused=false;
   const pageSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   let pageEntry=null,pageGeneration=0,displayedPageToken=null,externalUsed=false;
@@ -36,6 +38,7 @@
     if(!online||inputPaused)window.iconLabCancelPhysical?.();
     if(inputPaused&&!wasPaused){physicalDownTokens.clear();pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();window.clearD200XOpenAppHolds?.('input-paused');window.clearD200XFusionPresses?.();window.clearD200XSidePresses?.();window.clearD200XWarningPresses?.();schedule(0);}
     if(!online){
+      clearFolderNotice(false);folderNoticeReleaseUntil=0;
       window.clearD200XNativeWide?.();
       window.clearD200XOpenAppHolds?.('hid-disconnect');
       window.clearD200XFusionPresses?.();
@@ -65,6 +68,18 @@
   // The old inspector status node is deliberately hidden; keep the approved
   // layout fixed and show only folder failures as a temporary bottom alert.
   let folderErrorTimer=null;
+  function clearFolderNotice(refresh=true){
+    clearTimeout(folderNoticeTimer);folderNoticeTimer=null;
+    const had=!!folderNotice;folderNotice=null;
+    if(had&&refresh&&online)schedule(0);
+  }
+  function showFolderNotice(message){
+    if(!online||window.D200XUnsavedWarning?.()||!pageEntry?.token)return;
+    clearFolderNotice(false);
+    const detail=message.includes('존재하지 않습니다')?'폴더가 존재하지 않습니다':message.includes('접근할 수 없습니다')?'폴더에 접근할 수 없습니다':message.includes('탭')||message.includes('TAB_')?'대상 탭을 확인할 수 없습니다':message.includes('전면 활성화')||message.includes('FOCUS_')?'창을 앞으로 가져올 수 없습니다':'폴더를 열 수 없습니다';
+    folderNotice={token:pageEntry.token,detail};
+    folderNoticeTimer=setTimeout(()=>clearFolderNotice(),FOLDER_NOTICE_MS);schedule(0);
+  }
   window.d200xActionStatus = message => {
     text('D200X 동작 · ' + message);
     const value=String(message),start=value.indexOf('폴더 열기 실패:');
@@ -72,6 +87,7 @@
     let alert=document.getElementById('ii-folder-error-status');
     if(!alert){alert=document.createElement('div');alert.id='ii-folder-error-status';alert.setAttribute('role','alert');alert.style.cssText='position:fixed;bottom:8px;left:12px;right:12px;z-index:1000;padding:6px 10px;background:#392526;color:#ffb4a9;border:1px solid #915553;border-radius:4px;font-size:12px;overflow-wrap:anywhere;pointer-events:none';document.body.append(alert);}
     alert.textContent=value.slice(start);alert.title=alert.textContent;alert.hidden=false;
+    showFolderNotice(alert.textContent);
     clearTimeout(folderErrorTimer);folderErrorTimer=setTimeout(()=>{alert.hidden=true;},12000);
   };
   bridge.onKey(event => {
@@ -121,6 +137,11 @@
     if((keyIndex===13||keyIndex===14)&&event?.knob!==true){
       const warning=window.IIHandleUnsavedWarningInput?.(event);
       if(warning){if(warning.message)text(warning.message);return;}
+      const now=Date.now();
+      if(folderNotice||now<folderNoticeReleaseUntil){
+        if(DeckCore.isWideDisplayPress(event)){folderNoticeReleaseUntil=now+600;clearFolderNotice();}
+        return;
+      }
     }
     if(displayedPageToken!==pageEntry?.token||inspectorSession?.dirty)return;
     if(keyIndex>=0&&keyIndex<13&&Number(event?.kind)===1){void window.iconLabPhysicalInput(keyIndex,Boolean(event.pressed));return;}
@@ -566,7 +587,7 @@
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest)window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);
+  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();
@@ -584,6 +605,15 @@
       drawWidePanel(canvas.getContext('2d'),392,196,'unsaved');
       const overlay=images.slice();
       overlay[13]={index:13,png:canvas.toDataURL('image/png').split(',')[1]};
+      return bridge.syncPage(overlay,'blank',false,window.D200XPageEntryToken?.());
+    }else if(folderNotice&&folderNotice.token===pageEntry?.token){
+      const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#301c18';ctx.fillRect(0,0,392,196);ctx.strokeStyle='#dc9944';ctx.lineWidth=4;ctx.strokeRect(4,4,384,188);
+      ctx.fillStyle='#ffbd59';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 34px "Malgun Gothic",sans-serif';ctx.fillText('폴더 열기 실패',196,52);
+      ctx.font='bold 22px "Malgun Gothic",sans-serif';ctx.fillText(folderNotice.detail,196,101,356);
+      ctx.fillStyle='#f2f5fa';ctx.font='18px "Malgun Gothic",sans-serif';ctx.fillText('4초 후 복원 · 눌러서 닫기',196,154,356);
+      const overlay=images.slice();overlay[13]={index:13,png:canvas.toDataURL('image/png').split(',')[1]};
       return bridge.syncPage(overlay,'blank',false,window.D200XPageEntryToken?.());
     }else return bridge.syncPage(images,mode,liveOnly===true,window.D200XPageEntryToken?.());
   }
@@ -611,7 +641,7 @@
     catch(error){text('D200X 경고 전송 오류: '+String(error.message||error));}
     finally{warningSending=false;if(warningPending)void flushWarning();else if(!window.D200XUnsavedWarning?.())schedule(0);}
   }
-  window.scheduleD200XWarningSync=()=>{warningPending=true;void flushWarning();};
+  window.scheduleD200XWarningSync=()=>{if(window.D200XUnsavedWarning?.())clearFolderNotice(false);warningPending=true;void flushWarning();};
   async function synchronize(nativeOnly=false) {
     if(rendering||warningSending||!online||inspectorSession?.dirty)return;
     rendering=true;
@@ -670,6 +700,7 @@
     const external=window.IIExternalAssignments,entries=external?.descriptors(sdkCommittedSource())||[];
     const scope=pageStamp()+(entries.length?':external:'+JSON.stringify([external.revision(),entries]):'');
     if(pageEntry?.scope===scope)return false;
+    clearFolderNotice(false);
     const initial=window.D200XInitialNativeImagesReady?.()||{count:0,ready:true};
     pageEntry={scope,token:pageSession+'-'+(++pageGeneration),deadline:Date.now()+PAGE_ENTRY_MAX_MS,collecting:initial.count>0&&!initial.ready};
     if(entries.length||externalUsed){externalUsed=true;pageEntry.externalTask=external.enter(pageEntry.token,entries);}

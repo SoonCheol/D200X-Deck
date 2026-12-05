@@ -35,7 +35,10 @@ function helperPath(directory=__dirname){
 function nativeRequest(p,{exe=helperPath(),execute=execFile}={}){
  return new Promise((resolve,reject)=>{
   const child=execute(exe,[p.newWindow?'new':'reuse',p.foreground?'1':'0'],{shell:false,windowsHide:true,timeout:18000,maxBuffer:65536,encoding:'utf8'},(error,stdout,stderr)=>{
-   if(error)reject(Error(String(stderr||'').trim()||error.message));else resolve(String(stdout).trim());
+   const result=String(stdout||'').trim(),details=String(stderr||'').trim();
+   if(error)reject(Error(details||error.message));
+   else if(!['OPENED_NEW','FOCUSED','PRESENT'].includes(result)&&details)reject(Error('탐색기 동작 미확인: '+result+' · '+details.replace(/\r?\n/g,' / ')));
+   else resolve(result);
   });
   child.stdin.on('error',reject);child.stdin.end(Buffer.from(p.folder,'utf8').toString('base64')+'\n');
  });

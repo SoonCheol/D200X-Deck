@@ -24,7 +24,7 @@ function nativeRequest(p, { exe = helperPath(), execute = execFile } = {}) {
   return new Promise((resolve, reject) => {
     const child = execute(exe, argv, { shell: false, windowsHide: true, timeout: p.admin ? 120000 : 20000, maxBuffer: 65536, encoding: 'utf8' }, (error, stdout, stderr) => {
       if (error) reject(Error(String(stderr || '').trim() || error.message));
-      else resolve(String(stdout).trim());
+      else {const result=String(stdout).trim();const details=String(stderr||'').trim();if(p.mode==='terminal'&&details&&!['FOCUSED','PRESENT','LAUNCH_REQUESTED'].includes(result))reject(Error('터미널 동작 미확인: '+result+' · '+details));else resolve(result);}
     });
     child.stdin.on('error', reject);
     child.stdin.end(Buffer.from(p.id || '', 'utf8').toString('base64') + '\n');
@@ -51,9 +51,11 @@ function createRegisteredActions({ platform = process.platform, request = native
     if (!a || typeof a !== 'object') throw Error('잘못된 등록 앱 요청');
     let p, key, accepted;
     if (name === 'open-terminal') {
-      if (typeof a.admin !== 'boolean') throw Error('터미널 권한을 지정하세요.');
-      p = { mode: 'terminal', id: '', admin: a.admin, ...options(a) };
-      key = 'terminal:' + a.admin;
+      // Omitted admin means normal, not elevated. Reject malformed explicit values.
+      if (a.admin !== undefined && typeof a.admin !== 'boolean') throw Error('터미널 권한을 지정하세요.');
+      const admin = a.admin === true;
+      p = { mode: 'terminal', id: '', admin, ...options(a) };
+      key = 'terminal:' + admin;
     } else if (name === 'open-application' && a.target === 'appid') {
       if (a.args != null && (typeof a.args !== 'string' || a.args.trim())) throw Error('등록 앱에 실행 인수를 지정할 수 없습니다.');
       p = { mode: 'open', id: appId(a.filePath), admin: false, ...options(a) };

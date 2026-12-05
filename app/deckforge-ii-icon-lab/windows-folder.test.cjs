@@ -61,3 +61,7 @@ test('ambiguous tab failure is never retried or counted as success',async()=>{
  let calls=0;const {run}=fixture({request:async()=>{calls++;return 'TAB_VERIFICATION_FAILED';}});
  await assert.rejects(run(args()),/TAB_VERIFICATION_FAILED/);assert.equal(calls,1);
 });
+
+test('failed native tab verification retains stage diagnostics',async()=>{
+ await assert.rejects(nativeRequest({folder,newWindow:false,foreground:true},{exe:'helper.exe',execute:(file,argv,opts,cb)=>({stdin:{on(){},end(){cb(null,'TAB_VERIFICATION_FAILED\n','II_FOLDER UIA_TABS=2\nII_FOLDER ADDRESS_PATH_UNCONFIRMED\n');}}})}),/TAB_VERIFICATION_FAILED.*UIA_TABS=2.*ADDRESS_PATH_UNCONFIRMED/);
+});

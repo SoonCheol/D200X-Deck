@@ -174,3 +174,8 @@ if(process.env.DF_II_REGISTERED_STAGE){
   scan(stage);assert.deepEqual(bad,[]);
  });
 }
+
+test('omitted terminal elevation defaults only to normal',async()=>{
+ const {run,calls}=fixture();await run('open-terminal',{});await run('open-terminal',{admin:true});await assert.rejects(run('open-terminal',{admin:null}));
+ assert.deepEqual(calls.map(p=>p.admin),[false,true]);
+});
