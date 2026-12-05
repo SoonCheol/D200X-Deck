@@ -11,7 +11,7 @@ function phaseName(name){
  if(/publish|deploy|release|배포|릴리스/.test(s))return '배포';
  if(/upload.artifact|아티팩트.*업로드/.test(s))return '파일 업로드';
  if(/verify|validate|test|lint|check|audit|검증|시험|테스트/.test(s)&&!/checkout|check out/.test(s))return '검증 중';
- if(/installer|setup\.exe|msi|nsis|설치 파일/.test(s))return '설치 파일 생성';
+ if(/installer|setup\.exe|msi|nsis|설치 파일/.test(s))return '설치파일 생성';
  if(/packag|archive|bundle|패키징|압축/.test(s))return '패키징';
  if(/install|dependency|dependencies|download|setup|set up|checkout|check out|prepare|stage|환경|준비/.test(s))return '환경 준비';
  if(/compile|build|컴파일|빌드/.test(s))return '빌드 중';

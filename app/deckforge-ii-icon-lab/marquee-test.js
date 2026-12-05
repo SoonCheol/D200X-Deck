@@ -2,7 +2,7 @@
 (()=>{
  const modes=Object.freeze({"marquee-test-01":"PNG 기준","marquee-test-02":"기존 GIF · 진행 고정","marquee-test-03":"마퀴만","marquee-test-04":"경량 GIF · 64색","marquee-test-05":"부분 프레임 GIF","marquee-test-06":"동일 GIF 재전송","marquee-test-07":"기존 GIF · 성공 고정","marquee-test-08":"기존 GIF · 진행 갱신","marquee-test-09":"부분 GIF · 진행 갱신"});
  const isTest=value=>Object.hasOwn(modes,typeof value==='string'?value:value?.type);
- const stages=[['환경 준비',11],['검증 중',19],['설치 파일 생성',29],['파일 업로드',32]];
+ const stages=[['환경 준비',11],['검증 중',19],['설치파일 생성',29],['파일 업로드',32]];
  const records=new Map();
  const key=index=>JSON.stringify([state.profileId,state.page,state.folderPath||[],DeckCore.activeFolder(state)?.pageIndex||0,index]);
  function rec(item,index){

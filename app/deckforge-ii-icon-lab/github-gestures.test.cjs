@@ -44,7 +44,7 @@ test('step counts use array entries not step numbers; parallel jobs and missing 
  const job=(id,status,steps)=>({id,status,steps});
  const step=(number,name,status)=>({number,name,status});
  const a=job(1,'in_progress',[step(1,'Set up job','completed'),step(25,'Verify real SDK and editor','completed'),step(33,'Build isolated II beta installer','in_progress'),step(71,'Complete job','queued')]);
- assert.deepEqual(progressOf([a]),{phase:'설치 파일 생성',detail:'Build isolated II beta installer',done:2,total:4});
+ assert.deepEqual(progressOf([a]),{phase:'설치파일 생성',detail:'Build isolated II beta installer',done:2,total:4});
  assert.equal(phaseName('Package portable Windows app'),'패키징');
  assert.equal(phaseName('Deploy container'),'배포');
  assert.equal(phaseName('未知の処理'),'작업 진행');
