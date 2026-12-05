@@ -211,6 +211,11 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-github-options{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:3px}
 .ii-github-options>label{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .ii-github-options>select{width:auto;min-width:86px}
+.ii-github-multi-fields>.ii-github-add{justify-self:end;white-space:nowrap}
+.ii-github-multi-fields>.ii-github-options{justify-content:flex-start;flex-wrap:nowrap;gap:8px}
+.ii-github-multi-fields>.ii-github-options>label{flex:0 0 auto;gap:4px;text-align:left}
+.ii-github-multi-fields>.ii-github-options>select{flex:0 0 auto;width:90px;min-width:86px;max-width:100%}
+.ii-github-multi-fields .ii-github-inputs .ii-clear-field>input{min-height:28px;padding:4px 29px 4px 7px}
 .ii-github-gesture-hint{text-align:right;line-height:1.5}
 .ii-github-gesture-hint>span{display:block;font-size:11px;color:#aaa}
 
@@ -387,7 +392,7 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0;overflow-x:auto}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field{display:flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0;margin:0}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>label{white-space:nowrap;overflow-wrap:normal;text-align:left;flex:none}
-:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox],:is(.ii-action-dialog,.ordered-multi-dialog) .ii-github-multi-fields .ii-github-options>label>input[type=checkbox]{width:15px;height:15px;min-height:0;flex:none;margin:0}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>select{width:auto;max-width:none;min-width:0;padding-inline:4px;font-size:inherit}
 
 /* Open-program modal only: align the hold select with the existing 78px + 8px input column. */
@@ -396,12 +401,12 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options:not(:has(>.field>select)){padding-left:86px}
 
 /* Shared built-in execution option row; both checks remain independent checkboxes. */
-:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:15px;height:15px;min-width:15px;padding:0;border:1px solid #8b99a8;border-radius:50%;background:#272d35;cursor:pointer}
-:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:checked{border-color:#78b9f3;background:#2676c1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.6 2.6L12 5.2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
-:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:focus-visible{outline:2px solid #a6d4ff;outline-offset:2px}
-:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:disabled{opacity:.42;cursor:default}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox],:is(.ii-action-dialog,.ordered-multi-dialog) .ii-github-multi-fields .ii-github-options>label>input[type=checkbox]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:15px;height:15px;min-width:15px;padding:0;border:1px solid #8b99a8;border-radius:50%;background:#272d35;cursor:pointer}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:checked,:is(.ii-action-dialog,.ordered-multi-dialog) .ii-github-multi-fields .ii-github-options>label>input[type=checkbox]:checked{border-color:#78b9f3;background:#2676c1 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8l2.6 2.6L12 5.2' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:focus-visible,:is(.ii-action-dialog,.ordered-multi-dialog) .ii-github-multi-fields .ii-github-options>label>input[type=checkbox]:focus-visible{outline:2px solid #a6d4ff;outline-offset:2px}
+:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]:disabled,:is(.ii-action-dialog,.ordered-multi-dialog) .ii-github-multi-fields .ii-github-options>label>input[type=checkbox]:disabled{opacity:.42;cursor:default}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field:has(>select)+.field{margin-left:8px}
-@media(forced-colors:active){:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox]{appearance:auto;-webkit-appearance:auto;forced-color-adjust:auto}}
+@media(forced-colors:active){:is(.ii-action-dialog,.ordered-multi-dialog) .ii-program-options>.field>input[type=checkbox],:is(.ii-action-dialog,.ordered-multi-dialog) .ii-github-multi-fields .ii-github-options>label>input[type=checkbox]{appearance:auto;-webkit-appearance:auto;forced-color-adjust:auto}}
 
 /* Common single-line property input; existing input is the bound control. */
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field{position:relative;display:flex;align-items:center;flex:1 1 0%;min-width:0;width:100%;max-width:100%}

@@ -70,3 +70,35 @@ test('run attempt detail only while active; optional detail failure preserves st
   status='completed';const count=urls.filter(x=>x.includes('/jobs?')).length;assert.equal((await gh.poll(t)).kind,'success');assert.equal(urls.filter(x=>x.includes('/jobs?')).length,count);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('multi settings shows initial row, top add, auto catalog and preserves draft during refresh',async()=>{
+ class Node{
+  constructor(tag){this.tagName=tag;this.children=[];this.className='';this.value='';this.textContent='';this.disabled=false;this.isConnected=true;this.classList={add:(...x)=>{this.className+=' '+x.join(' ');},remove(){}};}
+  append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);}}
+  before(n){n.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),0,n);}
+  replaceChildren(...nodes){this.children=[];this.append(...nodes);}
+  add(n){this.append(n);}
+  get options(){return this.children;}
+  setAttribute(){} addEventListener(){} focus(){}
+  querySelectorAll(selector){const cls=selector.slice(1);return this.children.flatMap(n=>[...(n.className?.split(' ').includes(cls)?[n]:[]),...(n.querySelectorAll?.(selector)||[])]);}
+ }
+ const doc={createElement:t=>new Node(t),createTextNode:t=>Object.assign(new Node('#text'),{textContent:t})};
+ const Option=function(label,value){return Object.assign(new Node('option'),{textContent:label,value});};
+ const root=new Node('root'),draft={type:'github-multi',settings:{targets:[],marqueeSpeed:2000}};
+ const calls=[];let release;const pending=new Promise(r=>release=r);
+ const window={addEventListener(){},deckBridge:{githubCatalog:async repo=>{calls.push(repo);if(!repo){await pending;return {repositories:[{label:'ci/a',value:'ci/a'}]};}return {branches:[{label:'main',value:'main'}],workflows:[{label:'Build',value:'1'}]};}}};
+ const ctx={window,document:doc,Option,createInspectorCommand:(label,fn)=>Object.assign(new Node('button'),{textContent:label,onclick:fn})};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'github-ui.js'),'utf8'),ctx);
+ window.IIGitHub.fields(root,draft);
+ const get=cls=>root.querySelectorAll('.'+cls),section=get('ii-github-fields')[0],add=get('ii-github-add')[0],list=get('ii-github-list')[0];
+ assert.equal(get('ii-github-target').length,1);assert(section.children.indexOf(add)<section.children.indexOf(list));assert.deepEqual(calls,['']);
+ const first=get('ii-github-inputs')[0],repo=first.children[0].children[1],label=first.children[3].children[1].children[0];
+ assert.equal(first.children[1].children[1].disabled,true);label.value='사용자 이름';label.oninput();
+ release();await new Promise(r=>setImmediate(r));
+ assert.equal(get('ii-github-inputs')[0],first);assert.equal(repo.options[1].value,'ci/a');assert.equal(draft.settings.targets[0].label,'사용자 이름');
+ repo.value='ci/a';repo.onchange();await new Promise(r=>setImmediate(r));
+ assert.equal(first.children[1].children[1].disabled,false);assert.equal(first.children[2].children[1].options[1].value,'1');
+ add.onclick();assert.equal(get('ii-github-target').length,2);assert.equal(draft.settings.targets[0].repository,'ci/a');
+ get('ii-github-remove')[1].onclick();get('ii-github-remove')[0].onclick();assert.equal(get('ii-github-target').length,1);assert.equal(draft.settings.targets[0].repository,'');
+ assert.equal(get('ii-github-gesture-hint').length,0);assert.equal(draft.settings.marqueeSpeed,2000);
+});
