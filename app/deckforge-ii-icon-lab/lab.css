@@ -411,3 +411,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field:has(>input:placeholder-shown)>.ii-clear-input,
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field:has(>input:disabled)>.ii-clear-input,
 :is(.ii-action-dialog,.ordered-multi-dialog) .ii-clear-field:has(>input:read-only)>.ii-clear-input{visibility:hidden;pointer-events:none}
+
+/* GitHub progress uses identical relative coordinates in preview and device canvas. */
+.ii-github-live .ii-github-progress>strong:first-child{top:47%}
+.ii-github-live .ii-github-progress>strong:nth-child(2){top:74%}
+.ii-github-live .ii-gh-progress-track{position:absolute;left:4%;width:92%;top:91%;height:4%;background:#454545;border-radius:999px;overflow:hidden}
+.ii-github-live .ii-gh-progress-track>span{height:100%;border-radius:inherit;display:block}
