@@ -1447,6 +1447,13 @@ app.whenReady().then(async()=>{
    const fullId=fullEncoder.start(base,frames[3],frames.length,{type:'website'}),deltaId=deltaEncoder.start(base,frames[3],frames.length,{type:'ha-toggle',slot:10,haState:'on'});
    for(let i=0;i<frames.length;i+=8){fullEncoder.append(fullId,frames.slice(i,i+8));deltaEncoder.append(deltaId,frames.slice(i,i+8));}
    const fullGif=fullEncoder.finish(fullId),deltaGif=deltaEncoder.finish(deltaId);
+    for(const [type,expected,encoding] of [['github-multi',deltaGif,'opaque-delta'],['github-build',fullGif,'full']]){
+     const records=[],encoder=createMarqueeEncoder((event,value)=>records.push({event,...value})),id=encoder.start(base,frames[3],frames.length,{type,slot:10});
+     for(let i=0;i<frames.length;i+=8)encoder.append(id,frames.slice(i,i+8));
+     assert.equal(encoder.finish(id),expected,type+' GIF must match its selected encoding for identical frames');
+     assert.equal(records[0].encoding,encoding);assert.equal(records[0].frames,frames.length);
+    }
+    console.log('GITHUB_MULTI_MARQUEE_DELTA_OK: multi matches HA; single remains full');
    const fullBytes=Buffer.from(fullGif,'base64').length,deltaBytes=Buffer.from(deltaGif,'base64').length;
    assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
    const decode=await run(`(async()=>{const make=s=>new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(s),x=>x.charCodeAt(0))});const a=make(${JSON.stringify(fullGif)}),b=make(${JSON.stringify(deltaGif)});const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d',{willReadFrequently:true});try{await Promise.all([a.tracks.ready,b.tracks.ready]);const count=a.tracks.selectedTrack.frameCount;if(count!==12||b.tracks.selectedTrack.frameCount!==count)return {ok:false,count};for(let i=0;i<count;i++){const [x,y]=await Promise.all([a.decode({frameIndex:i}),b.decode({frameIndex:i})]);try{if(x.image.duration!==100000||x.image.duration!==y.image.duration)return {ok:false,frame:i,reason:'duration'};ctx.clearRect(0,0,196,196);ctx.drawImage(x.image,0,0);const p=ctx.getImageData(0,0,196,196).data;ctx.clearRect(0,0,196,196);ctx.drawImage(y.image,0,0);const q=ctx.getImageData(0,0,196,196).data;if(p.some((v,j)=>v!==q[j]))return {ok:false,frame:i,reason:'pixels'};}finally{x.image.close();y.image.close();}}return {ok:true,count};}finally{a.close();b.close();}})()`);
