@@ -357,6 +357,7 @@ change('editor.js',s=>{
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(src,out);
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'github-gestures.test.cjs')],{stdio:'inherit'});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'windows-registered-app.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_REGISTERED_STAGE:out}});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'windows-program.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_PROGRAM_STAGE:out}});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'timer-alert.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_TIMER_STAGE:out}});

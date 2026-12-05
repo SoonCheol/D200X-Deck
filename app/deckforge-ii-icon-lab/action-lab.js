@@ -588,7 +588,7 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
  if(!await window.IIFusion.run(item))throw Error('Fusion 실행 실패');
  status('Fusion 명령 실행 요청 완료');return true;
 };
-window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false)=>{
+window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false,githubMode='refresh')=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
  if(pressIsOrdinary(root)&&!pressEnabled(root,slot)){status('비활성 동작입니다.');return true;}
@@ -623,7 +623,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(received.type!==item.type)throw Error('동작 대상이 바뀌었습니다.');
    const action={...item,settings:received.settings};
    if(action.type==='fusion-command'){if(!await window.iconLabRunFusion(action,index,assertTarget))return;}
-    else if(window.IIGitHub.isGitHub(action)){const needsSetup=await window.IISettings.needsGitHub();assertTarget();if(needsSetup){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(currentTarget()&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});return;}await window.IIGitHub.run(action,index);status('GitHub 빌드 열기');}
+    else if(window.IIGitHub.isGitHub(action)){const needsSetup=await window.IISettings.needsGitHub();assertTarget();if(needsSetup){status('GitHub 인증 설정이 필요합니다.');window.IISettings.open('github',()=>{if(currentTarget()&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});return;}const value=await window.IIGitHub.run(action,index,githubMode);status(githubMode==='open'?'GitHub 빌드 열기':'GitHub 상태 갱신 · '+value.status);}
     else if(haKinds.has(action.type)){const needsSetup=await window.IISettings.needsHA();assertTarget();if(needsSetup){status('Home Assistant 연결 설정이 필요합니다.');window.IISettings.open('ha',()=>{if(currentTarget()&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});return;}const value=await window.deckBridge.haRun(action.type,action.settings);status(value?'HA 요청 완료 · '+value.state:'HA 요청 완료');}
     else if(deviceKinds.has(action.type)){if(outcome.kind==='device-sleep')await window.deckBridge.sleepDisplay();else if(outcome.kind==='device-brightness-set')await window.deckBridge.setBrightness(outcome.value);else if(outcome.kind==='device-brightness')await window.deckBridge.adjustBrightness(outcome.direction,outcome.count||1);else throw Error('실기 입력으로 검증하세요.');status('장치 동작 요청 완료');}
    else if(navKinds.has(action.type)){
@@ -674,14 +674,17 @@ function snapshot(index,physical=false){
  if(!root||inspectorSession?.dirty)return null;
  const active=slot=>root.type==='gesture-test'||(root.type==='logic'?!!root.slots?.[slot]:pressIsOrdinary(root)&&pressEnabled(root,slot)&&!!pressSlotAction(root,slot));
  const legacyHold=root.type==='open-app'&&!active('hold')&&['close','force'].includes(root.settings?.hold);
- return {index,root,physical,scope:scope(),signature:JSON.stringify(root),hasDouble:active('double')||root.type==='github-multi',hasHold:active('hold')||legacyHold||root.type==='github-multi',legacyHold};
+ return {index,root,physical,scope:scope(),signature:JSON.stringify(root),hasDouble:active('double')||(root.type==='github-multi'&&pressEnabled(root,'double')&&!pressSlotAction(root,'double')),hasHold:active('hold')||legacyHold||(window.IIGitHub.isGitHub(root)&&pressEnabled(root,'hold')&&!pressSlotAction(root,'hold')),legacyHold};
 }
 const makeRecognizer=()=>window.IIKeyPress.create({
  current:s=>!!s&&(s.physical||state.selected===s.index)&&scope()===s.scope&&DeckCore.visibleActions(state)[s.index]===s.root&&!inspectorSession?.dirty&&JSON.stringify(s.root)===s.signature,
  fire:(s,slot)=>{
   log({event:'press-gesture',slot:s.index,gesture:slot});
   if(s.root.type==='gesture-test'){const target=s.root.settings?.[slot]||'none';if(s.root.settings?.logEnabled!==false)log({event:'gesture-test-result',slot:s.index,gesture:slot,target});status('입력 검증 · '+({single:'한 번',double:'두 번',hold:'길게'}[slot])+' · 실제 실행 없음');return;}
-  if(s.root.type==='github-multi'&&slot!=='single'&&!pressSlotAction(s.root,slot)){window.IIGitHub.step(s.root,s.index,slot==='double'?1:-1);return;}
+  if(window.IIGitHub.isGitHub(s.root)&&slot!=='single'&&!pressSlotAction(s.root,slot)&&pressEnabled(s.root,slot)){
+   if(slot==='double'&&s.root.type==='github-multi'){window.IIGitHub.step(s.root,s.index,1);return;}
+   if(slot==='hold'){window.iconLabRunAction(s.index,'single',s.physical?'physical':true,'open');return;}
+  }
    if(slot==='hold'&&s.legacyHold){
    if(busy)return;busy=true;
    void window.deckBridge.labRun(s.index,'open-app',{app:s.root.settings.app,hold:s.root.settings.hold}).then(received=>window.deckBridge.closeLocalApp(received.settings.app,received.settings.hold==='force')).then(()=>status('길게 누르기: 프로그램 종료 요청 완료'),e=>status('실행 실패: '+String(e.message||e))).finally(()=>{busy=false;});return;
