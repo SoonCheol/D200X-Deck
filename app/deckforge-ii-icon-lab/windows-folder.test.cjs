@@ -62,6 +62,18 @@ test('ambiguous tab failure is never retried or counted as success',async()=>{
  await assert.rejects(run(args()),/TAB_VERIFICATION_FAILED/);assert.equal(calls,1);
 });
 
-test('failed native tab verification retains stage diagnostics',async()=>{
- await assert.rejects(nativeRequest({folder,newWindow:false,foreground:true},{exe:'helper.exe',execute:(file,argv,opts,cb)=>({stdin:{on(){},end(){cb(null,'TAB_VERIFICATION_FAILED\n','II_FOLDER UIA_TABS=2\nII_FOLDER ADDRESS_PATH_UNCONFIRMED\n');}}})}),/TAB_VERIFICATION_FAILED.*UIA_TABS=2.*ADDRESS_PATH_UNCONFIRMED/);
+test('native diagnostics stay in the log instead of the user-facing result',async()=>{
+ const traces=[];
+ const execute=(file,argv,opts,cb)=>({stdin:{on(){},end(){cb(null,'TAB_VERIFICATION_FAILED\n','II_FOLDER UIA_TABS=2\nII_FOLDER TAB_PATH_UNCONFIRMED\n');}}});
+ const result=await nativeRequest({folder,newWindow:false,foreground:true},{exe:'helper.exe',execute,onDiagnostic:info=>traces.push(info)});
+ assert.equal(result,'TAB_VERIFICATION_FAILED');assert.equal(traces.length,1);assert.match(traces[0].details,/TAB_PATH_UNCONFIRMED/);
+ const {run}=fixture({request:(p,options)=>nativeRequest(p,{...options,exe:'helper.exe',execute})});
+ await assert.rejects(run(args({onDiagnostic:info=>traces.push(info)})),e=>e.message.includes('TAB_VERIFICATION_FAILED')&&!e.message.includes('II_FOLDER'));
+ assert.equal(traces.length,2);
+});
+
+test('successful native request records trace as well',async()=>{
+ const traces=[],execute=(file,argv,opts,cb)=>({stdin:{on(){},end(){cb(null,'FOCUSED\n','II_FOLDER PATH_CONFIRMED ms=61\n');}}});
+ assert.equal(await nativeRequest({folder,newWindow:false,foreground:true},{exe:'helper.exe',execute,onDiagnostic:info=>traces.push(info)}),'FOCUSED');
+ assert.match(traces[0].details,/PATH_CONFIRMED/);
 });

@@ -25,7 +25,7 @@ module.exports=(src,out)=>{
   const record={traceId,version:app.getVersion(),mainPid:process.pid,path:filePath,alwaysNewWindow,foreground,mode:alwaysNewWindow?'new':'reuse'};
   await writeFolderControlLog({...record,stage:'request'});
   try{
-    const result=await iiFolder.run({filePath,target:'folder',alwaysNewWindow,foreground});
+    const result=await iiFolder.run({filePath,target:'folder',alwaysNewWindow,foreground,onDiagnostic:info=>writeFolderControlLog({...record,stage:'native-trace',...info})});
     await writeFolderControlLog({...record,stage:'helper-result',result});
     return result;
   }catch(error){

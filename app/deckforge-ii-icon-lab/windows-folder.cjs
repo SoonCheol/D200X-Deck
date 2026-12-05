@@ -18,7 +18,7 @@ function createFolderActions({validatePath,stat=fs.stat,platform=process.platfor
    let info;try{info=await stat(folder);}catch(error){throw folderStatError(error,folder);}
    if(!info.isDirectory())throw Error('선택한 경로가 폴더가 아닙니다: '+folder);
    const foreground=a.foreground!==false,newWindow=a.alwaysNewWindow===true;
-   const result=await request({folder,newWindow,foreground});
+   const result=await request({folder,newWindow,foreground},{onDiagnostic:typeof a.onDiagnostic==='function'?a.onDiagnostic:undefined});
    if(result==='OPENED_NEW'||(!newWindow&&result===(foreground?'FOCUSED':'PRESENT')))return true;
    const explanation=result==='TAB_VERIFICATION_FAILED'||result==='TAB_IDENTITY_UNCONFIRMED'?'탐색기 대상 탭의 전체 경로를 확인하지 못했습니다.':result==='FOCUS_DENIED'||result==='NEW_FOCUS_UNCONFIRMED'?'탐색기 창 전면 활성화를 확인하지 못했습니다.':'탐색기 동작 미확인';
    throw Error(explanation+' ('+result+')');
@@ -32,13 +32,15 @@ function helperPath(directory=__dirname){
  const physical=path.basename(directory)==='app.asar'?directory+'.unpacked':path.basename(parent)==='app.asar'?path.join(parent+'.unpacked',path.basename(directory)):directory;
  return path.join(physical,'ii-folder-helper.exe');
 }
-function nativeRequest(p,{exe=helperPath(),execute=execFile}={}){
+function nativeRequest(p,{exe=helperPath(),execute=execFile,onDiagnostic}={}){
  return new Promise((resolve,reject)=>{
   const child=execute(exe,[p.newWindow?'new':'reuse',p.foreground?'1':'0'],{shell:false,windowsHide:true,timeout:18000,maxBuffer:65536,encoding:'utf8'},(error,stdout,stderr)=>{
    const result=String(stdout||'').trim(),details=String(stderr||'').trim();
-   if(error)reject(Error(details||error.message));
-   else if(!['OPENED_NEW','FOCUSED','PRESENT'].includes(result)&&details)reject(Error('탐색기 동작 미확인: '+result+' · '+details.replace(/\r?\n/g,' / ')));
-   else resolve(result);
+   // Diagnostics are developer evidence, not user-facing error text.
+   Promise.resolve().then(()=>onDiagnostic?.({result,details,error:error?String(error.message||error):null})).catch(()=>{}).then(()=>{
+    if(error)reject(Error('탐색기 제어 도우미 실행 실패: '+(error.killed?'시간 초과':String(error.code||'실행 오류'))));
+    else resolve(result);
+   });
   });
   child.stdin.on('error',reject);child.stdin.end(Buffer.from(p.folder,'utf8').toString('base64')+'\n');
  });

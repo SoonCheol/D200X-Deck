@@ -26,8 +26,19 @@ internal static class FolderControl {
     [StructLayout(LayoutKind.Sequential)] struct Message {public IntPtr hwnd;public uint msg;public UIntPtr wParam;public IntPtr lParam;public uint time;public int x,y;public uint lPrivate;}
     [DllImport("user32.dll")] static extern bool PeekMessage(out Message message,IntPtr hwnd,uint min,uint max,uint flags);
 
+    // IShellBrowser inherits IOleWindow; GetWindow is its first method.
+    [ComImport,Guid("6D5140C1-7436-11CE-8034-00AA006009FA"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface NativeServiceProvider {
+        [PreserveSig] int QueryService(ref Guid service,ref Guid iid,[MarshalAs(UnmanagedType.IUnknown)]out object result);
+    }
+    [ComImport,Guid("000214E2-0000-0000-C000-000000000046"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface NativeShellBrowser {
+        [PreserveSig] int GetWindow(out IntPtr window);
+    }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string title);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
     sealed class View {
-        public IntPtr Window;
+        public IntPtr Window,Tab;
         public uint Pid;
         public string Path;
     }
@@ -42,6 +53,30 @@ internal static class FolderControl {
         }}catch{return false;}
     }
 
+    static bool ValidTab(IntPtr tab,IntPtr root,uint pid){
+        if(tab==IntPtr.Zero||!IsWindow(tab)||GetParent(tab)!=root||ClassName(tab)!="ShellTabWindowClass")return false;
+        uint owner;GetWindowThreadProcessId(tab,out owner);
+        return owner==pid&&ExplorerWindow(root,pid);
+    }
+    static IntPtr BrowserTab(object browser,IntPtr root,uint pid){
+        object serviceObject=null;
+        try{
+            var provider=browser as NativeServiceProvider;
+            if(provider==null)return IntPtr.Zero;
+            Guid iid=typeof(NativeShellBrowser).GUID,service=iid;
+            int hr=provider.QueryService(ref service,ref iid,out serviceObject);
+            if(hr!=0||serviceObject==null){
+                Release(serviceObject);serviceObject=null;
+                service=new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");
+                hr=provider.QueryService(ref service,ref iid,out serviceObject);
+            }
+            if(hr!=0||serviceObject==null)return IntPtr.Zero;
+            var shellBrowser=serviceObject as NativeShellBrowser;IntPtr tab;
+            if(shellBrowser==null||shellBrowser.GetWindow(out tab)!=0)return IntPtr.Zero;
+            return ValidTab(tab,root,pid)?tab:IntPtr.Zero;
+        }catch(Exception error){Trace("COM_TAB_UNAVAILABLE "+error.GetType().Name);return IntPtr.Zero;}
+        finally{Release(serviceObject);}
+    }
     static bool ValidPath(string value){
         if(String.IsNullOrEmpty(value))return false;
         foreach(char c in value)if(Char.IsControl(c))return false;
@@ -71,7 +106,7 @@ internal static class FolderControl {
         string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
         return Same(Normalize(Convert.ToString(browser.FullName)),Normalize(expected));
     }
-    static List<View> Snapshot(){
+    static List<View> Snapshot(bool mapTabs=false){
         object shell=null,windows=null;
         var result=new List<View>();
         try{
@@ -88,7 +123,7 @@ internal static class FolderControl {
                     IntPtr hwnd=GetAncestor(Handle(browser),2);
                     uint pid;GetWindowThreadProcessId(hwnd,out pid);
                     if(!ExplorerWindow(hwnd,pid))throw new InvalidOperationException("Explorer window identity unavailable");
-                    result.Add(new View{Window=hwnd,Pid=pid,Path=FolderPath(browser)});
+                    result.Add(new View{Window=hwnd,Pid=pid,Path=FolderPath(browser),Tab=mapTabs?BrowserTab(item,hwnd,pid):IntPtr.Zero});
                 }finally{Release(item);}
             }
             if(Convert.ToInt32(collection.Count)!=count)throw new InvalidOperationException("Explorer enumeration changed");
@@ -126,8 +161,7 @@ internal static class FolderControl {
         }
         return WaitForeground(hwnd,pid);
     }
-    // A single COM view keeps the proven 0.3.70 single-window route.
-    // Multi-tab windows use the visible address band, not child HWND visibility.
+    // Address-band fallback is scoped to the verified Explorer window.
     static string AddressPath(string value,bool label){
         if(String.IsNullOrEmpty(value))return null;
         string full=value.Trim();
@@ -184,30 +218,70 @@ internal static class FolderControl {
         foreach(string path in paths)return path;
         return null;
     }
-    static string ActivePath(IntPtr hwnd,uint pid){
+    // ExplorerTabUtility and QuickLook independently map the first child in
+    // Z order to the IShellBrowser HWND. This is an observed Explorer behavior,
+    // not a documented Windows tab contract. Never count visible child HWNDs.
+    static string MatchActiveTab(List<View> views,IntPtr active){
+        if(active==IntPtr.Zero)return null;
+        var found=views.FindAll(v=>v.Tab==active);
+        return found.Count==1?found[0].Path:null;
+    }
+    static string ReadComActivePath(IntPtr hwnd,uint pid,out IntPtr active,out int mapped){
+        active=IntPtr.Zero;mapped=0;
         if(!ExplorerWindow(hwnd,pid))return null;
-        var views=Snapshot().FindAll(v=>v.Window==hwnd&&v.Pid==pid);
-        if(views.Count==1)return views[0].Path;
-        return ReadAddressPath(hwnd,pid);
+        IntPtr before=FindWindowEx(hwnd,IntPtr.Zero,"ShellTabWindowClass",null);
+        if(!ValidTab(before,hwnd,pid))return null;
+        var views=Snapshot(true).FindAll(v=>v.Window==hwnd&&v.Pid==pid);
+        mapped=views.FindAll(v=>v.Tab!=IntPtr.Zero).Count;
+        IntPtr after=FindWindowEx(hwnd,IntPtr.Zero,"ShellTabWindowClass",null);
+        if(before!=after||!ValidTab(after,hwnd,pid))return null;
+        active=after;return MatchActiveTab(views,after);
+    }
+    static string CombinedPath(string com,string address){
+        // A mapped live COM tab is usable without an accessible address bar.
+        // A real conflicting absolute address is NOT silently ignored.
+        if(com!=null&&address!=null&&!Same(com,address))return null;
+        return com??address;
+    }
+    static string SafeTraceValue(string s){
+        if(s==null)return "(unavailable)";
+        s=s.Replace("\r"," ").Replace("\n"," ");
+        return s.Length>420?s.Substring(0,420):s;
+    }
+    static void Trace(string stage){Console.Error.WriteLine("II_FOLDER "+stage);}
+    static string ActivePath(IntPtr hwnd,uint pid,bool requireTabProof=false){
+        if(!ExplorerWindow(hwnd,pid))return null;
+        if(!requireTabProof){
+            var views=Snapshot().FindAll(v=>v.Window==hwnd&&v.Pid==pid);
+            if(views.Count==1)return views[0].Path; // preserve single-window route
+        }
+        IntPtr tab=IntPtr.Zero;int mapped=0;string com=null,address=null;
+        try{com=ReadComActivePath(hwnd,pid,out tab,out mapped);}catch(Exception e){Trace("COM_READ "+e.GetType().Name);}
+        try{address=ReadAddressPath(hwnd,pid);}catch(Exception e){Trace("UIA_ADDRESS_READ "+e.GetType().Name);}
+        string proof=CombinedPath(com,address);
+        Trace("ACTIVE_PROOF hwnd="+hwnd.ToInt64()+" tab="+tab.ToInt64()+" mapped="+mapped+
+              " com="+SafeTraceValue(com)+" uia="+SafeTraceValue(address)+
+              " conflict="+(com!=null&&address!=null&&!Same(com,address))+" resolved="+SafeTraceValue(proof));
+        return proof;
     }
     static bool VerifyActive(View view,string target,SelectionItemPattern selection=null){
         var timer=Stopwatch.StartNew();int consecutive=0;
         do{
             if(!ExplorerWindow(view.Window,view.Pid))return false;
             bool selected=selection==null||selection.Current.IsSelected;
-            // A selected UIA candidate needs address proof, never COM enumeration
-            // order. Two consistent readings reduce transient stale addresses.
-            string actual=selection==null?ActivePath(view.Window,view.Pid):ReadAddressPath(view.Window,view.Pid);
-            if(selected&&Same(actual,target)){if(++consecutive>=2)return true;}else consecutive=0;
+            string actual=ActivePath(view.Window,view.Pid,selection!=null);
+            if(selected&&Same(actual,target)){
+                if(++consecutive>=2){Trace("PATH_CONFIRMED ms="+timer.ElapsedMilliseconds+" target="+SafeTraceValue(target));return true;}
+            }else consecutive=0;
             Thread.Sleep(50);
-        }while(timer.ElapsedMilliseconds<300);
+        }while(timer.ElapsedMilliseconds<1000);
+        Trace("PATH_UNCONFIRMED ms="+timer.ElapsedMilliseconds+" target="+SafeTraceValue(target));
         return false;
     }
-    static void Trace(string stage){Console.Error.WriteLine("II_FOLDER "+stage);}
     static string SelectVerifiedTab(View view,string target){
         if(!ExplorerWindow(view.Window,view.Pid))return "IDENTITY_UNCONFIRMED";
         if(!Restore(view.Window,view.Pid))return "FOCUS_DENIED";
-        if(VerifyActive(view,target))return Activate(view.Window,view.Pid)&&VerifyActive(view,target)?"FOCUSED":"FOCUS_DENIED";
+        if(Same(ActivePath(view.Window,view.Pid),target)&&VerifyActive(view,target))return Activate(view.Window,view.Pid)&&VerifyActive(view,target)?"FOCUSED":"FOCUS_DENIED";
         SelectionItemPattern original=null,attempted=null;string originalPath=null;bool done=false;
         try{
             var root=AutomationElement.FromHandle(view.Window);
@@ -227,7 +301,7 @@ internal static class FolderControl {
             if(original==null){Trace("ORIGINAL_SELECTION_MISSING");return "TAB_IDENTITY_UNCONFIRMED";}
             // The original selection identity is sufficient for rollback, even
             // when Home/This PC or a non-filesystem tab has no absolute path.
-            originalPath=ReadAddressPath(view.Window,view.Pid);
+            originalPath=ActivePath(view.Window,view.Pid,true);
             if(Same(originalPath,target)){
                 if(Activate(view.Window,view.Pid)&&VerifyActive(view,target,original)){done=true;return "FOCUSED";}
                 Trace("ORIGINAL_FOCUS_DENIED");return "FOCUS_DENIED";
@@ -239,12 +313,12 @@ internal static class FolderControl {
             preferred.AddRange(remaining);
             var budget=Stopwatch.StartNew();int count=0;
             foreach(var candidate in preferred){
-                if(++count>12||budget.ElapsedMilliseconds>=5000){Trace("TAB_SCAN_LIMIT");break;}
+                if(++count>12||budget.ElapsedMilliseconds>=7000){Trace("TAB_SCAN_LIMIT");break;}
                 var group=candidate.Current.SelectionContainer;
                 if(group==null||!Automation.Compare(container,group))continue;
                 if(!ExplorerWindow(view.Window,view.Pid)||!(attempted??original).Current.IsSelected){Trace("SELECTION_CHANGED");return "TAB_IDENTITY_UNCONFIRMED";}
-                attempted=candidate;candidate.Select();
-                if(!VerifyActive(view,target,candidate)){Trace("ADDRESS_PATH_UNCONFIRMED");continue;}
+                attempted=candidate;Trace("SELECT_CANDIDATE index="+count+" target="+SafeTraceValue(target));candidate.Select();
+                if(!VerifyActive(view,target,candidate)){Trace("TAB_PATH_UNCONFIRMED");continue;}
                 if(!Activate(view.Window,view.Pid)||!VerifyActive(view,target,candidate)){Trace("TAB_FOCUS_DENIED");return "FOCUS_DENIED";}
                 done=true;Trace("TAB_PATH_AND_FOCUS_CONFIRMED");return "FOCUSED";
             }
@@ -256,7 +330,7 @@ internal static class FolderControl {
                     if(ExplorerWindow(view.Window,view.Pid)&&attempted.Current.IsSelected){
                         original.Select();
                         var watch=Stopwatch.StartNew();bool restored=false;
-                        do{if(original.Current.IsSelected&&(originalPath==null||Same(ReadAddressPath(view.Window,view.Pid),originalPath))){restored=true;break;}Thread.Sleep(50);}while(watch.ElapsedMilliseconds<300);
+                        do{if(original.Current.IsSelected&&(originalPath==null||Same(ActivePath(view.Window,view.Pid,true),originalPath))){restored=true;break;}Thread.Sleep(50);}while(watch.ElapsedMilliseconds<1000);
                         Trace(restored?"TAB_ROLLBACK_CONFIRMED":"TAB_ROLLBACK_UNCONFIRMED");
                     }
                 }catch(Exception error){Trace("TAB_ROLLBACK_UNCONFIRMED "+error.GetType().Name);}
@@ -310,6 +384,7 @@ internal static class FolderControl {
     }
     [STAThread] static int Main(string[] argv){
         try{
+            Console.OutputEncoding=new UTF8Encoding(false);
             if(argv.Length==1&&argv[0]=="--self-test"){
                 if(IntPtr.Size!=8||!ValidPath(@"C:\Folder")||!ValidPath(@"\\NAS\share\folder")||ValidPath(@"C:folder")||ValidPath(@"\\.\PhysicalDrive0")||ValidPath(@"\\?\C:\Folder")||!Same(Normalize(@"C:\One\"),Normalize(@"c:\one")))throw new Exception("Folder validation failed");
                 var duplicate=new List<View>{new View{Window=new IntPtr(10),Path="a"},new View{Window=new IntPtr(10),Path="b"}};
@@ -320,6 +395,15 @@ internal static class FolderControl {
                    !Same(AddressPath(@"\\NAS\Share\Music",false),Normalize(@"\\NAS\Share\Music"))||
                    AddressPath("Music",true)!=null||AddressPath(@"D:Music",false)!=null||
                    AddressPath(@"Address: C:\Music",false)!=null)throw new Exception("Address full-path validation failed");
+                duplicate[0].Tab=new IntPtr(20);duplicate[0].Path=Normalize(@"D:\Music");
+                duplicate[1].Tab=new IntPtr(30);duplicate[1].Path=Normalize(@"E:\Music");
+                string a=duplicate[0].Path,b=duplicate[1].Path;
+                if(!Same(MatchActiveTab(duplicate,new IntPtr(30)),b)||Same(MatchActiveTab(duplicate,new IntPtr(20)),b)||
+                   MatchActiveTab(duplicate,IntPtr.Zero)!=null||CombinedPath(a,b)!=null||
+                   !Same(CombinedPath(a,null),a)||!Same(CombinedPath(null,b),b)||!Same(CombinedPath(b,b),b))
+                    throw new Exception("Active COM tab proof validation failed");
+                duplicate[0].Tab=duplicate[1].Tab;
+                if(MatchActiveTab(duplicate,new IntPtr(30))!=null)throw new Exception("Ambiguous COM tab accepted");
                 Console.WriteLine("II_FOLDER_HELPER_SELFTEST_OK");return 0;
             }
             if(argv.Length!=2||(argv[0]!="new"&&argv[0]!="reuse")||(argv[1]!="0"&&argv[1]!="1"))throw new ArgumentException("Invalid request");
