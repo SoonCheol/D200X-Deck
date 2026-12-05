@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  systemShortcut:(target,operation)=>invoke('action','system-shortcut',{target,operation}),
  deviceConnect:()=>invoke('device-connect'),deviceDisconnect:()=>invoke('device-disconnect'),deviceStatus:()=>invoke('device-status'),
  onStatus:fn=>listen('status',fn),onKey:fn=>listen('key',fn),onSynced:fn=>listen('synced',fn),onError:fn=>listen('error-message',fn),
- marqueeStart:(base,sample,count,meta)=>invoke('marquee-start',base,sample,count,meta),marqueeAppend:(id,frames)=>invoke('marquee-append',id,frames),marqueeFinish:id=>invoke('marquee-finish',id),marqueeAbort:id=>invoke('marquee-abort',id),
+ marqueeStart:(base,sample,count,meta)=>invoke('marquee-start',base,sample,count,meta),marqueeAppend:(id,frames)=>invoke('marquee-append',id,frames),marqueeFinish:id=>invoke('marquee-finish',id),marqueeAbort:id=>invoke('marquee-abort',id),marqueeDiagnostic:record=>invoke('marquee-diagnostic',record),
  syncPage:(images,mode,live,token)=>invoke('device-sync',images,mode,live,token),ready:()=>invoke('device-ready'),
  deviceDisplayInfo:()=>invoke('device-display-info'),deviceDisplaySave:v=>invoke('device-display-save',v),
  sleepDisplay:()=>invoke('device-sleep'),setBrightness:value=>invoke('device-brightness',value),adjustBrightness:(direction,count)=>invoke('device-adjust',direction,count),setDeviceBrightness:value=>invoke('device-brightness',value),adjustDeviceBrightness:(direction,count)=>invoke('device-adjust',direction,count),

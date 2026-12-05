@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','fusion-host.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 // Copy only runtime files; test fixtures and development tests are not distributed.
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');
 fs.mkdirSync(externalOut);
@@ -96,7 +96,7 @@ function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor mis
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
  s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II '+require('./package.json').version+' Beta</title>');
- s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="../library-window.js" defer></script><script src="./editor.js" defer></script>');
+ s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../marquee-test.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="../library-window.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
  s=replace(s,'class="icon-library-dialog" role="dialog" aria-modal="true"','class="icon-library-dialog" role="dialog" aria-modal="false"');
  s=replace(s,"<footer class=\"icon-library-footer\"><span id=\"icon-library-count\">아이콘 선택</span><button type=\"button\" id=\"icon-pack-check-updates\" title=\"NAS 스토어 업데이트 확인\">업데이트 확인</button><span class=\"icon-zoom\">⌕　⊕</span></footer>","<footer class=\"icon-library-footer\"><span id=\"icon-library-count\">아이콘 선택</span><button type=\"button\" id=\"ii-close-icon-library-footer\">닫기</button></footer>");
@@ -354,6 +354,23 @@ change('editor.js',s=>{
  s=replace(s,"      void refreshSelectedVisual();void playTimerAlert(soundSettings);","      void refreshSelectedVisual();void playTimerAlert(soundSettings,key);");
  return s;
 });
+
+ // Temporary diagnostic catalogue only.
+ change('action-panel-icons.js',s=>replace(s,"[\"Fusion\",[\"fusion-command\"]]","[\"Fusion\",[\"fusion-command\"]],[\"GitHub 마퀴 검증\",[\"marquee-test-01\",\"marquee-test-02\",\"marquee-test-03\",\"marquee-test-04\",\"marquee-test-05\",\"marquee-test-06\",\"marquee-test-07\",\"marquee-test-08\",\"marquee-test-09\"]]"));
+ change('deck-core.js',s=>{
+   s=replace(s,"'github-build','github-multi','fusion-command','sd-plugin'];","'github-build','github-multi','fusion-command','sd-plugin','marquee-test-01','marquee-test-02','marquee-test-03','marquee-test-04','marquee-test-05','marquee-test-06','marquee-test-07','marquee-test-08','marquee-test-09'];");
+   s=replace(s,"'github-multi':{targets:[]}","'github-multi':{targets:[]},'marquee-test-01':{},'marquee-test-02':{},'marquee-test-03':{},'marquee-test-04':{},'marquee-test-05':{},'marquee-test-06':{},'marquee-test-07':{},'marquee-test-08':{},'marquee-test-09':{}");
+   return s;
+ });
+ change('editor.js',s=>{
+   s=replace(s,"[\"Fusion\",[[\"fusion-command\",\"Fusion 명령 실행\",\"◇\"]]]","[\"Fusion\",[[\"fusion-command\",\"Fusion 명령 실행\",\"◇\"]]],[\"GitHub 마퀴 검증\",[[\"marquee-test-01\",\"01 PNG 기준\",\"◎\"],[\"marquee-test-02\",\"02 기존 GIF · 진행 고정\",\"◎\"],[\"marquee-test-03\",\"03 마퀴만\",\"◎\"],[\"marquee-test-04\",\"04 경량 GIF · 64색\",\"◎\"],[\"marquee-test-05\",\"05 부분 프레임 GIF\",\"◎\"],[\"marquee-test-06\",\"06 동일 GIF 재전송\",\"◎\"],[\"marquee-test-07\",\"07 기존 GIF · 성공 고정\",\"◎\"],[\"marquee-test-08\",\"08 기존 GIF · 진행 갱신\",\"◎\"],[\"marquee-test-09\",\"09 부분 GIF · 진행 갱신\",\"◎\"]]]");
+   s=replace(s,"  if(window.IIFusion&&item?.type==='fusion-command')","  if(window.IIMarqueeTest.isTest(item))return window.IIMarqueeTest.visual(item,index);\n  if(window.IIFusion&&item?.type==='fusion-command')");
+   s=replace(s,"const PRESS_MAIN_EXCLUDED=new Set([","const PRESS_MAIN_EXCLUDED=new Set(['marquee-test-01','marquee-test-02','marquee-test-03','marquee-test-04','marquee-test-05','marquee-test-06','marquee-test-07','marquee-test-08','marquee-test-09',");
+   s=replace(s,"'ha-toggle','ha-sensor','ha-other','github-build','github-multi','indicator','multi-switch'","'ha-toggle','ha-sensor','ha-other','github-build','github-multi','indicator','multi-switch','marquee-test-01','marquee-test-02','marquee-test-03','marquee-test-04','marquee-test-05','marquee-test-06','marquee-test-07','marquee-test-08','marquee-test-09'");
+   s=replace(s,"function actionFields(item,primaryProgram=false){","function actionFields(item,primaryProgram=false){\n  if(window.IIMarqueeTest.isTest(item))return '';");
+   return s;
+ });
+
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(src,out);
@@ -366,8 +383,8 @@ require('node:child_process').execFileSync(process.execPath,['--test',path.join(
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'windows-file-open.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_FILE_OPEN_STAGE:out}});
 // Fail at prepare time for syntax errors in copied browser scripts, rather than
 // letting a missing UI global cause a generic executeJavaScript error later.
-for(const n of ['color-ui.js','view.js','press-engine.js','settings-ui.js','github-ui.js','fusion-ui.js','action-lab.js','library-window.js']){
+for(const n of ['color-ui.js','view.js','press-engine.js','settings-ui.js','github-ui.js','marquee-test.js','fusion-ui.js','action-lab.js','library-window.js']){
  new (require('node:vm').Script)(fs.readFileSync(path.join(out,n),'utf8'),{filename:n});
 }
-console.log('II_UI_SCRIPT_SYNTAX_OK: all eight copied browser scripts');
+console.log('II_UI_SCRIPT_SYNTAX_OK: all nine copied browser scripts');
 console.log('Prepared isolated editor copy at '+out);

@@ -388,7 +388,7 @@
     const visual=item?{type:item.type,title:item.title||'',titleStyle:visualStyle(item.titleStyle),
       icon:item.icon?{kind:item.icon.kind,value:item.icon.value,glyph:item.icon.glyph}:undefined,
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
-      haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
+      haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,marqueeDiagnostic:item.marqueeDiagnostic,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
       indicatorNumber:item.indicatorNumber,indicatorNumberStyle:visualStyle(item.indicatorNumberStyle),
       fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),keyPressAlternate:item.keyPressAlternate===true,
       wideNotice:item.wideNotice===true,wideOverlay:item.wideOverlay?JSON.parse(JSON.stringify(item.wideOverlay)):undefined}:null;
@@ -407,7 +407,19 @@
   }
   const animationCache=DeckCore.createBitmapCache({maxEntries:192,maxBytes:48*1024*1024});
   let animationQueue=Promise.resolve();
+  let diagnosticReplay=null;
+  const diagnosticCaptures=new Map();
+  function captureDiagnostic(item,index,result,started){
+    const d=item?.marqueeDiagnostic;if(!d)return result;
+    const key=index+':'+d.id+':'+d.cycle,prior=diagnosticCaptures.get(key);
+    if(prior===result.png)return result;
+    diagnosticCaptures.set(key,result.png);while(diagnosticCaptures.size>36)diagnosticCaptures.delete(diagnosticCaptures.keys().next().value);
+    void bridge.marqueeDiagnostic({id:d.id,cycle:d.cycle,slot:index+1,format:result.format,data:result.png,ms:Math.round(performance.now()-started)}).catch(e=>text('마퀴 시험 저장 오류: '+String(e.message||e)));
+    if(result.format==='gif')void(async()=>{let decoder;try{if(typeof ImageDecoder!=='function')throw Error('ImageDecoder unavailable');decoder=new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(result.png),c=>c.charCodeAt(0))});await decoder.tracks.ready;const frames=decoder.tracks.selectedTrack.frameCount;for(const n of new Set([0,frames-1])){const decoded=await decoder.decode({frameIndex:n});decoded.image.close();}await bridge.labLog({event:'marquee-test-pc-decode',id:d.id,slot:index+1,cycle:d.cycle,frames,ok:true});}catch(e){await bridge.labLog({event:'marquee-test-pc-decode',id:d.id,slot:index+1,cycle:d.cycle,ok:false,error:String(e.message||e)}).catch(()=>{});}finally{decoder?.close();}})();
+    return result;
+  }
   async function drawSlot(item,index,previewPressed=false,device=false){
+    const started=item?.marqueeDiagnostic?performance.now():0;
     if(device){
       await document.fonts?.ready;
       const descriptor=keyDescriptor(item,index,previewPressed),plan=marqueePlan(descriptor);
@@ -415,19 +427,23 @@
         // Cosmetic short press shrink would restart animation; alternate Down
         // artwork still changes the descriptor and is transmitted.
         descriptor.pressed=false;
-        const png=await animationCache.get(JSON.stringify(['gif-marquee-v3',descriptor]),()=>{
+        const replay=descriptor.visual.marqueeDiagnostic?.replay===true;
+        const create=()=>animationCache.get(JSON.stringify(['gif-marquee-v3',descriptor]),()=>{
           const task=animationQueue.then(()=>composeMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
         });
-        return {index,png,format:'gif'};
+        if(replay&&!diagnosticReplay)diagnosticReplay=create().catch(e=>{diagnosticReplay=null;throw e;});
+        const png=await (replay?diagnosticReplay:create());
+        return captureDiagnostic(item,index,{index,png,format:'gif'},started);
       }
     }
-    return {index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
+    const result={index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
+    return device?captureDiagnostic(item,index,result,started):result;
   }
   async function composeMarquee(descriptor,plan,index){
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
-    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState});
+    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding});
     try{
       for(let i=0;i<plan.count;){const frames=[];for(let j=0;j<8&&i<plan.count;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
       return await bridge.marqueeFinish(id);

@@ -484,7 +484,18 @@ app.whenReady().then(async()=>{
   return deviceHost.sync(composed.images,mode,live,token);
  });
  handler('marquee-start',(...args)=>marqueeEncoder.start(...args));handler('marquee-append',(...args)=>marqueeEncoder.append(...args));handler('marquee-finish',id=>marqueeEncoder.finish(id));handler('marquee-abort',id=>marqueeEncoder.abort(id));
- handler('device-sleep',()=>deviceHost.sleep());
+ handler('marquee-diagnostic',record=>{
+   const {id,slot,cycle,format,data,ms}=record||{};
+   if(!/^0[1-9]$/.test(id)||!Number.isInteger(slot)||slot<1||slot>13||!Number.isInteger(cycle)||cycle<0||cycle>3||!['png','gif'].includes(format)||typeof data!=='string'||data.length>24*1024*1024||!Number.isFinite(ms))throw Error('Invalid marquee diagnostic');
+   const bytes=Buffer.from(data,'base64');
+   const valid=format==='gif'?bytes.length>=14&&/^GIF8[79]a$/.test(bytes.subarray(0,6).toString())&&bytes.readUInt16LE(6)===196&&bytes.readUInt16LE(8)===196&&bytes.at(-1)===0x3b:bytes.length>=24&&bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&bytes.readUInt32BE(16)===196&&bytes.readUInt32BE(20)===196;
+   if(!valid)throw Error('Invalid marquee diagnostic image');
+   const dir=path.join(app.getPath('userData'),'diagnostics','github-marquee');fs.mkdirSync(dir,{recursive:true});
+   const name='test-'+id+'-slot-'+slot+'-phase-'+cycle+'.'+format;fs.writeFileSync(path.join(dir,name),bytes);
+   log('marquee-test-image',{id,slot,cycle,format,bytes:bytes.length,ms,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex'),file:name});
+   return true;
+  });
+  handler('device-sleep',()=>deviceHost.sleep());
  handler('device-display-info',()=>deviceHost.displayPolicy());
  handler('device-display-save',value=>{
   const next=validateDisplayPolicy(value),prior=deviceHost.displayPolicy(),tmp=displayFile+'.tmp';
@@ -827,12 +838,12 @@ app.whenReady().then(async()=>{
   assert(libraryAudit.every(x=>x.dark&&x.contrast>=4.5),'Library integration controls: '+JSON.stringify(libraryAudit));
   console.log('LIBRARY_INTEGRATION_CONTRAST_OK: '+JSON.stringify(libraryAudit));
   const categoryAudit=await run(`(()=>{const headers=[...document.querySelectorAll('.ii-category-header')];const colors=[...document.querySelectorAll('.ii-action-category')].map(e=>({name:e.dataset.category,color:getComputedStyle(e).getPropertyValue('--ii-category-icon').trim()}));return {headers:headers.map(e=>getComputedStyle(e).backgroundColor),heights:headers.map(e=>e.getBoundingClientRect().height),colors,grips:document.querySelectorAll('.ii-category-grip').length};})()`);
-  assert.equal(categoryAudit.grips,12);assert.equal(new Set(categoryAudit.headers).size,1);assert.equal(new Set(categoryAudit.heights).size,1);assert.equal(new Set(categoryAudit.colors.map(x=>x.color)).size,12);
+  assert.equal(categoryAudit.grips,13);assert.equal(new Set(categoryAudit.headers).size,1);assert.equal(new Set(categoryAudit.heights).size,1);assert.equal(new Set(categoryAudit.colors.map(x=>x.color)).size,13);
   const contrast=(fg,bg)=>{const lum=hex=>hex.replace('#','').match(/../g).map(s=>parseInt(s,16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);const x=lum(fg),y=lum(bg);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
   assert(categoryAudit.colors.every(x=>contrast(x.color,'#39434f')>=4.5),'Category icon contrast: '+JSON.stringify(categoryAudit.colors));
   const reordered=await run(`(()=>{const prior=window.IIActionCategories.order();const grips=document.querySelectorAll('.ii-category-grip');grips[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',altKey:true,bubbles:true}));const next=window.IIActionCategories.order();const stored=JSON.parse(localStorage.getItem('deckforge-ii-action-category-order-v1'));window.iconLabRenderLibrary();const rendered=[...document.querySelectorAll('.ii-action-category')].map(e=>e.dataset.category);window.IIActionCategories.reset();return {prior,next,stored,rendered,reset:window.IIActionCategories.order()};})()`);
   assert.equal(reordered.next[0],reordered.prior[1]);assert.equal(reordered.next[1],reordered.prior[0]);assert.deepEqual(reordered.next,reordered.stored);assert.deepEqual(reordered.next,reordered.rendered);assert.deepEqual(reordered.prior,reordered.reset);
-  console.log('CATEGORY_ORDER_AND_ICON_CONTRAST_OK: 12 headers, saved ordering, reset, icon contrast');
+  console.log('CATEGORY_ORDER_AND_ICON_CONTRAST_OK: 13 headers, saved ordering, reset, icon contrast');
 
   // Unconfigured HA is visible; assignment opens shared settings and cancellation keeps the key.
   await run("document.querySelector('[data-action-id=ha-toggle]').click()");
@@ -1438,6 +1449,9 @@ app.whenReady().then(async()=>{
    assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
    const decode=await run(`(async()=>{const make=s=>new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(s),x=>x.charCodeAt(0))});const a=make(${JSON.stringify(fullGif)}),b=make(${JSON.stringify(deltaGif)});const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d',{willReadFrequently:true});try{await Promise.all([a.tracks.ready,b.tracks.ready]);const count=a.tracks.selectedTrack.frameCount;if(count!==12||b.tracks.selectedTrack.frameCount!==count)return {ok:false,count};for(let i=0;i<count;i++){const [x,y]=await Promise.all([a.decode({frameIndex:i}),b.decode({frameIndex:i})]);try{if(x.image.duration!==100000||x.image.duration!==y.image.duration)return {ok:false,frame:i,reason:'duration'};ctx.clearRect(0,0,196,196);ctx.drawImage(x.image,0,0);const p=ctx.getImageData(0,0,196,196).data;ctx.clearRect(0,0,196,196);ctx.drawImage(y.image,0,0);const q=ctx.getImageData(0,0,196,196).data;if(p.some((v,j)=>v!==q[j]))return {ok:false,frame:i,reason:'pixels'};}finally{x.image.close();y.image.close();}}return {ok:true,count};}finally{a.close();b.close();}})()`);
    assert(decode.ok,JSON.stringify(decode));console.log('HA_MARQUEE_DELTA_OK: '+fullBytes+' -> '+deltaBytes+' bytes, '+decode.count+' frames decoded with identical pixels/durations');
+   const diagnosticAudit=await run(`(async()=>{const result=[];for(const id of ['01','02','03','04','05','06','07','08','09']){const item=DeckCore.createAction('marquee-test-'+id);const off=window.IIMarqueeTest.fixture(item,false),on=window.IIMarqueeTest.fixture(item,true);result.push({id,off:off.ghDisplay.status,marquee:on.titleStyle.marquee,status:on.ghDisplay?.status||'',encoding:on.marqueeDiagnostic.encoding,replay:on.marqueeDiagnostic.replay});}return result;})()`);
+   assert.equal(diagnosticAudit.length,9);assert(diagnosticAudit.every(x=>x.off==='시험 OFF'));assert.equal(diagnosticAudit[0].marquee,false);assert(diagnosticAudit.slice(1).every(x=>x.marquee));assert.equal(diagnosticAudit[2].status,'');assert.equal(diagnosticAudit[3].encoding,'light');assert.equal(diagnosticAudit[4].encoding,'delta');assert.equal(diagnosticAudit[5].replay,true);assert.equal(diagnosticAudit[6].status,'빌드 성공');
+   console.log('GITHUB_MARQUEE_DIAGNOSTIC_MODEL_OK: 9 isolated test modes');
    const moving=await run(`(async()=>{const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};const a=await window.iiTestDeviceImage(item,0),b=await window.iiTestDeviceImage(item,0),c=await window.iiTestDeviceImage({...item,title:'short',titleStyle:{...item.titleStyle,marquee:false}},0);return {a,same:a.png===b.png,staticFormat:c.format};})()`);
    assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');
    const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);

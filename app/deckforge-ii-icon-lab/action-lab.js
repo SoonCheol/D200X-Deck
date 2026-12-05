@@ -5,7 +5,7 @@ const composites=new Set(['multi','multi-switch','random','logic']);
 const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
 const haKinds=new Set(['ha-toggle','ha-sensor','ha-other']);
 const pendingKinds=new Set(['virtual','sd-plugin']);
-const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command');
+const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command'||window.IIMarqueeTest.isTest(id));
 const executable=id=>supported(id)&&!deviceKinds.has(id);
 const simple=id=>MULTI_ALLOWED.includes(id)&&(executable(id)||(deviceOnline&&['brightness','device-brightness'].includes(id)));
 let busy=false;
@@ -15,7 +15,7 @@ window.deckBridge.onStatus(s=>{deviceOnline=!!s?.connected;const selected=DeckCo
 const foldKey='deckforge-ii-basic-action-folds';
 const folds=new Set();try{const saved=JSON.parse(localStorage.getItem(foldKey)||'[]');if(Array.isArray(saved))for(const x of saved)if(typeof x==='string')folds.add(x);}catch{}
 const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds]));}catch{}};
-const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E"};
+const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E","GitHub 마퀴 검증":"#A0F0D5"};
 const orderKey='deckforge-ii-action-category-order-v1';
 function defaultOrder(){return [...CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name),...externalCatalog.map(p=>(p.format==='elgato'?'elgato:':'ulanzi:')+p.uuid)];}
 function categoryOrder(){const defaults=defaultOrder();let saved=[];try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');if(Array.isArray(value))saved=value;}catch{}return [...new Set([...saved.filter(name=>defaults.includes(name)),...defaults])];}
@@ -393,6 +393,7 @@ function haFields(fields,draft){
  fields.append(section);void refresh().catch(fail);
 }
 window.iconLabSpecialFields=(fields,draft)=>{
+ if(window.IIMarqueeTest.isTest(draft)){const hint=document.createElement('p');hint.className='hint';hint.textContent=window.IIMarqueeTest.description(draft.type)+' · 버튼을 누르면 시험 ON/OFF. 실제 GitHub 조회 없음.';fields.append(hint);return;}
  if(haKinds.has(draft.type))haFields(fields,draft);
  if(window.IIGitHub.isGitHub(draft))window.IIGitHub.fields(fields,draft);
  if(draft.type==='fusion-command')window.IIFusion.fields(fields,draft);
@@ -591,6 +592,7 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false,githubMode='refresh')=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
+ if(window.IIMarqueeTest.isTest(root)){if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return true;}window.IIMarqueeTest.toggle(root,index);return true;}
  if(pressIsOrdinary(root)&&!pressEnabled(root,slot)){status('비활성 동작입니다.');return true;}
  if(!item||(!executable(item.type)&&!(deviceOnline&&deviceKinds.has(item.type)&&item.type!=='gesture-test'))){status('아직 연결되지 않은 동작입니다.');return true;}
  if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return true;}

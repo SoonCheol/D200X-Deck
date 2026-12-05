@@ -28,8 +28,10 @@ function createMarqueeEncoder(log=()=>{}){
   const slot=Number.isInteger(meta?.slot)&&meta.slot>=1&&meta.slot<=13?meta.slot:null;
   const haState=['on','off','unknown'].includes(meta?.haState)?meta.haState:null;
   // Preserve the already working GitHub / other button encoding unchanged.
-  const delta=type==='ha-toggle';
-  const id=randomUUID();job={id,count,written:0,palette:quantize(colors,256,{format:'rgb565'}),gif:GIFEncoder(),at:Date.now(),delta,prev:null,patches:[],encodedPixels:0,type,slot,haState};
+  const diagnostic=/^marquee-test-0[1-9]$/.test(type)?meta?.diagnosticMode:null;
+  const delta=type==='ha-toggle'||diagnostic==='delta';
+  const paletteSize=diagnostic==='light'?64:256;
+  const id=randomUUID();job={id,count,written:0,palette:quantize(colors,paletteSize,{format:'rgb565'}),gif:GIFEncoder(),at:Date.now(),delta,prev:null,patches:[],encodedPixels:0,type,slot,haState};
   return id;
  }
  function abort(id){if(job?.id===id){job=null;return true;}return false;}
