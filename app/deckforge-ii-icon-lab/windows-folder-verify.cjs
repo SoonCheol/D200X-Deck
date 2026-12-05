@@ -5,7 +5,7 @@ const compiler=path.join(process.env.WINDIR||'C:\\Windows','Microsoft.NET','Fram
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ii-folder-'));
 try{
  const exe=path.join(dir,'ii-folder-helper.exe');
- execFileSync(compiler,['/nologo','/platform:x64','/target:exe','/optimize+','/codepage:65001','/reference:Microsoft.CSharp.dll','/out:'+exe,path.join(__dirname,'windows-folder-native.cs')],{stdio:'inherit'});
+ execFileSync(compiler,['/nologo','/platform:x64','/target:exe','/optimize+','/codepage:65001','/reference:Microsoft.CSharp.dll',...['UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll'].map(name=>'/reference:'+path.join(path.dirname(compiler),'WPF',name)),'/out:'+exe,path.join(__dirname,'windows-folder-native.cs')],{stdio:'inherit'});
  const result=execFileSync(exe,['--self-test'],{encoding:'utf8',timeout:5000});
  if(result.trim()!=='II_FOLDER_HELPER_SELFTEST_OK')throw Error('Native folder self-test failed');
  console.log(result.trim());

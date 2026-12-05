@@ -47,3 +47,17 @@ if(process.env.DF_II_FOLDER_STAGE){
   assert.deepEqual(calls,[{folder,newWindow:false,foreground:false},{folder,newWindow:false,foreground:true},{folder,newWindow:true,foreground:false},{folder,newWindow:true,foreground:true}]);
  });
 }
+
+test('missing and inaccessible folders have distinct Korean errors',async()=>{
+ const {folderStatError}=require('./windows-folder.cjs');
+ for(const [code,expected] of [['ENOENT','존재하지 않습니다'],['EACCES','접근할 수 없습니다']]){
+  const error=Object.assign(Error(code),{code}),message=folderStatError(error,folder).message;
+  assert.ok(message.includes(expected)&&message.includes(folder));
+  const {run,calls}=fixture({stat:async()=>{throw error;}});
+  await assert.rejects(run(args()),e=>e.message===message);assert.equal(calls.length,0);
+ }
+});
+test('ambiguous tab failure is never retried or counted as success',async()=>{
+ let calls=0;const {run}=fixture({request:async()=>{calls++;return 'TAB_VERIFICATION_FAILED';}});
+ await assert.rejects(run(args()),/TAB_VERIFICATION_FAILED/);assert.equal(calls,1);
+});

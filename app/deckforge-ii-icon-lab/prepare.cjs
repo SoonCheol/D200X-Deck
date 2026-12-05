@@ -116,6 +116,12 @@ change('deck-core.js',s=>{
  return s;
 });
 change('editor.js',s=>{
+ s=replace(s,"function wideUnsavedWarningActive(){return document.querySelector('#inspector-unsaved-dialog')?.open===true;}","function wideUnsavedWarningActive(){return inspectorSession?.dirty===true||document.querySelector('#inspector-unsaved-dialog')?.open===true;}");
+ s=replace(s,"function refreshWideUnsavedWarning(){\n  renderGrid();","function refreshWideUnsavedWarning(){\n  renderGrid([13]);");
+ s=replace(s,"function revealWideUnsavedWarning(){\n  window.deckBridge","window.IIHandleUnsavedWarningInput=event=>handleWideWarningInput(event,false);\nfunction revealWideUnsavedWarning(){\n  if(inspectorSession?.dirty&&!document.querySelector('#inspector-unsaved-dialog'))showInspectorLeaveDialog(()=>{});\n  window.deckBridge");
+ s=replace(s,"function updateInspectorSaveButtons(){\n  const dirty=inspectorSession?.dirty===true;","function syncIIUnsavedState(){\n  const dirty=inspectorSession?.dirty===true;\n  if(syncIIUnsavedState.last===dirty)return;\n  syncIIUnsavedState.last=dirty;\n  if(dirty){window.iconLabCancelPhysical?.();window.clearD200XOpenAppHolds?.('unsaved');window.clearD200XSidePresses?.();window.clearD200XFusionPresses?.();}\n  if(window.scheduleD200XWarningSync)refreshWideUnsavedWarning();\n}\nfunction updateInspectorSaveButtons(){\n  const dirty=inspectorSession?.dirty===true;\n  syncIIUnsavedState();");
+ s=replace(s,"  render();beginInspectorSession();\n}\nfunction showInspectorLeaveDialog","  render();beginInspectorSession();syncIIUnsavedState();\n}\nfunction showInspectorLeaveDialog");
+
  s=replace(s,"    root.className=\"inspector empty\";root.textContent=state.selected===null?\"버튼을 선택하세요\":\"액션을 끌어 이 키에 놓으세요\";","    root.className=\"inspector empty\";const brand=document.createElement(\"div\");brand.className=\"ii-empty-brand\";brand.innerHTML='<img src=\"./assets/deckforge-app.png\" alt=\"\" draggable=\"false\"><span>DeckForge <strong>II</strong></span>';root.append(brand);");
  s=replace(s,"document.title='DeckForge '+version+' — D200X 편집기';","document.title='DeckForge II '+version+' Beta';");
  // Hover during drag is visual only; do not select or persist a physical target.

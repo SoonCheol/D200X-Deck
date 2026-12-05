@@ -448,6 +448,13 @@ app.whenReady().then(async()=>{
  handler('device-status',()=>deviceHost.status());
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
+ handler('reveal-unsaved-editor',async()=>{
+  if(!win||win.isDestroyed())return false;
+  if(selfTest){log('unsaved-editor-test-request');return false;}
+  showEditor();
+  for(let i=0;i<10;i++){if(!win||win.isDestroyed())return false;if(win.isFocused())return true;await new Promise(resolve=>setTimeout(resolve,40));}
+  if(win&&!win.isDestroyed())win.flashFrame(true);return false;
+ });
  handler('device-sync',async(images,mode,live,token)=>{
   if(externalPage===null)return deviceHost.sync(images,mode,live,token);
   if(token!==externalPage)return false;

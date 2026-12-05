@@ -15,7 +15,8 @@
   // Keep each dirty slot until the exact captured revision has been submitted.
   const dirtyNativeSlots=new Map();
   let lastSentImages = null;
-  let lastSentWideMode='blank',lastSentPageStamp=null;
+  let lastSentWideMode='blank',lastSentPageStamp=null,lastSentPageToken=null;
+  let warningPending=false,warningSending=false;
   let online = false,inputPaused=false;
   const pageSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   let pageEntry=null,pageGeneration=0,displayedPageToken=null,externalUsed=false;
@@ -54,14 +55,25 @@
     text(online
       ? (status?.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨 · 화면 동기화')
       : 'D200X 미연결 · ' + (status?.message || '장치 확인 중'));
-    if (online&&!wasOnline) schedule();
+    if (online&&!wasOnline){if(window.D200XUnsavedWarning?.())window.scheduleD200XWarningSync?.();else schedule();}
   });
   bridge.onError(message => text('D200X 전송 오류: ' + message));
   bridge.onSynced(details => {
     if(online&&details?.pageToken===pageEntry?.token)displayedPageToken=details.pageToken;
     // Transfer details are already logged by the device host; no main-screen diagnostic.
   });
-  window.d200xActionStatus = message => text('D200X 동작 · ' + message);
+  // The old inspector status node is deliberately hidden; keep the approved
+  // layout fixed and show only folder failures as a temporary bottom alert.
+  let folderErrorTimer=null;
+  window.d200xActionStatus = message => {
+    text('D200X 동작 · ' + message);
+    const value=String(message),start=value.indexOf('폴더 열기 실패:');
+    if(start<0)return;
+    let alert=document.getElementById('ii-folder-error-status');
+    if(!alert){alert=document.createElement('div');alert.id='ii-folder-error-status';alert.setAttribute('role','alert');alert.style.cssText='position:fixed;bottom:8px;left:12px;right:12px;z-index:1000;padding:6px 10px;background:#392526;color:#ffb4a9;border:1px solid #915553;border-radius:4px;font-size:12px;overflow-wrap:anywhere;pointer-events:none';document.body.append(alert);}
+    alert.textContent=value.slice(start);alert.title=alert.textContent;alert.hidden=false;
+    clearTimeout(folderErrorTimer);folderErrorTimer=setTimeout(()=>{alert.hidden=true;},12000);
+  };
   bridge.onKey(event => {
     if(inputPaused)return;
     // A brief visual press acknowledgement, independent of action/HA state.
@@ -103,7 +115,14 @@
     }
     if((keyIndex===13||keyIndex===14)&&event?.pressed===true)
       console.info('[D200X wide display press]',{index:keyIndex,kind:event.kind,state:event.state});
-    if(!online||displayedPageToken!==pageEntry?.token||inspectorSession?.dirty)return;
+    if(!online)return;
+    // Only the reserved warning input may bypass the dirty/page guard.
+    // All ordinary keys, knobs and navigation remain blocked while dirty.
+    if((keyIndex===13||keyIndex===14)&&event?.knob!==true){
+      const warning=window.IIHandleUnsavedWarningInput?.(event);
+      if(warning){if(warning.message)text(warning.message);return;}
+    }
+    if(displayedPageToken!==pageEntry?.token||inspectorSession?.dirty)return;
     if(keyIndex>=0&&keyIndex<13&&Number(event?.kind)===1){void window.iconLabPhysicalInput(keyIndex,Boolean(event.pressed));return;}
     const result = window.executeD200XKey?.(event);
     if (result) { text('D200X 버튼 #' + event.index + ' · ' + result); return; }
@@ -571,17 +590,30 @@
   async function cacheAndSendImages(images,mode,stamp,liveOnly=false){
     const accepted=await sendImages(images,mode,liveOnly);
     if(accepted!==true)throw Error('D200X 화면 전송 요청 미수락');
-    lastSentImages=images;lastSentWideMode=mode;lastSentPageStamp=stamp;
+    lastSentImages=images;lastSentWideMode=mode;lastSentPageStamp=stamp;lastSentPageToken=pageEntry?.token;
   }
-  window.scheduleD200XWarningSync=()=>{
-    // Do not cancel an outstanding normal page synchronization. It will
-    // also apply the current alert state at the point of transmission.
-    if(!window.D200XPageEntryPending?.()&&lastSentImages?.length===14&&lastSentPageStamp===warningPageStamp())
-      void sendImages(lastSentImages,lastSentWideMode).then(ok=>{if(ok!==true)schedule(0);}).catch(()=>schedule(0));
-    else schedule(0);
-  };
+  async function flushWarning(){
+    if(!warningPending||warningSending||rendering||!online)return;
+    if(!window.D200XUnsavedWarning?.()){warningPending=false;schedule(0);return;}
+    // Never render or send unsaved ordinary-key settings. Reuse the last
+    // committed same-page image set; on a first connection without a cache,
+    // show only the warning with neutral empty keys, then restore after save.
+    if(!pageEntry?.token)observePageEntry();
+    const token=pageEntry?.token;
+    if(!token)return;
+    let images=lastSentPageToken===token&&lastSentImages?.length===14?lastSentImages:null;
+    if(!images){
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=196;const ctx=canvas.getContext('2d');ctx.fillStyle='#111823';ctx.fillRect(0,0,196,196);
+      const png=canvas.toDataURL('image/png').split(',')[1];images=Array.from({length:14},(_,index)=>({index,png}));
+    }
+    warningPending=false;warningSending=true;
+    try{if(pageEntry?.externalTask)await pageEntry.externalTask;if(online&&token===pageEntry?.token&&window.D200XUnsavedWarning?.())await sendImages(images,lastSentWideMode);}
+    catch(error){text('D200X 경고 전송 오류: '+String(error.message||error));}
+    finally{warningSending=false;if(warningPending)void flushWarning();else if(!window.D200XUnsavedWarning?.())schedule(0);}
+  }
+  window.scheduleD200XWarningSync=()=>{warningPending=true;void flushWarning();};
   async function synchronize(nativeOnly=false) {
-    if(rendering||!online||inspectorSession?.dirty)return;
+    if(rendering||warningSending||!online||inspectorSession?.dirty)return;
     rendering=true;
     const serial=renderSerial;
     let failed=false;
@@ -626,7 +658,7 @@
       failed=true;fullPending=true;renderRetryCount++;
       text('D200X 아이콘 생성 오류: '+String(error?.message||error));
     }finally{
-      rendering=false;
+      rendering=false;if(warningPending)void flushWarning();
       // Bounded retries preserve pending state, without spinning forever on a
       // corrupt asset or a persistent renderer/transport failure.
       if((fullPending||dirtyNativeSlots.size)&&(!failed||renderRetryCount<=3))
@@ -655,7 +687,7 @@
   window.D200XObservePageEntry=()=>{if(observePageEntry()){window.iconLabCancelPhysical?.();ensureRenderTimer(250,true);}};
   function runScheduledRender(){
     timeout=null;
-    if(rendering||!online||inspectorSession?.dirty)return; // retain pending work until save/cancel or reconnect
+    if(rendering||warningSending||!online||inspectorSession?.dirty)return; // retain pending work until save/cancel or reconnect
     observePageEntry();
     const wait=entryDelay(0);
     if(wait>0){ensureRenderTimer(wait);return;}

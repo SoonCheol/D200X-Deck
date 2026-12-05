@@ -1,5 +1,10 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),{execFile}=require('node:child_process');
+function folderStatError(error,folder){
+ const code=String(error?.code||'');
+ const message=['ENOENT','ENOTDIR'].includes(code)||error?.message==='ENOENT'?'선택한 폴더가 존재하지 않습니다': '폴더에 접근할 수 없습니다';
+ return Error(message+': '+folder+' ('+String(error?.message||error)+')');
+}
 function createFolderActions({validatePath,stat=fs.stat,platform=process.platform,request=nativeRequest}={}){
  if(typeof validatePath!=='function')throw TypeError('Windows path validation required');
  let tail=Promise.resolve();
@@ -10,11 +15,13 @@ function createFolderActions({validatePath,stat=fs.stat,platform=process.platfor
   if(a.args!=null&&(typeof a.args!=='string'||a.args.trim()))throw Error('폴더에는 실행 인수를 지정할 수 없습니다.');
   for(const key of ['alwaysNewWindow','foreground'])if(a[key]!==undefined&&typeof a[key]!=='boolean')throw Error('잘못된 탐색기 옵션');
   const task=tail.catch(()=>{}).then(async()=>{
-   if(!(await stat(folder)).isDirectory())throw Error('선택한 경로가 폴더가 아닙니다.');
+   let info;try{info=await stat(folder);}catch(error){throw folderStatError(error,folder);}
+   if(!info.isDirectory())throw Error('선택한 경로가 폴더가 아닙니다: '+folder);
    const foreground=a.foreground!==false,newWindow=a.alwaysNewWindow===true;
    const result=await request({folder,newWindow,foreground});
    if(result==='OPENED_NEW'||(!newWindow&&result===(foreground?'FOCUSED':'PRESENT')))return true;
-   throw Error('탐색기 동작 미확인: '+result);
+   const explanation=result==='TAB_VERIFICATION_FAILED'||result==='TAB_IDENTITY_UNCONFIRMED'?'탐색기 대상 탭의 전체 경로를 확인하지 못했습니다.':result==='FOCUS_DENIED'||result==='NEW_FOCUS_UNCONFIRMED'?'탐색기 창 전면 활성화를 확인하지 못했습니다.':'탐색기 동작 미확인';
+   throw Error(explanation+' ('+result+')');
   });
   tail=task;return task;
  }
@@ -45,4 +52,4 @@ function createLocalPathActions({file,folder,validatePath,stat=fs.stat}={}){
   return target==='folder'?folder.run({...a,target}):file({...a,target});
  };
 }
-module.exports={createFolderActions,createLocalPathActions,nativeRequest,helperPath};
+module.exports={createFolderActions,createLocalPathActions,nativeRequest,helperPath,folderStatError};
