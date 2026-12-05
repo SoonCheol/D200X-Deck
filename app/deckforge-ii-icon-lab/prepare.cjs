@@ -371,6 +371,21 @@ change('editor.js',s=>{
    return s;
  });
 
+
+// Multi-repository fixed gestures only; keep the common tile structure.
+change('editor.js',s=>{
+ s=replace(s,"function pressSlotAction(root,slot){\n  if(!root)return null;","function pressSlotAction(root,slot){\n  if(!root||root.type==='github-multi'&&slot!=='single')return null;");
+ s=replace(s,"function pressDisplayAction(root){\n  if(!root||!root.pressMeta)return root;","function pressDisplayAction(root){\n  if(!root||root.type==='github-multi'||!root.pressMeta)return root;");
+ s=replace(s,"  const current=DeckCore.visibleActions(state)[index]||null;\n  // A registration","  const current=DeckCore.visibleActions(state)[index]||null;\n  if(current?.type==='github-multi'&&slot!=='single')return false;\n  // A registration");
+ s=replace(s,"  const item=pressIsOrdinary(rootItem)&&state.selected<13?","  if(rootItem?.type==='github-multi')activePressTab='single';\n  const item=pressIsOrdinary(rootItem)&&state.selected<13?");
+ s=replace(s,"    const action=ordinary?pressSlotAction(root,slot):slot==='single'?root:null;","    const multiLocked=root.type==='github-multi'&&slot!=='single';\n    const action=ordinary?pressSlotAction(root,slot):slot==='single'?root:null;");
+ s=replace(s,"choose.disabled=locked;\n    if(!locked)bindPressTabSelection","choose.disabled=locked||multiLocked;\n    if(!locked&&!multiLocked)bindPressTabSelection");
+ s=replace(s,"check.disabled=!ordinary||!action;","check.disabled=!ordinary||!action||multiLocked;");
+ s=replace(s,"    actionName.textContent=fixed?DeckCore.INDICATOR_NAV_LABELS","    actionName.textContent=multiLocked?(slot==='double'?'다음 저장소':'빌드 페이지 열기'):fixed?DeckCore.INDICATOR_NAV_LABELS");
+ s=replace(s,"    if(!ordinary){grid.append(tile);continue;}","    if(multiLocked){tile.setAttribute('aria-disabled','true');tile.addEventListener('dragover',ev=>{ev.stopPropagation();if(ev.dataTransfer)ev.dataTransfer.dropEffect='none';});tile.addEventListener('drop',ev=>{ev.preventDefault();ev.stopPropagation();});grid.append(tile);continue;}\n    if(!ordinary){grid.append(tile);continue;}");
+ s=replace(s,"   const host=$('icon-preview-content');if(!item||!host)return;\n   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);","   const host=$('icon-preview-content');if(!item)return;\n   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);\n   if(item.type==='github-multi')window.IIGitHub.syncInspector(visible,state.selected);\n   if(!host)return;");
+ return s;
+});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(src,out);

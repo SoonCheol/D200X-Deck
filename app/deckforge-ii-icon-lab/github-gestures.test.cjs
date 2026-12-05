@@ -28,7 +28,7 @@ test('manual refresh bypasses cache, shares in-flight, retains automatic interva
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('UI refresh current target, next target, hold open; manual loading and sharing',async()=>{
- const t1={repository:'ci/a',workflow:'1',branch:'main'},t2={repository:'ci/b',workflow:'2',branch:'main'};
+ const t1={repository:'ci/a',workflow:'1',branch:'main',label:'Repository A'},t2={repository:'ci/b',workflow:'2',branch:'main',label:'Repository B'};
  const item={type:'github-multi',settings:{targets:[t1,t2]}},state={profileId:'p',page:0};
  const calls=[],opened=[],redraws=[];let release;const wait=new Promise(r=>release=r);
  const window={addEventListener(){},IISettings:{updateGitHub(){}},deckBridge:{githubPoll:async t=>{calls.push(t);if(t.force)await wait;return {status:'빌드 성공',kind:'success',number:77,id:77};},githubInfo:async()=>({configured:false}),githubOpen:async t=>opened.push(t)}};
@@ -37,7 +37,12 @@ test('UI refresh current target, next target, hold open; manual loading and shar
  const gh=window.IIGitHub,a=gh.run(item,0),b=gh.run(item,0);
  assert.equal(gh.visual(item,0).ghDisplay.status,'조회 중');await Promise.resolve();assert.equal(calls.length,1);assert.equal(calls[0].force,true);
  release();await Promise.all([a,b]);assert.equal(gh.visual(item,0).ghDisplay.number,'#77');
- gh.step(item,0,1);await gh.run(item,0,'open');assert.equal(opened[0].repository,'ci/b');assert.ok(redraws.length>=3);
+ assert.equal(gh.visual(item,0).title,'Repository A');assert(gh.canStep(item));
+ gh.step(item,0,1);assert.equal(gh.visual(item,0).title,'Repository B');assert.equal(gh.visual(item,0).ghDisplay.number,'');
+ await gh.run(item,0,'open');assert.equal(opened[0].repository,'ci/b');
+ const captured=gh.captureTarget(item,0);gh.step(item,0,1);assert.equal(gh.visual(item,0).title,'Repository A');assert.equal(gh.visual(item,0).ghDisplay.number,'#77');
+ await gh.run(item,0,'open',captured);assert.equal(opened[1].repository,'ci/b');assert.ok(redraws.length>=3);
+ assert.equal(gh.canStep({type:'github-multi',settings:{targets:[t1]}}),false);
 });
 
 test('step counts use array entries not step numbers; parallel jobs and missing steps',()=>{

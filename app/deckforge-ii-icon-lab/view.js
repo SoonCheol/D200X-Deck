@@ -148,12 +148,12 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const layer=makeLayer(host),style=v.titleStyle||{},data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}
  let c=cache.get(host);if(!c){c={active:false,last:null,next:null};cache.set(host,c);}
- if(c.last===sig||c.next?.sig===sig)return;
+ if((c.last===sig&&(!p.multiGitHubTitle||!c.active))||c.next?.sig===sig)return;
  c.next={p,sig,layer,started:performance.now()};
  const drain=async()=>{
   if(c.active)return;c.active=true;
@@ -161,8 +161,8 @@ window.iconLabPaint=async(host,v,slot,send)=>{
    const q=c.next;c.next=null;
    if(q.sig===c.last)continue;
    try{
-    const msg=await window.deckBridge.labOutput(q.p);
-    if(!c.next&&host.isConnected&&q.layer.isConnected){paint(host,q.layer,q.p,msg.type===3?msg.gifdata:msg.data,msg.showtext?msg.textData:'',msg.type,q.started);c.last=q.sig;}else c.last=null;
+    const {multiGitHubTitle,...output}=q.p;const msg=await window.deckBridge.labOutput(output);
+    if(!c.next&&host.isConnected&&q.layer.isConnected){paint(host,q.layer,q.p,msg.type===3?msg.gifdata:msg.data,q.p.multiGitHubTitle?q.p.text:msg.showtext?msg.textData:'',msg.type,q.started);c.last=q.sig;}else c.last=null;
    }catch(e){window.d200xActionStatus(String(e));c.last=null;}
   }
   c.active=false;
