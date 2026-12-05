@@ -1454,8 +1454,10 @@ app.whenReady().then(async()=>{
      assert.equal(records[0].encoding,encoding);assert.equal(records[0].frames,frames.length);
     }
     console.log('GITHUB_MULTI_MARQUEE_DELTA_OK: multi matches HA; single remains full');
-    const fitAudit=await run(`(async()=>{const trials=[],big=btoa('x'.repeat(300001)),exact=btoa('x'.repeat(300000));const plan={distance:960,count:100};const fit=window.iiTestMultiMarqueeFit;const a=await fit(plan,async p=>{trials.push([p.count,p.paletteSize]);return trials.length===3?exact:big;});const b=await fit(plan,async()=>big);const c=await fit(plan,async()=>exact);return {trials,fit:a===exact,fallback:b==='over-limit',exact:c===exact};})()`);
-    assert.deepEqual(fitAudit.trials,[[100,256],[80,256],[80,64]]);assert(fitAudit.fit&&fitAudit.fallback&&fitAudit.exact);
+    const budgetAudit=await run(`(()=>{const fits=window.iiTestMultiMarqueeBudget;return [299999,300000,300001].map(n=>fits(btoa('x'.repeat(n))));})()`);
+    assert.deepEqual(budgetAudit,[true,true,false]);
+    const blockAudit=await run(`(()=>{const index=0,item={type:'github-multi',settings:{targets:[{repository:'ci/test',workflow:'1',label:'CI blocked marquee'}],marquee:true,marqueeSpeed:1000},titleStyle:{...DeckCore.TITLE,size:20}};const v=window.IIGitHub.visual(item,index);window.iiTestMultiMarqueeBlock(v,index,300001);const blocked=window.IIGitHub.visual(item,index);const changed=window.IIGitHub.visual({...item,titleStyle:{...item.titleStyle,size:19}},index);return {before:v.titleStyle.marquee,blocked:blocked.titleStyle.marquee,changed:changed.titleStyle.marquee,preserved:item.settings.marquee};})()`);
+    assert.deepEqual(blockAudit,{before:true,blocked:false,changed:true,preserved:true});
     const multi20=await run(`(async()=>{const item={type:'github-multi',title:'가나다라마바사아자차카타파하1234567890ABCD',titleStyle:{...DeckCore.TITLE,align:'top',marquee:true,marqueeSpeed:1000,size:20,color:'#ffffff'},sensorDisplay:true,ghDisplay:{status:'빌드 성공',number:'#163',color:'#39D98A',progress:1}};return await window.iiTestDeviceImage(item,0);})()`);
     const multi20Bytes=Buffer.from(multi20.png,'base64').length;
     assert(['gif','png'].includes(multi20.format));if(multi20.format==='gif')assert(multi20Bytes<=300000);

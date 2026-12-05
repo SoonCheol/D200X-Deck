@@ -180,7 +180,7 @@
     const textWidth=marqueeMeasureContext.measureText(title).width;
     const geometry=window.iiMarqueeGeometry(180,Math.max(8,Math.min(48,Number(style.size)||12))*196/72,textWidth);
     if(!geometry)return null;
-    const pxPerSec=item.type==='github-multi'?96:({1000:48,2000:32,3000:16}[style.marqueeSpeed]||48);
+    const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48;
     return {title,textWidth,...geometry,count:Math.ceil(geometry.distance/pxPerSec*10)};
   }
   function drawMarqueeText(ctx,plan,style,offset){
@@ -406,31 +406,24 @@
     }};
   }
   const MULTI_GIF_LIMIT=300000;
-  const multiMarqueeWarnings=new Set();
-  let multiMarqueeWarningTimer=null;
+  const multiMarqueeBlocked=new Set();
   function gifByteLength(b64){return b64.length/4*3-(b64.endsWith('==')?2:b64.endsWith('=')?1:0);}
-  async function fitMultiMarquee(plan,encode){
-    // Preserve the complete text and requested font. Never send an oversized GIF.
-    // At most three attempts; reduce frame count before color resolution.
-    const fasterCount=Math.max(2,Math.ceil(plan.distance/120*10));
-    const attempts=[{count:Math.max(2,plan.count),paletteSize:256},{count:fasterCount,paletteSize:256},{count:fasterCount,paletteSize:64}];
-    for(const a of attempts){
-      const gif=await encode({...plan,...a});
-      if(gifByteLength(gif)<=MULTI_GIF_LIMIT)return gif;
-    }
-    return 'over-limit';
+  function withinMultiMarqueeBudget(gif){return gifByteLength(gif)<=MULTI_GIF_LIMIT;}
+  // Match the actual generated visual, including font, title, artwork and status.
+  // A different configuration can be tried without mutating the saved profile.
+  function multiMarqueeKey(descriptor){
+    return JSON.stringify({...descriptor,pressed:false,visual:{...descriptor.visual,titleStyle:{...descriptor.visual.titleStyle,marquee:true}}});
   }
-  function notifyMultiMarquee(descriptor,index){
-    const key=JSON.stringify([pageStamp(),index,descriptor.visual.title,descriptor.visual.titleStyle]);
-    if(multiMarqueeWarnings.has(key))return;
-    multiMarqueeWarnings.add(key);
-    if(multiMarqueeWarnings.size>128)multiMarqueeWarnings.delete(multiMarqueeWarnings.values().next().value);
-    const message='마퀴 용량 300KB 초과: '+descriptor.visual.title+' · 흐르기 해제(정적 표시)';
-    text(message);
-    let notice=document.getElementById('ii-multi-marquee-limit');
-    if(!notice){notice=document.createElement('div');notice.id='ii-multi-marquee-limit';notice.setAttribute('role','status');notice.style.cssText='position:fixed;bottom:8px;left:12px;right:12px;z-index:1000;padding:6px 10px;background:#392526;color:#ffb4a9;border:1px solid #915553;border-radius:4px;font-size:12px;overflow-wrap:anywhere;pointer-events:none';document.body.append(notice);}
-    notice.textContent=message;notice.hidden=false;
-    clearTimeout(multiMarqueeWarningTimer);multiMarqueeWarningTimer=setTimeout(()=>{notice.hidden=true;},8000);
+  window.iiMultiMarqueeBlocked=(item,index)=>item?.type==='github-multi'&&multiMarqueeBlocked.has(multiMarqueeKey(keyDescriptor(item,index,false)));
+  function blockMultiMarquee(descriptor,index,bytes){
+    const key=multiMarqueeKey(descriptor);
+    if(multiMarqueeBlocked.has(key))return;
+    multiMarqueeBlocked.add(key);
+    if(multiMarqueeBlocked.size>192)multiMarqueeBlocked.delete(multiMarqueeBlocked.values().next().value);
+    void bridge.labLog({event:'multi-marquee-disabled',slot:index+1,bytes,limit:MULTI_GIF_LIMIT}).catch(()=>{});
+    // No error popup or error icon: keep the regular button content.
+    renderGrid([index]);window.refreshSelectedVisual?.();
+    for(const section of document.querySelectorAll('.ii-github-multi-fields'))section.dispatchEvent(new Event('ii-marquee-budget-change'));
   }
   const animationCache=DeckCore.createBitmapCache({maxEntries:192,maxBytes:48*1024*1024});
   let animationQueue=Promise.resolve();
@@ -456,12 +449,12 @@
         descriptor.pressed=false;
         const replay=descriptor.visual.marqueeDiagnostic?.replay===true;
         const create=()=>animationCache.get(JSON.stringify(['gif-marquee-v3',descriptor]),()=>{
-          const task=animationQueue.then(()=>descriptor.visual.type==='github-multi'?fitMultiMarquee(plan,p=>composeMarquee(descriptor,p,index)):composeMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
+          const task=animationQueue.then(()=>composeMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
         });
         if(replay&&!diagnosticReplay)diagnosticReplay=create().catch(e=>{diagnosticReplay=null;throw e;});
         const png=await (replay?diagnosticReplay:create());
-        if(descriptor.visual.type==='github-multi'&&(png==='over-limit'||gifByteLength(png)>MULTI_GIF_LIMIT)){
-          notifyMultiMarquee(descriptor,index);
+        if(descriptor.visual.type==='github-multi'&&!withinMultiMarqueeBudget(png)){
+          blockMultiMarquee(descriptor,index,gifByteLength(png));
           return {index,png:await prepareDeckKeyImage({...item,titleStyle:{...item.titleStyle,marquee:false}},index,previewPressed).render(),format:'png'};
         }
         return captureDiagnostic(item,index,{index,png,format:'gif'},started);
@@ -474,7 +467,7 @@
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
-    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding,paletteSize:plan.paletteSize});
+    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding});
     try{
       for(let i=0;i<plan.count;){const frames=[];for(let j=0;j<8&&i<plan.count;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
       return await bridge.marqueeFinish(id);
@@ -634,7 +627,7 @@
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMultiMarqueeFit=fitMultiMarquee;window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;}
+  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMultiMarqueeBudget=withinMultiMarqueeBudget;window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMultiMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();

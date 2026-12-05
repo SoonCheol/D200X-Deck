@@ -30,7 +30,7 @@ function createMarqueeEncoder(log=()=>{}){
   // Trial: share the existing HA opaque-delta encoder with multi-repository GitHub only.
   const diagnostic=/^marquee-test-0[1-9]$/.test(type)?meta?.diagnosticMode:null;
   const delta=type==='ha-toggle'||type==='github-multi'||diagnostic==='delta';
-  const paletteSize=diagnostic==='light'||(type==='github-multi'&&meta?.paletteSize===64)?64:256;
+  const paletteSize=diagnostic==='light'?64:256;
   const id=randomUUID();job={id,count,written:0,palette:quantize(colors,paletteSize,{format:'rgb565'}),gif:GIFEncoder(),at:Date.now(),delta,prev:null,patches:[],encodedPixels:0,type,slot,haState};
   return id;
  }
