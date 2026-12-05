@@ -102,11 +102,14 @@ jobs:
         run: node app/deckforge-ii-icon-lab/windows-program-verify.cjs app/deckforge-ii-lab-build
       - name: Verify and stage independent II registered app helper
         run: node app/deckforge-ii-icon-lab/windows-registered-verify.cjs app/deckforge-ii-lab-build
-      - name: Build remaining legacy Windows application helpers
-        run: |
-          node app/deckforge-ii-lab-build/editor/build-folder-helper.cjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node app/deckforge-ii-lab-build/editor/build-native-drop-helper.cjs
+      - name: Verify independent II folder actions
+        env:
+          DF_II_FOLDER_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/windows-folder.test.cjs
+      - name: Verify and stage independent II folder helper
+        run: node app/deckforge-ii-icon-lab/windows-folder-verify.cjs app/deckforge-ii-lab-build
+      - name: Build existing native drop helper
+        run: node app/deckforge-ii-lab-build/editor/build-native-drop-helper.cjs
       - name: Install isolated dependencies
         working-directory: app/deckforge-ii-lab-build
         run: npm install --omit=dev --no-audit --no-fund
@@ -166,13 +169,13 @@ jobs:
           if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) {
             $physical = Join-Path $resources 'app.asar.unpacked/editor'
             New-Item -ItemType Directory -Path $physical -Force | Out-Null
-            foreach ($name in @('folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
+            foreach ($name in @('ii-input-helper.exe','native-drop-helper.exe')) {
               Copy-Item -LiteralPath (Join-Path $source $name) -Destination $physical -Force
             }
           } elseif (Test-Path (Join-Path $resources 'app/editor') -PathType Container) {
             $physical = Join-Path $resources 'app/editor'
           } else { throw 'Packaged editor directory missing' }
-          foreach ($name in @('folder-control-helper.exe','ii-input-helper.exe','native-drop-helper.exe')) {
+          foreach ($name in @('ii-input-helper.exe','native-drop-helper.exe')) {
             $target = Join-Path $physical $name
             if (!(Test-Path $target -PathType Leaf)) { throw "Packaged helper missing: $name" }
             if ((Get-FileHash $target).Hash -ne (Get-FileHash (Join-Path $source $name)).Hash) { throw "Packaged helper hash mismatch: $name" }
@@ -197,6 +200,11 @@ jobs:
           $helperReg = Join-Path $physical 'ii-registered-helper.exe'
           if (!(Test-Path $helperReg -PathType Leaf) -or (Get-FileHash $helperReg).Hash -ne (Get-FileHash $sourceReg).Hash) { throw 'II registered helper missing or mismatched' }
           Write-Host 'PACKAGED_II_REGISTERED_HELPER_OK: x64 verified helper'
+          $sourceFolder = 'app/deckforge-ii-lab-build/ii-folder-helper.exe'
+          if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) { Copy-Item -LiteralPath $sourceFolder -Destination $physical -Force }
+          $helperFolder = Join-Path $physical 'ii-folder-helper.exe'
+          if (!(Test-Path $helperFolder -PathType Leaf) -or (Get-FileHash $helperFolder).Hash -ne (Get-FileHash $sourceFolder).Hash) { throw 'II folder helper missing or mismatched' }
+          Write-Host 'PACKAGED_II_FOLDER_HELPER_OK: x64 verified helper'
       - name: Place and verify packaged Qt color runtime
         shell: pwsh
         run: |
@@ -293,6 +301,9 @@ jobs:
           if (!(Test-Path $helper -PathType Leaf) -or (Get-FileHash $helper).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-program-helper.exe').Hash) { throw 'Installer program helper missing or mismatched' }
           $helperReg = 'dist-ii-installer/win-unpacked/resources/app/ii-registered-helper.exe'
           if (!(Test-Path $helperReg -PathType Leaf) -or (Get-FileHash $helperReg).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-registered-helper.exe').Hash) { throw 'Installer registered helper missing or mismatched' }
+          $helperFolder = 'dist-ii-installer/win-unpacked/resources/app/ii-folder-helper.exe'
+          if (!(Test-Path $helperFolder -PathType Leaf) -or (Get-FileHash $helperFolder).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-folder-helper.exe').Hash) { throw 'Installer folder helper missing or mismatched' }
+          Write-Host 'INSTALLER_II_FOLDER_HELPER_OK: x64 verified helper'
           $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'ii-installer-error.log'
