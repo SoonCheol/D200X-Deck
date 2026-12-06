@@ -1526,7 +1526,17 @@ app.whenReady().then(async()=>{
    const diagnosticAudit=await run(`(async()=>{const result=[];for(const id of ['01','02','03','04','05','06','07','08','09']){const item=DeckCore.createAction('marquee-test-'+id);const off=window.IIMarqueeTest.fixture(item,false),on=window.IIMarqueeTest.fixture(item,true);result.push({id,off:off.ghDisplay.status,marquee:on.titleStyle.marquee,status:on.ghDisplay?.status||'',encoding:on.marqueeDiagnostic.encoding,replay:on.marqueeDiagnostic.replay});}return result;})()`);
    assert.equal(diagnosticAudit.length,9);assert(diagnosticAudit.every(x=>x.off==='시험 OFF'));assert.equal(diagnosticAudit[0].marquee,false);assert(diagnosticAudit.slice(1).every(x=>x.marquee));assert.equal(diagnosticAudit[2].status,'');assert.equal(diagnosticAudit[3].encoding,'light');assert.equal(diagnosticAudit[4].encoding,'delta');assert.equal(diagnosticAudit[5].replay,true);assert.equal(diagnosticAudit[6].status,'빌드 성공');
    console.log('GITHUB_MARQUEE_DIAGNOSTIC_MODEL_OK: 9 isolated test modes');
-   const moving=await run(`(async()=>{const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};const a=await window.iiTestDeviceImage(item,0),b=await window.iiTestDeviceImage(item,0),c=await window.iiTestDeviceImage({...item,title:'short',titleStyle:{...item.titleStyle,marquee:false}},0);return {a,same:a.png===b.png,staticFormat:c.format};})()`);
+   // The transport test requires a real permitted GIF, not an oversized full-frame fixture.
+   // Exercise the previous website fixture separately and require its budget fallback.
+   const moving=await run(`(async()=>{
+     const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};
+     const old=await window.iiTestDeviceImage(item,0);
+     const permitted={...item,type:'ha-toggle',title:'화장실 환풍기 동작 확인',haState:'on'};
+     const a=await window.iiTestDeviceImage(permitted,0),b=await window.iiTestDeviceImage(permitted,0);
+     const c=await window.iiTestDeviceImage({...permitted,title:'short',titleStyle:{...permitted.titleStyle,marquee:false}},0);
+     return {a,oldFormat:old.format,same:a.png===b.png,staticFormat:c.format};
+   })()`);
+   assert.equal(moving.oldFormat,'png','oversized former website fixture must fall back to PNG');
    assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');assert(Buffer.from(moving.a.png,'base64').length<=300000);
    const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);
    const d2=new TestDeck(),h2=createDeviceHost({send:()=>{},log:()=>{}});
