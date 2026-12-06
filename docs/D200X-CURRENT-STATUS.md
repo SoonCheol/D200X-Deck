@@ -1,5 +1,6 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
+- 0.3.94: 사용자 요청 내장 버튼 글자 백색 색상만 순백색(#FFFFFF)으로 통일. HA 센서/편집기 GitHub 번호 기본 색상 및 자체 와이드 기본 백색/폴더 실패 안내 백색 변경. 일반 제목 기존 #FFFFFF 유지, 사용자 지정 색상·상태색·의도적 보조색·아이콘·외곽선·폰트·렌더링 방식 불변. 버전 갱신은 자동 릴리스 충돌 방지. CI/실기 미확인.
 - 0.3.93: #171 Prepare isolated editor copy 구문 오류 `Identifier 'managerHtml' has already been declared` 수정. Fusion 폰트 CSS 패치를 기존 managerHtmlSource 처리에 통합, 렌더링/내장/해시 검증 기준 유지. action dispatch #36 성공. 새 CI/실기 미확인.
 - 0.3.92: II 폰트 내장 누락 복원. 고정 Pretendard Variable/Noto Symbols 2종 Git blob 검증 및 OFL, 편집기·Fusion에 복사, 설치본 재검증. 자체 HA/GitHub/와이드·안내·기본 UI Pretendard, 400/500/600/700, 사용자 지정·외부 플러그인·배치·마퀴 정책 유지. FontFace/실제 DOM 검증 추가. 0.3.91 #170 및 #35 성공 확인. 새 CI/실기 미확인.
 - 0.3.91: Fusion 최초 연결 2회 클릭 현상 진단용 별도 fusion-setup.jsonl. 시도 ID/시간/앱 조회·애드인 설치·MCP 요청·실행·health 단계/완료·지연 연결 기록, 7일/512KiB 상한, 시작·기록 시 정리, 오류 격리. 최초 연결 정책/설정/UI/기존 로그 불변. 보존/용량/오류 격리 CI 추가. #169 성공 확인. 신규 CI/실기 미확인.

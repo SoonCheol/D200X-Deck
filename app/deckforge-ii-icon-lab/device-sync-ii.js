@@ -283,7 +283,7 @@
   }
 
   function drawWidePanel(ctx,width,height,mode,now=new Date(),knobs=null){
-    const text=(value,x,y,font,align='center',color='#f2f5fa')=>{
+    const text=(value,x,y,font,align='center',color='#ffffff')=>{
       ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(value,x,y);
     };
     ctx.fillStyle='#111823';ctx.fillRect(0,0,width,height);
@@ -334,7 +334,7 @@
         }
         // Bound each label to its own 112px column; never spill into a
         // neighboring knob, even with long Korean titles.
-        const draw=(value,y,size,color='#f2f5fa')=>{
+        const draw=(value,y,size,color='#ffffff')=>{
           ctx.font='bold '+size+'px "DeckForge Pretendard",sans-serif';
           ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;
           ctx.fillText(String(value),x,y,112);
@@ -565,7 +565,7 @@
       }
       if(item.haRows?.length&&!wide){
         const layout=window.iiHASensorLayout(item.haRows.length,item.title,item.titleStyle);
-        ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#000';ctx.fillStyle='#eee';
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#000';ctx.fillStyle='#ffffff';
         for(const [i,row] of item.haRows.entries()){
           const top=height*(layout.top+layout.step*i),step=height*layout.step;
           const nameSize=height*layout.nameSize,valueSize=height*layout.valueSize;
@@ -652,7 +652,7 @@
       ctx.fillStyle='#301c18';ctx.fillRect(0,0,392,196);ctx.strokeStyle='#dc9944';ctx.lineWidth=4;ctx.strokeRect(4,4,384,188);
       ctx.fillStyle='#ffbd59';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 34px "DeckForge Pretendard",sans-serif';ctx.fillText('폴더 열기 실패',196,52);
       ctx.font='700 22px "DeckForge Pretendard",sans-serif';ctx.fillText(folderNotice.detail,196,101,356);
-      ctx.fillStyle='#f2f5fa';ctx.font='400 18px "DeckForge Pretendard",sans-serif';ctx.fillText('4초 후 복원 · 눌러서 닫기',196,154,356);
+      ctx.fillStyle='#ffffff';ctx.font='400 18px "DeckForge Pretendard",sans-serif';ctx.fillText('4초 후 복원 · 눌러서 닫기',196,154,356);
       const overlay=images.slice();overlay[13]={index:13,png:canvas.toDataURL('image/png').split(',')[1]};
       return bridge.syncPage(overlay,'blank',false,window.D200XPageEntryToken?.());
     }else return bridge.syncPage(images,mode,liveOnly===true,window.D200XPageEntryToken?.());
