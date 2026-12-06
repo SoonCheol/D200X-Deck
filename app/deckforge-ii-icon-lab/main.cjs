@@ -585,6 +585,15 @@ app.whenReady().then(async()=>{
  win.on('hide',()=>nativeDropHost.stop());
  for(const event of ['minimize','move','resize'])win.on(event,()=>nativeDropHost.cancel());
  win.on('closed',()=>nativeDropHost.stop());
+ // Windows does not emit app.before-quit for system shutdown/restart/logoff.
+ // Act only on the committed end-session event: a query can be cancelled.
+ // The existing detach path writes the saved sleep timer synchronously before
+ // closing HID. Do not delay Windows shutdown or start a new USB connection.
+ if(process.platform==='win32')win.on('session-end',()=>{
+  quitting=true;
+  try{deviceHost?.detach();log('windows-session-end',{displayPolicy:deviceHost?.displayPolicy()});}
+  catch(e){log('windows-session-end-error',{message:String(e.message||e)});}
+ });
  win.webContents.on('render-process-gone',()=>nativeDropHost.stop());
  if(!selfTest&&win.isVisible())nativeDropHost.warm();
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
@@ -1409,6 +1418,26 @@ app.whenReady().then(async()=>{
    try{assert.equal(sleepDeck.sleepTimes.at(-1),0);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.equal(sleepDeck.sleepTimes.at(-1),0);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}
    finally{sleepHost.detach();}
    assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection reset, manual sleep/wake, normal disconnect delay, invalid policy rejected');
+   if(process.platform==='win32'){
+    // Exercise the actual main-window event handler with an isolated fake HID.
+    // No OS shutdown, no real USB, no mutation of the running editor's host.
+    const originalHost=deviceHost,originalQuitting=quitting;
+    for(const seconds of [0,1,60]){
+     const d=new TestDeck(),events=[],disconnect=d.disconnect.bind(d);
+     d.disconnect=()=>{events.push(['disconnect',d.sleepTimes.at(-1)]);return disconnect();};
+     const host=createDeviceHost({send:()=>{},log:()=>{},displayPolicy:{idleSeconds:0,detachSeconds:seconds}});
+     await host.attach(d);
+     deviceHost=host;
+     try{
+      const before=d.sleepTimes.length;
+      win.emit('query-session-end',{});assert.equal(d.sleepTimes.length,before);assert(d.connected);
+      win.emit('session-end',{});assert.equal(d.sleepTimes.length,before+1);assert.equal(d.sleepTimes.at(-1),seconds);
+      assert.deepEqual(events,[['disconnect',seconds]]);assert.equal(host.status().enabled,false);assert.equal(quitting,true);
+      win.emit('session-end',{});assert.equal(d.sleepTimes.length,before+1);assert.equal(events.length,1);
+     }finally{deviceHost=originalHost;quitting=originalQuitting;host.detach();}
+    }
+    console.log('WINDOWS_SESSION_END_DISPLAY_OK: query unchanged, committed event writes saved 0/1/60 second policy before HID close; duplicate safe');
+   }
    console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
    await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
    assert.equal(await run("DeckCore.controlBinding(state,16).target"),'volume');
