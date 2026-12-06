@@ -374,6 +374,54 @@
     }
     return true;
   }
+  // The reserved folder-back key is still the original navigation action.
+  // Resolve names from the active folder route, including inherited root pins.
+  function folderBackInfo(source=state){
+    const path=source.folderPath||[];
+    if(!path.length)return null;
+    const names=[];
+    for(let depth=1;depth<=path.length;depth++){
+      const folder=DeckCore.activeFolder({...source,folderPath:path.slice(0,depth)});
+      if(!folder)return null;
+      names.push(String(folder.title||'폴더').replace(/<br\s*\/?>|\r?\n/g,' ').trim()||'폴더');
+    }
+    const folder=DeckCore.activeFolder(source);
+    return {names,depth:path.length,page:(folder.pageIndex||0)+1,total:DeckCore.folderPageCount(source)};
+  }
+  function drawFolderBackPanel(ctx,info){
+    const center=265,maxWidth=238;
+    ctx.fillStyle='#ffffff';ctx.strokeStyle='#ffffff';
+    ctx.lineWidth=12;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(87,46);ctx.lineTo(36,96);ctx.lineTo(87,146);ctx.moveTo(39,96);ctx.lineTo(111,96);ctx.stroke();
+    ctx.strokeStyle='#414141';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(139,20);ctx.lineTo(139,176);ctx.stroke();
+    ctx.textAlign='center';ctx.textBaseline='alphabetic';
+    const font=(size,weight=400)=>weight+' '+size+'px "DeckForge Pretendard",sans-serif';
+    const draw=(value,y,size,weight=400)=>{ctx.font=font(size,weight);ctx.fillText(value,center,y,maxWidth);};
+    // Keep the last folder visible; shorten long ancestor paths from the left.
+    const shorten=(value,fromStart=false)=>{
+      if(ctx.measureText(value).width<=maxWidth)return value;
+      const chars=Array.from(value);
+      while(chars.length&&ctx.measureText(fromStart?'…'+chars.join(''):chars.join('')+'…').width>maxWidth){
+        if(fromStart)chars.shift();else chars.pop();
+      }
+      return fromStart?'…'+chars.join(''):chars.join('')+'…';
+    };
+    draw('폴더 '+info.depth+'단계',34,19);
+    const all=info.names.join(' › '),leaf=info.names.at(-1);
+    ctx.font=font(22,700);
+    if(ctx.measureText(all).width<=maxWidth)draw(all,68,22,700);
+    else if(info.names.length>1){
+      ctx.font=font(17);draw(shorten(info.names.slice(0,-1).join(' › '),true),59,17);
+      ctx.font=font(23,700);draw(shorten(leaf),85,23,700);
+    }else draw(shorten(leaf),68,22,700);
+    const numberSize=58,slashSize=30;
+    const parts=[[String(info.page),numberSize,700],[' / ',slashSize,400],[String(info.total),numberSize,700]];
+    const widths=parts.map(([s,size,weight])=>{ctx.font=font(size,weight);return ctx.measureText(s).width;});
+    let x=center-widths.reduce((a,b)=>a+b,0)/2;
+    ctx.textAlign='left';
+    parts.forEach(([s,size,weight],i)=>{ctx.font=font(size,weight);ctx.fillText(s,x,147);x+=widths[i];});
+    ctx.textAlign='center';draw('PAGE',175,16);
+  }
   const bitmapCache=DeckCore.createBitmapCache();
   let fontEpoch=0;
   const styleFields=['visible','align','family','size','bold','italic','underline','color','outlineColor','outlineWidth','backgroundEnabled','backgroundColor','backgroundOpacity','marquee','marqueeSpeed'];
@@ -395,7 +443,8 @@
     const pressed=Boolean(item&&(keyPressed(index)||previewPressed||item.previewPressed===true)&&!item.keyPressAlternate);
     const time=wideMode==='clock'?Math.floor(Date.now()/1000)*1000:wideMode==='datetime'?Math.floor(Date.now()/60000)*60000:0;
     const knobs=wideMode==='knobs'?(window.D200XKnobInfo?.()||[]).map(k=>({name:k.name,title:k.title,detail:k.detail,icon:k.icon})):null;
-    return {version:1,fontEpoch,wide,visual,pressed,panelArtwork,fallback:item?ACTIONS.get(item.type)?.icon||'•':'•',wideMode,time,knobs};
+    const folderBack=wide&&item?.type==='folder-back'&&!DeckCore.visibleActions(state)?.[13]?folderBackInfo():null;
+    return {version:1,fontEpoch,wide,visual,pressed,panelArtwork,fallback:item?ACTIONS.get(item.type)?.icon||'•':'•',wideMode,time,knobs,folderBack};
   }
   function prepareDeckKeyImage(item,index,previewPressed=false){
     const descriptor=keyDescriptor(item,index,previewPressed);
@@ -477,7 +526,7 @@
     }catch(e){await bridge.marqueeAbort(id).catch(()=>{});throw e;}
   }
   async function composeSlot(descriptor,baseOnly=false){
-    const {visual:item,wide,pressed,panelArtwork,fallback,wideMode,time,knobs}=descriptor;
+    const {visual:item,wide,pressed,panelArtwork,fallback,wideMode,time,knobs,folderBack}=descriptor;
     const width = wide ? 392 : 196;
     const height = 196;
     const canvas = document.createElement('canvas');
@@ -488,6 +537,7 @@
     const baseColor=!wide&&background?.enabled===true&&/^#[0-9a-fA-F]{6}$/.test(background.color)?background.color:'#08090c';
     ctx.fillStyle = baseColor;
     ctx.fillRect(0, 0, width, height);
+    if(folderBack){drawFolderBackPanel(ctx,folderBack);return canvas.toDataURL('image/png').split(',')[1];}
     if(item?.type==='wide-display'){
       // The custom knobs screen is rendered as PNG; the device-native mode must stay blank.
       if(item.wideNotice||!item.wideOverlay||!await drawNativeWide(ctx,item.wideOverlay))
@@ -630,7 +680,7 @@
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;}
+  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();

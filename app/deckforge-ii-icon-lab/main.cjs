@@ -1392,7 +1392,7 @@ app.whenReady().then(async()=>{
    assert.equal(await run("state.selected"),4);
    // One physical Logic key, with independently configured GET targets.
    const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});
-   await run("(()=>{const mk=p=>{const a=newAction('website');a.settings.url='http://127.0.0.1:"+usbHTTP.address().port+"/'+p;a.settings.open='get';return a;};inspectorSession=null;const logic=newAction('logic');logic.slots={single:mk('single'),double:mk('double'),hold:mk('hold')};currentPage()[6]=logic;const folder=newAction('folder');currentPage()[7]=folder;persist(false);render();})()");
+   await run("(()=>{const mk=p=>{const a=newAction('website');a.settings.url='http://127.0.0.1:"+usbHTTP.address().port+"/'+p;a.settings.open='get';return a;};inspectorSession=null;const logic=newAction('logic');logic.slots={single:mk('single'),double:mk('double'),hold:mk('hold')};currentPage()[6]=logic;const folder=newAction('folder');folder.title='시스템';currentPage()[7]=folder;persist(false);render();})()");
    const wait=ms=>new Promise(r=>setTimeout(r,ms));
    await wait(800);
    const key=(index,pressed)=>fake.emit('key',{kind:1,index,state:pressed?1:0,pressed});
@@ -1403,6 +1403,27 @@ app.whenReady().then(async()=>{
    for(let i=0;i<50&&!received.includes('/hold');i++)await wait(100);
    assert.deepEqual(received,['/double','/hold']);
    key(7,true);key(7,false);await until("state.folderPath?.length===1");await until("!window.D200XPageEntryPending()");
+   const folderBackAudit=await run(`(async()=>{
+     const info=window.iiTestFolderBackInfo();
+     const item={type:'folder-back',title:'뒤로',icon:{kind:'glyph',glyph:'↩'},titleStyle:DeckCore.TITLE};
+     const prepared=window.prepareDeckKeyImage(item,13),preview=await prepared.render(),device=await window.iiTestDeviceImage(item,13);
+     const blank=()=>Array(19).fill(null),root=DeckCore.createAction('folder'),child=DeckCore.createAction('folder');
+     root.title='시스템';root.pages=[blank()];root.pageIndex=1;root.pages[0][2]=child;
+     child.title='유틸리티';child.pages=[blank(),blank()];child.pageIndex=1;
+     const model={pages:[blank()],page:0,pinned:blank(),folderPath:[4,2]};model.pinned[4]=root;
+     const nested=window.iiTestFolderBackInfo(model);
+     DeckCore.changeFolderPage(model,2);const next=window.iiTestFolderBackInfo(model);
+     child.title='네트워크';const renamed=window.iiTestFolderBackInfo(model);
+     return {info,nested,next,renamed,format:device.format,same:preview===device.png,signature:JSON.parse(prepared.signature).folderBack,png:device.png};
+   })()`);
+   assert.deepEqual(folderBackAudit.info,{names:['시스템'],depth:1,page:1,total:1});
+   assert.deepEqual(folderBackAudit.signature,folderBackAudit.info);
+   assert.deepEqual(folderBackAudit.nested,{names:['시스템','유틸리티'],depth:2,page:2,total:3});
+   assert.deepEqual(folderBackAudit.next,{names:['시스템','유틸리티'],depth:2,page:3,total:3});
+   assert.deepEqual(folderBackAudit.renamed,{names:['시스템','네트워크'],depth:2,page:3,total:3});
+   assert.equal(folderBackAudit.format,'png');assert(folderBackAudit.same);
+   const folderBackPng=Buffer.from(folderBackAudit.png,'base64');assert.equal(folderBackPng.readUInt32BE(16),392);assert.equal(folderBackPng.readUInt32BE(20),196);
+   console.log('II_FOLDER_BACK_PANEL_OK: shared static PNG, pinned nested route, page and title changes');
    key(13,true);key(13,false);await until("!state.folderPath?.length");await until("!window.D200XPageEntryPending()");
    const priorRequests=received.length;
    deviceHost.setPaused(true);assert(deviceHost.status().paused&&deviceHost.status().connected);
