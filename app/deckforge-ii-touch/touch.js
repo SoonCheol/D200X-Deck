@@ -5,12 +5,15 @@
  const tags=new Set(['div','span','strong','img','b','i']);
  const styles=new Set(['display','position','top','right','bottom','left','width','height','min-width','max-width','max-height','box-sizing','background-color','border-radius','border-width','border-style','border-color','color','font-family','font-size','font-weight','font-style','line-height','text-align','text-decoration-line','white-space','overflow','overflow-wrap','text-overflow','object-fit','object-position','opacity','padding','margin','gap','flex-direction','flex-wrap','align-items','justify-content','align-self','flex','-webkit-text-stroke-width','-webkit-text-stroke-color','paint-order','clip-path','letter-spacing','z-index']);
  const imagePattern=/^data:image\/(?:png|gif|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
+ // API v1 exports resolved styles, not a default/custom flag. Recolor only the
+ // top-level legacy default solid background. Preserve all artwork and other colors.
  function create(n,depth=0){
   if(!n||depth>15)return null;
   if(typeof n.text==='string')return document.createTextNode(n.text);
   if(!tags.has(n.tag))return null;
   const el=document.createElement(n.tag);
   for(const [p,v] of Object.entries(n.style||{}))if(styles.has(p)&&typeof v==='string'&&!v.includes('url('))el.style.setProperty(p,v);
+  if(depth===0&&n.tag==='div'&&/^rgb\(8,\s*9,\s*12\)$/.test(n.style?.['background-color']||''))el.style.backgroundColor='#484851';
   if(n.tag==='img'){if(typeof n.src!=='string'||!imagePattern.test(n.src))return null;el.src=n.src;el.alt=String(n.alt||'');el.draggable=false;}
   else for(const c of n.children||[]){const node=create(c,depth+1);if(node)el.append(node);}
   if(n.marquee&&typeof n.marquee.repeat==='string'&&Number.isFinite(n.marquee.duration)&&n.marquee.duration>0&&Array.isArray(n.marquee.frames)){
@@ -38,6 +41,7 @@
  function control(id,fn){const b=document.getElementById(id);b.addEventListener('click',fn);return b;}
  const prev=control('prev',()=>{if(token)send({type:'page',token,direction:-1});}),next=control('next',()=>{if(token)send({type:'page',token,direction:1});});
  const pin=control('pin',()=>send({type:'toggle-pin'}));
+ bridge.onVersion(value=>{document.getElementById('app-version').textContent=String(value||'');});
  bridge.onPin(value=>{pin.setAttribute('aria-pressed',String(value===true));pin.title=value===true?'항상 위 해제':'항상 위 설정';});
  control('minimize',()=>{cancel();send({type:'minimize'});});control('close',()=>{cancel();send({type:'close'});});
  function clear(){
