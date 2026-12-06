@@ -418,7 +418,7 @@
     return [chars.slice(0,cut).join(''),chars.slice(cut).join('')];
   }
   function folderPathLayout(ctx,path,allowShrink=true){
-    const sizes=allowShrink?[28,26,24,22,20]:[28];
+    const sizes=allowShrink?[29,26,24,22,20]:[29];
     for(const size of sizes){
       const lines=folderPathLines(ctx,path,size);
       if(lines.every(line=>ctx.measureText(line).width<=368))return {lines,size,truncated:false};
@@ -467,7 +467,7 @@
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
       haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,marqueeDiagnostic:item.marqueeDiagnostic,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
       indicatorNumber:item.indicatorNumber,indicatorNumberStyle:visualStyle(item.indicatorNumberStyle),
-      fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),keyPressAlternate:item.keyPressAlternate===true,
+      fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),titleRenderState:item.titleRenderState,
       wideNotice:item.wideNotice===true,wideOverlay:item.wideOverlay?JSON.parse(JSON.stringify(item.wideOverlay)):undefined}:null;
     const pressed=Boolean(item&&(keyPressed(index)||previewPressed||item.previewPressed===true)&&!item.keyPressAlternate);
     const time=wideMode==='clock'?Math.floor(Date.now()/1000)*1000:wideMode==='datetime'?Math.floor(Date.now()/60000)*60000:0;
@@ -487,7 +487,7 @@
   const marqueeBlocked=new Set();
   function gifByteLength(b64){return b64.length/4*3-(b64.endsWith('==')?2:b64.endsWith('=')?1:0);}
   function withinMarqueeBudget(gif){return gifByteLength(gif)<=MARQUEE_GIF_LIMIT;}
-  // Match the actual generated visual, including font, title, artwork and status.
+  // Match the actual generated visual and selected title state, not the other state's press animation flag.
   // A different configuration can be tried without mutating the saved profile.
   function marqueeKey(descriptor){
     return JSON.stringify({...descriptor,pressed:false,visual:{...descriptor.visual,titleStyle:{...descriptor.visual.titleStyle,marquee:true}}});
@@ -509,7 +509,7 @@
   const folderAnimationCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
   async function renderFolderBack(descriptor,index=13){
     await document.fonts?.ready;
-    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v4',fontEpoch,info]);
+    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v5',fontEpoch,info]);
     const png=await folderAnimationCache.get(key,async()=>{
       const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});

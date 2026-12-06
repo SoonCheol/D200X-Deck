@@ -1439,7 +1439,7 @@ app.whenReady().then(async()=>{
      return {result,fit,wrapped,path};
    })()`);
    assert.equal(widePathAudit.fit.size,20);assert(widePathAudit.fit.truncated);assert.equal(widePathAudit.fit.lines.length,2);
-   assert.equal(widePathAudit.wrapped.size,28);assert.equal(widePathAudit.wrapped.lines.length,2);assert.equal(widePathAudit.wrapped.lines.join(''),widePathAudit.path);
+   assert.equal(widePathAudit.wrapped.size,29);assert.equal(widePathAudit.wrapped.lines.length,2);assert.equal(widePathAudit.wrapped.lines.join(''),widePathAudit.path);
    assert(['gif','png'].includes(widePathAudit.result.format));
    const widePathBytes=Buffer.from(widePathAudit.result.png,'base64');
    if(widePathAudit.result.format==='gif'){
@@ -1565,6 +1565,35 @@ app.whenReady().then(async()=>{
     })()`);
     assert.deepEqual(commonBudget.boundaries,[true,true,false]);
     assert(commonBudget.rows.every(r=>r.isolated&&r.changed&&r.preserved&&r.up==='png'&&r.down==='png'),JSON.stringify(commonBudget));
+    const stateTitleIsolation=await run(`(async()=>{
+      const oldPressed=window.D200XPhysicalKeyPressed,host=document.createElement('div');
+      host.style.cssText='position:fixed;width:98px;height:98px;container-type:inline-size';document.body.append(host);
+      try{
+        const index=0,style={...DeckCore.TITLE,size:12,marquee:true},title='CI terminal state isolation 0123456789';
+        const item={type:'terminal-admin',title,titleStyle:style,icon:{kind:'glyph',glyph:'T'},settings:{stateTitles:{first:{enabled:true,title,style:{...style}},second:{enabled:false,title,style:{...style,size:18,marquee:false}}}}};
+        const current=pressed=>{window.D200XPhysicalKeyPressed=()=>pressed;return displayKeyPressItem(item,index,false,item);};
+        const paint=async visual=>{await window.iconLabPaint(host,visual,index,false);const label=host.querySelector('.ii-label');return {text:label.querySelector('.ii-text').textContent,size:label.style.fontSize,marquee:label.classList.contains('ii-marquee')};};
+        const before=current(false),screenBefore=await paint(before);
+        item.settings.stateTitles.second.enabled=true;
+        const after=current(false),screenAfter=await paint(after),down=current(true),screenDown=await paint(down),released=current(false);
+        const sameUp=JSON.stringify(screenBefore)===JSON.stringify(screenAfter)&&before.title===after.title&&JSON.stringify(before.titleStyle)===JSON.stringify(after.titleStyle)&&JSON.stringify(released.titleStyle)===JSON.stringify(after.titleStyle);
+        item.settings.stateTitles.second.style={...style};
+        const sameAppearanceDown=current(true),sameAppearanceUp=current(false);
+        window.iiTestMarqueeBlock(sameAppearanceDown,index,300001);
+        const isolated=window.iiMarqueeBlocked(sameAppearanceDown,index)&&!window.iiMarqueeBlocked(sameAppearanceUp,index);
+        window.iiTestMarqueeBlock(sameAppearanceUp,index,300001);
+        item.settings.stateTitles.second.style.size=19;
+        const preserved=window.iiMarqueeBlocked(current(false),index);
+        const legacy= {...item,settings:{}};const legacyUp=displayKeyPressItem(legacy,index,false,legacy);
+        legacy.settings.stateTitles=defaultStateTitlePair(legacy);legacy.settings.stateTitles.second.enabled=true;
+        const explicitUp=displayKeyPressItem(legacy,index,false,legacy);
+        return {sameUp,isolated,preserved,screenBefore,screenDown,legacy:legacyUp.titleRenderState===explicitUp.titleRenderState&&JSON.stringify(legacyUp.titleStyle)===JSON.stringify(explicitUp.titleStyle),states:[before.titleRenderState,after.titleRenderState,down.titleRenderState,released.titleRenderState]};
+      }finally{window.D200XPhysicalKeyPressed=oldPressed;host.remove();}
+    })()`);
+    assert(stateTitleIsolation.sameUp&&stateTitleIsolation.isolated&&stateTitleIsolation.preserved&&stateTitleIsolation.legacy,JSON.stringify(stateTitleIsolation));
+    assert.deepEqual(stateTitleIsolation.states,['first','first','second','first']);
+    assert(stateTitleIsolation.screenBefore.marquee&&!stateTitleIsolation.screenDown.marquee);
+    console.log('KEY_TITLE_STATE_ISOLATION_OK: independent selected state and budget, unchanged Up screen after Down enable, release and legacy defaults');
     const commonLong=await run(`(async()=>{const item={type:'website',title:'가나다라마바사아자차카타파하1234567890ABCD',titleStyle:{...DeckCore.TITLE,align:'top',marquee:true,marqueeSpeed:1000,size:20,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'}};return await window.iiTestDeviceImage(item,2);})()`);
     assert(['gif','png'].includes(commonLong.format));if(commonLong.format==='gif')assert(Buffer.from(commonLong.png,'base64').length<=300000);
     console.log('COMMON_MARQUEE_BUDGET_OK: exact boundary, independent UP/DOWN, changed render retry, stored settings preserved; '+commonLong.format);

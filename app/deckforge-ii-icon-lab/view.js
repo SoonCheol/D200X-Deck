@@ -155,7 +155,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}
  let c=cache.get(host);if(!c){c={active:false,last:null,next:null};cache.set(host,c);}
- if((c.last===sig&&(!p.multiGitHubTitle||!c.active))||c.next?.sig===sig)return;
+ if((c.last===sig&&!c.active)||c.next?.sig===sig)return;
  c.next={p,sig,layer,started:performance.now()};
  const drain=async()=>{
   if(c.active)return;c.active=true;
