@@ -147,7 +147,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
  await document.fonts?.ready;
  if(revisions.get(host)!==rev)return;
- const layer=makeLayer(host),style=v.titleStyle||{},data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
+ const layer=makeLayer(host),originalStyle=v.titleStyle||{},style=originalStyle.marquee===true&&window.iiMarqueeBlocked?.(v,slot)?{...originalStyle,marquee:false}:originalStyle,data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;
  const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,

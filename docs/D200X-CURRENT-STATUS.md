@@ -1,5 +1,6 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
+- 0.3.95: 사용자 요청 자체 제목 마퀴 전체 300,000B 상한 공통화. 실제 GIF 초과 전송 차단, 정적 PNG·편집기 흐르기 중지, 동일 렌더 조건 차단 재사용/변경 시 재검사, Key Up/Down 독립, 설정 보존. 기존 다중 속성 비활성 유지, 일반 설정 체크는 보존. 속도·색상·폰트·인코딩·외부 원본 GIF·누름·UI 배치 불변. 경계/상태별 PNG/설정 보존 CI 추가. CI·실기 미확인.
 - 0.3.94: 사용자 요청 내장 버튼 글자 백색 색상만 순백색(#FFFFFF)으로 통일. HA 센서/편집기 GitHub 번호 기본 색상 및 자체 와이드 기본 백색/폴더 실패 안내 백색 변경. 일반 제목 기존 #FFFFFF 유지, 사용자 지정 색상·상태색·의도적 보조색·아이콘·외곽선·폰트·렌더링 방식 불변. 버전 갱신은 자동 릴리스 충돌 방지. CI/실기 미확인.
 - 0.3.93: #171 Prepare isolated editor copy 구문 오류 `Identifier 'managerHtml' has already been declared` 수정. Fusion 폰트 CSS 패치를 기존 managerHtmlSource 처리에 통합, 렌더링/내장/해시 검증 기준 유지. action dispatch #36 성공. 새 CI/실기 미확인.
 - 0.3.92: II 폰트 내장 누락 복원. 고정 Pretendard Variable/Noto Symbols 2종 Git blob 검증 및 OFL, 편집기·Fusion에 복사, 설치본 재검증. 자체 HA/GitHub/와이드·안내·기본 UI Pretendard, 400/500/600/700, 사용자 지정·외부 플러그인·배치·마퀴 정책 유지. FontFace/실제 DOM 검증 추가. 0.3.91 #170 및 #35 성공 확인. 새 CI/실기 미확인.
@@ -23,5 +24,3 @@
 - 0.3.75 #154 및 action dispatch #30 성공, EXE 아티팩트 15934495760 확인. 0.3.74 #153 성공, EXE 15933868155. 실기 미확인.
 - 0.3.75 소스: GitHub 전용 누름 분기만. 한 번 캐시 무시 조회(조회 중 표시/동일 대상 in-flight 공유/자동 결과 경합 방지), 두 번 다중 다음, 길게 빌드 열기, 개별 지정 액션 우선. 자동 5/15초·API 한도 보호·공통 판정 엔진 유지. 호스트/렌더러 모의 시험 추가. CI/실기 미확인. 6번 독립화 미착수.
 - 0.3.74 소스: 사용자 승인 UI만. 공통 속성/복합 하위 모달 옵션 행에 폴더 alwaysNewWindow(역전 체크 유지) 포함, 원형 앞배치·한 줄. 공통 편집 가능 단일행 data-field 입력 X 및 기존 input/change 이벤트·확인/취소 유지. 읽기전용/수치/비밀번호 제외. 560px·기존 글자/엔진 불변. 렌더/클릭 검증 추가. CI·실기 미확인.
-- 0.3.73 사용자 실기: 일반 터미널 전부 정상, 관리자 실행/전면/중복 성공, 최소화 복원 실패. 로그 error=5(SW_RESTORE/SET_PLACEMENT), 정상 권한 II에서 거부, 관리자 권한 II 실행 시 복원 성공. 관리자 복원 Gemini 협의 후속 보류. 메모장/계산기 정상, 시작메뉴 드래그 간헐 금지 표시 후 재시도 정상(원인 미확인). 전체 회귀 최종 단계로 연기. 6번은 UI 검증 이후.
-- 0.3.73 소스: 터미널만. Windows Terminal 공식 IslandWindow.cpp의 CASCADIA_HOSTING_WINDOW_CLASS + 검증된 PID/AppID/권한으로 실창 식별. 실창 0/권한 확실 재조회 시에만 새 창 요청, 기존 숨김/다른 데스크톱/불명 권한은 중복 실행 금지. ShowWindowAsync 후 동일 창 확인 및 기존 WINDOWPLACEMENT 비동기 복원(최대화 보존), 실제 복원/전면 확인 필수. icon-lab.jsonl terminal-native-trace 성공·실패 진단. CI/실기 미확인.

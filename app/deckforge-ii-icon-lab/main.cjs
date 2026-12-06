@@ -1476,7 +1476,7 @@ app.whenReady().then(async()=>{
    // Verify a real HA compositor GIF and an independent frame-by-frame decode
    // of a complex stationary background with a moving strip.
    const haMoving=await run(`(async()=>{const a={type:'ha-toggle',title:'화장실 환풍기 동작 확인',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'},haState:'on'};return await window.iiTestDeviceImage(a,9);})()`);
-   assert.equal(haMoving.format,'gif');
+   assert.equal(haMoving.format,'gif');assert(Buffer.from(haMoving.png,'base64').length<=300000);
    const fullEncoder=createMarqueeEncoder(),deltaEncoder=createMarqueeEncoder();
    const base=new Uint8Array(196*196*4);
    for(let y=0;y<196;y++)for(let x=0;x<196;x++){const i=(y*196+x)*4;base[i]=(x*19+y*7)%256;base[i+1]=(x*3+y*13)%256;base[i+2]=(x*11+y*17)%256;base[i+3]=255;}
@@ -1499,6 +1499,25 @@ app.whenReady().then(async()=>{
     const multi20Bytes=Buffer.from(multi20.png,'base64').length;
     assert(['gif','png'].includes(multi20.format));if(multi20.format==='gif')assert(multi20Bytes<=300000);
     console.log('GITHUB_MULTI_MARQUEE_BUDGET_OK: '+multi20.format+' '+multi20Bytes+' bytes at 20pt; oversize fallback tested');
+    const commonBudget=await run(`(async()=>{
+      const fits=window.iiTestMarqueeBudget,block=window.iiTestMarqueeBlock,isBlocked=window.iiMarqueeBlocked;
+      const style={...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:20,color:'#ffffff'},rows=[];
+      for(const type of ['website','github-build','ha-toggle','ha-sensor','ha-other','indicator','hotkey-switch','multi-switch']){
+        const up={type,title:'Common budget UP 0123456789',titleStyle:style,keyPressAlternate:true,icon:{kind:'glyph',glyph:'★'}};
+        const down={...up,title:'Common budget DOWN 0123456789'};
+        block(up,3,300001);
+        const isolated=isBlocked(up,3)&&!isBlocked(down,3),changed=!isBlocked({...up,titleStyle:{...style,size:19}},3);
+        const result=await window.iiTestDeviceImage(up,3);
+        block(down,3,300001);const downResult=await window.iiTestDeviceImage(down,3);
+        rows.push({type,isolated,changed,preserved:up.titleStyle.marquee&&down.titleStyle.marquee,up:result.format,down:downResult.format});
+      }
+      return {boundaries:[299999,300000,300001].map(n=>fits(btoa('x'.repeat(n)))),rows};
+    })()`);
+    assert.deepEqual(commonBudget.boundaries,[true,true,false]);
+    assert(commonBudget.rows.every(r=>r.isolated&&r.changed&&r.preserved&&r.up==='png'&&r.down==='png'),JSON.stringify(commonBudget));
+    const commonLong=await run(`(async()=>{const item={type:'website',title:'가나다라마바사아자차카타파하1234567890ABCD',titleStyle:{...DeckCore.TITLE,align:'top',marquee:true,marqueeSpeed:1000,size:20,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'}};return await window.iiTestDeviceImage(item,2);})()`);
+    assert(['gif','png'].includes(commonLong.format));if(commonLong.format==='gif')assert(Buffer.from(commonLong.png,'base64').length<=300000);
+    console.log('COMMON_MARQUEE_BUDGET_OK: exact boundary, independent UP/DOWN, changed render retry, stored settings preserved; '+commonLong.format);
 
    const fullBytes=Buffer.from(fullGif,'base64').length,deltaBytes=Buffer.from(deltaGif,'base64').length;
    assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
@@ -1508,7 +1527,7 @@ app.whenReady().then(async()=>{
    assert.equal(diagnosticAudit.length,9);assert(diagnosticAudit.every(x=>x.off==='시험 OFF'));assert.equal(diagnosticAudit[0].marquee,false);assert(diagnosticAudit.slice(1).every(x=>x.marquee));assert.equal(diagnosticAudit[2].status,'');assert.equal(diagnosticAudit[3].encoding,'light');assert.equal(diagnosticAudit[4].encoding,'delta');assert.equal(diagnosticAudit[5].replay,true);assert.equal(diagnosticAudit[6].status,'빌드 성공');
    console.log('GITHUB_MARQUEE_DIAGNOSTIC_MODEL_OK: 9 isolated test modes');
    const moving=await run(`(async()=>{const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};const a=await window.iiTestDeviceImage(item,0),b=await window.iiTestDeviceImage(item,0),c=await window.iiTestDeviceImage({...item,title:'short',titleStyle:{...item.titleStyle,marquee:false}},0);return {a,same:a.png===b.png,staticFormat:c.format};})()`);
-   assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');
+   assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');assert(Buffer.from(moving.a.png,'base64').length<=300000);
    const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);
    const d2=new TestDeck(),h2=createDeviceHost({send:()=>{},log:()=>{}});
    const png=await run("window.renderDeckKeyImage(null,0,false)"),wide=await run("window.renderDeckKeyImage(null,13,false)");
