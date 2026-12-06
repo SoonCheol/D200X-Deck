@@ -37,6 +37,8 @@
  }
  function control(id,fn){const b=document.getElementById(id);b.addEventListener('click',fn);return b;}
  const prev=control('prev',()=>{if(token)send({type:'page',token,direction:-1});}),next=control('next',()=>{if(token)send({type:'page',token,direction:1});});
+ const pin=control('pin',()=>send({type:'toggle-pin'}));
+ bridge.onPin(value=>{pin.setAttribute('aria-pressed',String(value===true));pin.title=value===true?'항상 위 해제':'항상 위 설정';});
  control('minimize',()=>{cancel();send({type:'minimize'});});control('close',()=>{cancel();send({type:'close'});});
  function clear(){
   token=null;held.clear();enabled.fill(false);

@@ -46,3 +46,9 @@ foreach ($name in @('Pretendard-LICENSE.txt','Noto-Symbols-OFL.txt')) {
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot ('../deckforge-editor/fonts/'+$name)) -Destination (Join-Path $PSScriptRoot ('fonts/'+$name)) -Force
 }
 Write-Host 'TOUCH_ASSETS_OK: independent ICO and verified licensed fonts'
+
+# Compile a small x64 helper at build time only; no runtime PowerShell or compiler.
+$csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+if (!(Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'Windows C# compiler unavailable' }
+& $csc /nologo /target:exe /platform:x64 /optimize+ /out:build/touch-window-style.exe window-style.cs
+if ($LASTEXITCODE -ne 0 -or !(Test-Path 'build/touch-window-style.exe' -PathType Leaf)) { throw 'Touch window helper compilation failed' }

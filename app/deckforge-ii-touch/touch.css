@@ -9,15 +9,19 @@ body{padding:10px;background:linear-gradient(150deg,#26242f 0%,#1c1c25 55%,#1818
 .deck-key *{pointer-events:none}
 .deck-key:focus,.deck-key:focus-visible{outline:none}
 .deck-key[data-pressed]{border-color:#8d61cc}
-#touch-controls{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:5px;min-width:0;padding:0 1px}
-#touch-controls button{display:grid;place-items:center;border:1px solid #ffffff0c;border-radius:9px;background:#302e3b;color:#e8e4f0;font-size:24px;width:44px;height:42px;padding:0;touch-action:none;-webkit-app-region:no-drag;transition:background .12s,border-color .12s}
+#touch-controls{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:4px;min-width:0;padding:0 2px;border-top:1px solid #ffffff0c}
+#touch-controls button{display:grid;place-items:center;border:1px solid #ffffff0c;border-radius:9px;background:#302e3b;color:#e8e4f0;font-size:24px;width:42px;height:38px;padding:0;touch-action:none;-webkit-app-region:no-drag;transition:background .12s,border-color .12s}
 #touch-controls button:hover:not(:disabled){background:#493b61;border-color:#a875db66}
 #touch-controls button:active:not(:disabled){background:#67458d}
 #touch-controls button:disabled{opacity:.30}
-#touch-controls #minimize,#touch-controls #close{width:42px;height:42px;background:#292834;color:#ddd9e6}
+#touch-controls #pin,#touch-controls #minimize,#touch-controls #close{width:38px;height:38px;flex:0 0 38px;border-color:transparent;background:transparent;color:#d5d2de}
+#touch-controls #pin{color:#8e8b99}
+#touch-controls #pin[aria-pressed="true"]{color:#c084fc;background:#382b49;border-color:#ae76e44a}
+#touch-controls #pin[aria-pressed="true"] svg path:first-child{fill:#c084fc33}
+#touch-controls #pin:hover,#touch-controls #minimize:hover{background:#ffffff0b}
 #touch-controls #close:hover{background:#63323e;border-color:#d2788a66}
 #touch-controls svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #touch-controls #prev svg,#touch-controls #next svg{width:22px;height:22px}
-#page{min-width:58px;text-align:center;font-size:14px;font-weight:600;color:#d7cde6;font-variant-numeric:tabular-nums;white-space:nowrap}
-#move{flex:1;align-self:stretch;min-width:10px;-webkit-app-region:drag}
+#page{min-width:52px;text-align:center;font-size:14px;font-weight:600;color:#d7cde6;font-variant-numeric:tabular-nums;white-space:nowrap}
+#move{flex:1;align-self:stretch;min-width:6px;-webkit-app-region:drag}
 .touch-repeat::after{content:attr(data-repeat);margin-left:var(--repeat-gap,10px);white-space:pre}
