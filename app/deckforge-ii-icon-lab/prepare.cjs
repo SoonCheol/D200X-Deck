@@ -386,6 +386,15 @@ change('editor.js',s=>{
  s=replace(s,"   const host=$('icon-preview-content');if(!item||!host)return;\n   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);","   const host=$('icon-preview-content');if(!item)return;\n   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);\n   if(item.type==='github-multi')window.IIGitHub.syncInspector(visible,state.selected);\n   if(!host)return;");
  return s;
 });
+// Retire the single-repository and temporary marquee test catalogue entries.
+ // Keep their stable IDs and metadata for old profiles until the user removes
+ // those button assignments. The existing multi-repository runtime is unchanged.
+ change('editor.js',s=>{
+  s=replace(s,'const CATALOG = window.D200XPanelIcons.groups.map','const II_RETIRED_ACTIONS=new Set(["github-build",...Array.from({length:9},(_,i)=>"marquee-test-"+String(i+1).padStart(2,"0"))]);\nconst II_ALL_CATALOG = window.D200XPanelIcons.groups.map');
+  s=replace(s,'const HOTKEY_PRESETS={','const CATALOG=II_ALL_CATALOG.map(([category,entries])=>[category,entries.filter(([id])=>!II_RETIRED_ACTIONS.has(id))]).filter(([,entries])=>entries.length);\nconst HOTKEY_PRESETS={');
+  s=replace(s,'const ACTIONS = new Map(CATALOG.flatMap','const ACTIONS = new Map(II_ALL_CATALOG.flatMap');
+  return s;
+ });
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(src,out);

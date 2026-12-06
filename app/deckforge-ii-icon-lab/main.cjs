@@ -1037,7 +1037,10 @@ app.whenReady().then(async()=>{
    console.log('HA_WS_OK: authenticated subscription, snapshot, live switch change and sensor value');
    console.log('HA_SHARED_SETTINGS_OK: auto open, cancel preserves action, resume, encrypted token and no credentials in action modal');
   }finally{ha.stop();for(const ws of haWS.clients)ws.terminate();await new Promise(ok=>haWS.close(ok));await new Promise(ok=>mockHA.close(ok));}
-  await run("document.querySelector('[data-action-id=github-build]').click()");
+  const retiredCatalogue=await run(`(()=>{const removed=['github-build',...Array.from({length:9},(_,i)=>'marquee-test-'+String(i+1).padStart(2,'0'))];const ids=CATALOG.flatMap(([,entries])=>entries.map(e=>e[0]));return {hidden:removed.every(id=>!ids.includes(id)&&!document.querySelector('[data-action-id="'+id+'"]')&&!window.iconLabSupports(id)),searchHidden:removed.every(id=>!actionSearchChoices().some(x=>x.id===id)),legacy:removed.every(id=>ACTIONS.has(id)&&DeckCore.createAction(id).type===id),multi:ids.includes('github-multi')&&!!document.querySelector('[data-action-id=github-multi]')&&window.iconLabSupports('github-multi')};})()`);
+   assert.deepEqual(retiredCatalogue,{hidden:true,searchHidden:true,legacy:true,multi:true});
+   console.log('II_RETIRED_CATALOGUE_OK: single and 9 diagnostic actions retired; legacy assignments retained; multi available');
+   await run("document.querySelector('[data-action-id=github-multi]').click()");
   await until("!!document.querySelector('#ii-settings-dialog[open] #ii-github-token')");
   await run("document.querySelector('#ii-github-token').value='ci-github-token';document.querySelector('#ii-github-save').click()");
   await until("!!document.querySelector('dialog.ii-action-dialog[open]')");

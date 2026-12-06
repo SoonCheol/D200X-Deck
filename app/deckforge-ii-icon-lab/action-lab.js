@@ -33,14 +33,14 @@ function bindCategoryMove(section,header,category,query,label=category){const gr
  header.addEventListener('dragleave',e=>{if(!header.contains(e.relatedTarget))section.classList.remove('ii-category-before','ii-category-after');});
  header.addEventListener('drop',e=>{if(!accepts(e))return;e.preventDefault();e.stopPropagation();const from=e.dataTransfer.getData('application/x-deckforge-category');const below=after(e);draggedCategory=null;section.classList.remove('ii-category-before','ii-category-after');moveCategory(from,category,below);});
 }
-window.iconLabSupports=supported;
+window.iconLabSupports=id=>!II_RETIRED_ACTIONS.has(id)&&supported(id);
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
 function configureHA(id,index){if(id==='fusion-command'){document.querySelector('#ii-action-settings')?.click();return;}const page=window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
 window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
  if(/^(?:ulanzi|elgato)::/.test(String(id)))return window.IIExternalAssignments.assign(id,index,confirmed);
- if(!supported(id)||!Number.isInteger(index)||index<0)return;
+ if(II_RETIRED_ACTIONS.has(id)||!supported(id)||!Number.isInteger(index)||index<0)return;
  if(index>=14&&index<=18){const rotation=index>=16&&controllerTab==='Encoder'&&knobActionIds.has(id)&&['system-volume','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom','previous','next'].includes(id);controlDrop(index,id,rotation?'down':controlGesture,rotation);return;}
  if(index>=13)return;
  if(busy||activeRuns.size){status('실행 중에는 액션을 바꿀 수 없습니다.');return;}
