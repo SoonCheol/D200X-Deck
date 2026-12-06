@@ -433,10 +433,10 @@
     const path=folderPathText(info),layout=folderPathLayout(ctx,path,offset===null);
     ctx.font=folderFont(layout.size);
     ctx.save();ctx.beginPath();ctx.rect(8,0,376,80);ctx.clip();
-    ctx.fillText(layout.lines[0],12,32);
+    ctx.fillText(layout.lines[0],12,layout.lines.length>1?38:40);
     if(layout.lines.length>1){
-      if(offset===null)ctx.fillText(layout.lines[1],12,66);
-      else{ctx.fillText(layout.lines[1],12-offset,66);ctx.fillText(layout.lines[1],12-offset+distance,66);}
+      if(offset===null)ctx.fillText(layout.lines[1],12,72);
+      else{ctx.fillText(layout.lines[1],12-offset,72);ctx.fillText(layout.lines[1],12-offset+distance,72);}
     }
     ctx.restore();
     ctx.strokeStyle='#414141';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(12,81);ctx.lineTo(380,81);ctx.stroke();
@@ -509,7 +509,7 @@
   const folderAnimationCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
   async function renderFolderBack(descriptor,index=13){
     await document.fonts?.ready;
-    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v3',fontEpoch,info]);
+    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v4',fontEpoch,info]);
     const png=await folderAnimationCache.get(key,async()=>{
       const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
