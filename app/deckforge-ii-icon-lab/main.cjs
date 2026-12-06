@@ -1429,9 +1429,12 @@ app.whenReady().then(async()=>{
      const info={names:['덱폴더','시스템','유틸리티','네트워크 설정'],depth:4,page:2,total:5};
      const result=await window.iiTestFolderBackRender(info);
      const fit=window.iiTestFolderPathFit('가나다라마바사아자차카타파하'.repeat(40));
-     return {result,fit};
+     const path='\\\\'+['덱폴더','시스템','유틸리티','네트워크 설정'].join('\\\\')+'\\\\';
+     const wrapped=window.iiTestFolderPathWrap(path);
+     return {result,fit,wrapped,path};
    })()`);
-   assert.equal(widePathAudit.fit.size,20);assert(widePathAudit.fit.truncated);
+   assert.equal(widePathAudit.fit.size,20);assert(widePathAudit.fit.truncated);assert.equal(widePathAudit.fit.lines.length,2);
+   assert.equal(widePathAudit.wrapped.size,28);assert.equal(widePathAudit.wrapped.lines.length,2);assert.equal(widePathAudit.wrapped.lines.join(''),widePathAudit.path);
    assert(['gif','png'].includes(widePathAudit.result.format));
    const widePathBytes=Buffer.from(widePathAudit.result.png,'base64');
    if(widePathAudit.result.format==='gif'){

@@ -404,30 +404,52 @@
     }
     return {text:keepEnd?'…'+chars.join(''):chars.join('')+'…',size,truncated:true};
   }
+  // Reserve the top area for up to two left-aligned path lines.
+  // Prefer wrapping at a folder separator, otherwise break by Unicode characters.
+  function folderPathLines(ctx,path,size){
+    ctx.font=folderFont(size);
+    if(ctx.measureText(path).width<=368)return [path];
+    const chars=Array.from(path);
+    let end=0,boundary=0;
+    while(end<chars.length&&ctx.measureText(chars.slice(0,end+1).join('')).width<=368){
+      end++;if(chars[end-1]==='\\')boundary=end;
+    }
+    const cut=boundary>1?boundary:Math.max(1,end);
+    return [chars.slice(0,cut).join(''),chars.slice(cut).join('')];
+  }
+  function folderPathLayout(ctx,path,allowShrink=true){
+    const sizes=allowShrink?[28,26,24,22,20]:[28];
+    for(const size of sizes){
+      const lines=folderPathLines(ctx,path,size);
+      if(lines.every(line=>ctx.measureText(line).width<=368))return {lines,size,truncated:false};
+    }
+    const size=sizes.at(-1),lines=folderPathLines(ctx,path,size);
+    if(!allowShrink)return {lines,size,truncated:false,overflow:true};
+    const fit=fitFolderLine(ctx,lines[1],368,[size],600,true);
+    return {lines:[lines[0],fit.text],size,truncated:fit.truncated};
+  }
   function drawFolderBackPanel(ctx,info,offset=null,distance=0){
     ctx.fillStyle='#ffffff';ctx.textBaseline='alphabetic';ctx.textAlign='left';
-    const path=folderPathText(info);
-    ctx.save();ctx.beginPath();ctx.rect(8,0,376,53);ctx.clip();
-    if(offset===null){
-      const fit=fitFolderLine(ctx,path,368,[27,25,23,21,20],600,true);
-      ctx.font=folderFont(fit.size);ctx.fillText(fit.text,12,38);
-    }else{
-      ctx.font=folderFont(27);
-      ctx.fillText(path,12-offset,38);ctx.fillText(path,12-offset+distance,38);
+    const path=folderPathText(info),layout=folderPathLayout(ctx,path,offset===null);
+    ctx.font=folderFont(layout.size);
+    ctx.save();ctx.beginPath();ctx.rect(8,0,376,80);ctx.clip();
+    ctx.fillText(layout.lines[0],12,32);
+    if(layout.lines.length>1){
+      if(offset===null)ctx.fillText(layout.lines[1],12,66);
+      else{ctx.fillText(layout.lines[1],12-offset,66);ctx.fillText(layout.lines[1],12-offset+distance,66);}
     }
     ctx.restore();
-    ctx.strokeStyle='#414141';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(12,55);ctx.lineTo(380,55);ctx.stroke();
-    const leaf=fitFolderLine(ctx,info.names.at(-1),270,[34,32,30,28,26,24],700);
-    ctx.font=folderFont(leaf.size,700);ctx.textAlign='center';ctx.fillText(leaf.text,150,99);
-    const parts=[[String(info.page),65,700],[' / ',34,400],[String(info.total),65,700]];
+    ctx.strokeStyle='#414141';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(12,81);ctx.lineTo(380,81);ctx.stroke();
+    const parts=[[String(info.page),76,700],[' / ',40,400],[String(info.total),76,700]];
     const widths=parts.map(([s,size,weight])=>{ctx.font=folderFont(size,weight);return ctx.measureText(s).width;});
-    let x=150-widths.reduce((a,b)=>a+b,0)/2;
+    const totalWidth=widths.reduce((a,b)=>a+b,0),scale=Math.min(1,274/totalWidth);
+    let x=151-totalWidth*scale/2;
     ctx.textAlign='left';
-    parts.forEach(([s,size,weight],i)=>{ctx.font=folderFont(size,weight);ctx.fillText(s,x,173);x+=widths[i];});
-    ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(335,130,33,0,Math.PI*2);ctx.stroke();
-    ctx.lineWidth=6;ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.beginPath();ctx.moveTo(323,111);ctx.lineTo(323,137);ctx.quadraticCurveTo(323,145,333,145);ctx.lineTo(351,145);
-    ctx.moveTo(310,124);ctx.lineTo(323,111);ctx.lineTo(336,124);ctx.stroke();
+    parts.forEach(([s,size,weight],i)=>{ctx.font=folderFont(size*scale,weight);ctx.fillText(s,x,169);x+=widths[i]*scale;});
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(334,138,39,0,Math.PI*2);ctx.stroke();
+    ctx.lineWidth=7;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(320,115);ctx.lineTo(320,146);ctx.quadraticCurveTo(320,155,332,155);ctx.lineTo(353,155);
+    ctx.moveTo(305,130);ctx.lineTo(320,115);ctx.lineTo(335,130);ctx.stroke();
   }
   const bitmapCache=DeckCore.createBitmapCache();
   let fontEpoch=0;
@@ -487,13 +509,14 @@
   const folderAnimationCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
   async function renderFolderBack(descriptor,index=13){
     await document.fonts?.ready;
-    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v2',fontEpoch,info]);
+    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v3',fontEpoch,info]);
     const png=await folderAnimationCache.get(key,async()=>{
       const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      const path=folderPathText(info);ctx.font=folderFont(27);
-      const width=ctx.measureText(path).width;
-      if(width<=368)return composeSlot(descriptor);
+      const path=folderPathText(info),layout=folderPathLayout(ctx,path,false);
+      if(!layout.overflow)return composeSlot(descriptor);
+      ctx.font=folderFont(layout.size);
+      const width=ctx.measureText(layout.lines[1]).width;
       const distance=width+54,count=Math.ceil(distance/48*10);
       const create=async()=>{
         const frame=offset=>{ctx.fillStyle='#08090c';ctx.fillRect(0,0,392,196);drawFolderBackPanel(ctx,info,offset,distance);return new Uint8Array(ctx.getImageData(0,0,392,196).data);};
@@ -725,7 +748,7 @@
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>fitFolderLine(document.createElement('canvas').getContext('2d'),value,368,[27,25,23,21,20],600,true);window.iiTestFolderBackRender=info=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info});}
+  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value);window.iiTestFolderPathWrap=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value,false);window.iiTestFolderBackRender=info=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info});}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();
