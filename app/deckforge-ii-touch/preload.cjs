@@ -1,0 +1,7 @@
+'use strict';
+const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('touchBridge',{
+ onFrame:fn=>ipcRenderer.on('touch:frame',(_e,v)=>fn(v)),
+ onStatus:fn=>ipcRenderer.on('touch:status',(_e,v)=>fn(v)),
+ command:v=>ipcRenderer.send('touch:command',v)
+});

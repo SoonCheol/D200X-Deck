@@ -1,0 +1,78 @@
+name: DeckForge II Touch Windows
+on:
+  push:
+    branches: [deckforge-ii]
+    paths:
+      - 'app/deckforge-ii-touch/**'
+      - '.github/workflows/deckforge-ii-touch.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  touch:
+    if: github.ref == 'refs/heads/deckforge-ii'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app/deckforge-ii-touch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Read independent Touch version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid Touch version' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "TOUCH_VERSION=$v" >> $env:GITHUB_ENV
+      - name: Verify frontend-only contract and installer isolation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --test connection.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Touch unit test failed' }
+          foreach ($f in @('main.cjs','connection.cjs','preload.cjs','touch.js')) { node --check $f; if ($LASTEXITCODE -ne 0) { throw "Syntax: $f" } }
+          $p = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($p.build.appId -ne 'net.homedisk.deckforge.ii.touch' -or $p.productName -ne 'DeckForge II Touch' -or $p.build.win.executableName -ne 'DeckForge II Touch') { throw 'App identity collision' }
+          if ($p.dependencies.PSObject.Properties.Name -contains 'node-hid') { throw 'Touch cannot own USB' }
+      - name: Stage Touch artwork and fonts
+        shell: pwsh
+        run: ./stage-assets.ps1
+      - name: Install isolated Touch dependencies
+        run: npm install --package-lock=false --no-audit --no-fund
+      - name: Build independent Touch installer
+        run: npm run build
+      - name: Verify packaged Touch window and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = "dist-touch/DeckForge-II-Touch-$env:TOUCH_VERSION-Setup-win-x64.exe"
+          if (!(Test-Path $file -PathType Leaf) -or (Get-Item $file).Length -lt 30MB) { throw 'Touch installer missing' }
+          $exe = 'dist-touch/win-unpacked/DeckForge II Touch.exe'
+          if (!(Test-Path $exe -PathType Leaf)) { throw 'Touch executable missing' }
+          $out = Join-Path $env:RUNNER_TEMP 'touch-selftest.log'
+          $err = Join-Path $env:RUNNER_TEMP 'touch-selftest-error.log'
+          $proc = Start-Process -FilePath (Resolve-Path $exe) -ArgumentList '--self-test' -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+          if (!$proc.WaitForExit(60000)) { $proc.Kill(); throw 'Touch selftest timeout' }
+          Get-Content $out; Get-Content $err
+          if ($proc.ExitCode -ne 0 -or (Get-Content $out -Raw) -notmatch 'TOUCH_PACKAGED_FRONTEND_OK:') { throw 'Packaged Touch test failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: DeckForge-II-Touch-${{ steps.version.outputs.version }}-Setup-win-x64
+          path: app/deckforge-ii-touch/dist-touch/DeckForge-II-Touch-${{ steps.version.outputs.version }}-Setup-win-x64.exe
+          if-no-files-found: error
+      - name: Publish independent Touch beta
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "deckforge-ii-touch-v$env:TOUCH_VERSION"
+          $file = "dist-touch/DeckForge-II-Touch-$env:TOUCH_VERSION-Setup-win-x64.exe"
+          gh release create $tag $file --target $env:GITHUB_SHA --title "DeckForge II Touch $env:TOUCH_VERSION Beta" --notes "Independent Touch build #$env:GITHUB_RUN_NUMBER; requires compatible running DeckForge II API v1. Commit $env:GITHUB_SHA." --prerelease --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'Touch release failed' }
