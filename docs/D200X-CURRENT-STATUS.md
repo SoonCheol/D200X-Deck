@@ -1,5 +1,6 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
+- 0.3.91: Fusion 최초 연결 2회 클릭 현상 진단용 별도 fusion-setup.jsonl. 시도 ID/시간/앱 조회·애드인 설치·MCP 요청·실행·health 단계/완료·지연 연결 기록, 7일/512KiB 상한, 시작·기록 시 정리, 오류 격리. 최초 연결 정책/설정/UI/기존 로그 불변. 보존/용량/오류 격리 CI 추가. #169 성공 확인. 신규 CI/실기 미확인.
 - 0.3.90: #168 Windows UI 검증 850행 12 !== 13 실패. 검증 카테고리 제거 후 헤더/아이콘 색상/핸들 수 12로 시험 기대값 갱신 및 제거 카테고리 부재 확인. 실행 소스·프로필 정책 불변. action dispatch #34 성공. 새 CI/실기 미확인.
 - 0.3.89 시험판: 사용자 요청 단일 GitHub 빌드 상태 및 GitHub 마퀴 검증 01~09를 신규 등록 목록/검색에서 제거, 기존 프로필 자동 수정 없음. 기존 ID·실행 코드 및 진단 CI 보존(기존 버튼 수동 삭제 가능). 다중 GitHub/HA/마퀴/종료 처리 유지. 목록·검색·신규 등록 차단·기존 ID·다중 유지 CI 추가. 빌드/실기 미확인.
 - 0.3.88 시험판: Windows 종료 후 D200X 대기화면 지속 사용자 보고. 공식 Electron before-quit 미발생 근거로 BrowserWindow session-end에 기존 detach(저장 절전 타이머 동기 전송 후 HID 해제) 연결, query에서는 변경 없음. 종료 지연 없음. 모의 실제 이벤트/0·1·60초/중복/순서 시험 추가. 다른 실행부·마퀴·UI 불변. CI 및 실제 종료 미확인.
@@ -22,5 +23,3 @@
 - 0.3.73 사용자 실기: 일반 터미널 전부 정상, 관리자 실행/전면/중복 성공, 최소화 복원 실패. 로그 error=5(SW_RESTORE/SET_PLACEMENT), 정상 권한 II에서 거부, 관리자 권한 II 실행 시 복원 성공. 관리자 복원 Gemini 협의 후속 보류. 메모장/계산기 정상, 시작메뉴 드래그 간헐 금지 표시 후 재시도 정상(원인 미확인). 전체 회귀 최종 단계로 연기. 6번은 UI 검증 이후.
 - 0.3.73 소스: 터미널만. Windows Terminal 공식 IslandWindow.cpp의 CASCADIA_HOSTING_WINDOW_CLASS + 검증된 PID/AppID/권한으로 실창 식별. 실창 0/권한 확실 재조회 시에만 새 창 요청, 기존 숨김/다른 데스크톱/불명 권한은 중복 실행 금지. ShowWindowAsync 후 동일 창 확인 및 기존 WINDOWPLACEMENT 비동기 복원(최대화 보존), 실제 복원/전면 확인 필수. icon-lab.jsonl terminal-native-trace 성공·실패 진단. CI/실기 미확인.
 - 0.3.72 #151 CI 성공. 사용자 실기 1~3단계 12/12, 4단계 4/5(미저장 우선 미실시), 5단계 관리자 실행/전면 성공, 일반 처음 실행·관리자 최소화/권한 구분 실패, 일반 전면/복원 미실시. 로그 일반 FOCUS_DENIED 약 0.32초, 관리자 II_TERMINAL_RESTORE_UNCONFIRMED 3회/약 3.88초. 원인 상세 미확정. 6단계 회귀 보류. 탭 약 1초 지연 개선 후보.
-- 0.3.72 소스: 5번 탭만. 공개 ExplorerTabUtility/QuickLook의 첫 ShellTabWindowClass Z 순서+IShellBrowser GetWindow 사례 참고, 활성 HWND의 유일 COM 경로 및 UIA 주소 교차 확인(불일치 거부, 한쪽 부재 시 확인된 경로 허용), 1초 폴링/2회 연속/선택·원복 검증. 단일창/OFF 유지. 기존 diagnostics/folder-control-*.jsonl에 성공·실패 native-trace 분리 기록. 실기/CI 미확인. 6번 보류.
-- 0.3.71 #150 CI 성공, EXE 생성. 실기 01 단일창 전면/02 최소화 성공; 03 탭 일시 전환 후 원복, 04 전면이나 잘못된 탭, 05 동명 보류. 06~34 중단. 와이드/미저장/터미널 미검증 유지. 이후 단계별 3~5문항. 5번 미합격.
