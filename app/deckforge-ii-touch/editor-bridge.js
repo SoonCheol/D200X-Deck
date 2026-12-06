@@ -21,7 +21,12 @@
   }
   return node.outerHTML;
  }
- function cancelAll(){for(const [index,h] of held){held.delete(index);if(h.external)void window.IIExternalAssignments.touchKey(index,h.root,'cancel').catch(()=>{});else if(index<13)window.iconLabTouchInput(index,'cancel');}window.iconLabCancelTouch?.();renderGrid();window.scheduleDeckSync?.(0);}
+ function cancelAll(){
+  const indices=[...held.keys()];
+  for(const [index,h] of held){held.delete(index);if(h.external)void window.IIExternalAssignments.touchKey(index,h.root,'cancel').catch(()=>{});else if(index<13)window.iconLabTouchInput(index,'cancel');}
+  window.iconLabCancelTouch?.();
+  if(indices.length){renderGrid(indices);window.scheduleDeckSync?.(0);}
+ }
  function capture(){
   timer=null;if(!active||grid.children.length!==14)return;
   const current=committed(),changed=current!==identity;

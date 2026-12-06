@@ -19,7 +19,7 @@
  prev.disabled=next.disabled=true;
  document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
  bridge.onFrame(v=>{
-  if(token!==v.token){cancel();token=v.token;for(const b of keys){b.replaceChildren();b.disabled=true;delete b.dataset.signature;}}
+  if(token!==v.token){if(held.size)cancel();token=v.token;for(const b of keys){b.replaceChildren();b.disabled=true;delete b.dataset.signature;}}
   const m=v.metrics;for(const n of ['edge','gap','radius','border'])document.body.style.setProperty('--'+n,m[n]+'px');
   page.textContent=v.page+' / '+v.count;prev.disabled=v.locked||v.page<=1;next.disabled=v.locked||v.page>=v.count;
   for(const k of v.keys){

@@ -1970,6 +1970,22 @@ app.whenReady().then(async()=>{
    assert.equal(await colorDialog.select('#abcdef',[]),null,'color dialog can reopen after child termination');
   }finally{colorTestChoice='cancel';}
   console.log('QT_COLOR_DIALOG_OK: visible Qt, editor enabled, killed child recovery, helper excluded from USB conflict check');
+  // Verify the packaged execution frontend shares the actual editor page, without a USB device.
+  const touchOriginal=await run("JSON.stringify(state)");
+  try{
+   await run("inspectorSession=null;state.folderPath=[];state.pages=[DeckCore.blankPage(),DeckCore.blankPage()];state.page=0;state.selected=null;persist();render();true");
+   assert.equal(deviceHost.status().connected,false,'Touch test must not depend on HID');
+   await touch.open();
+   const tw=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.getTitle()==='DeckForge II Touch');
+   assert(tw,'Touch window missing');
+   const waitTouch=async expected=>{for(let i=0;i<100;i++){if(await tw.webContents.executeJavaScript("document.querySelectorAll('#touch-grid > button').length===14&&document.querySelector('#page').textContent==="+JSON.stringify(expected)))return;await new Promise(r=>setTimeout(r,100));}throw Error('Touch page not synchronized: '+expected);};
+   await waitTouch('1 / 2');
+   await tw.webContents.executeJavaScript("document.querySelector('#next').click();true");
+   await until("state.page===1");await waitTouch('2 / 2');
+   await run("document.querySelector('#back-page').click();true");await waitTouch('1 / 2');
+   touch.close();assert(!win.isDestroyed(),'Closing Touch must not close editor');
+   console.log('II_TOUCH_FRONTEND_OK: no HID, shared page navigation, separate window lifecycle');
+  }finally{touch.close();await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(touchOriginal)+"));inspectorSession=null;persist();render();true");}
   log('self-test-pass');windowsAction?.close();app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});

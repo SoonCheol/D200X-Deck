@@ -716,17 +716,30 @@ window.iconLabPhysicalInput=(index,pressed)=>{
   physicalRecognizer.input(index,pressed,s,times);
  }).catch(e=>{window.iconLabCancelPhysical();status('실기 입력 오류: '+String(e.message||e));});return physicalQueue;
 };
-window.iconLabCancelTouch=()=>touchRecognizer.cancelAll();
+let touchGeneration=0;const touchRevision=new Map(),touchSDKDown=new Set();
+const touchRev=index=>touchRevision.get(index)||0;
+async function touchSDKEvent(index,pressed){
+ const event=await window.deckBridge.labPress(index,pressed);
+ if(event.slot!==index||event.pressed!==pressed)throw Error('SDK 입력 불일치');
+ if(pressed)touchSDKDown.add(index);else touchSDKDown.delete(index);
+}
+window.iconLabCancelTouch=()=>{
+ ++touchGeneration;touchRecognizer.cancelAll();
+ physicalQueue=physicalQueue.then(async()=>{for(const index of [...touchSDKDown])await touchSDKEvent(index,false);}).catch(e=>status('Touch 입력 취소 오류: '+String(e.message||e)));
+};
 window.iconLabTouchInput=(index,phase)=>{
- const pressed=phase==='down',s=pressed?snapshot(index,'touch'):null;
+ const pressed=phase==='down',s=snapshot(index,'touch'),generation=touchGeneration,revision=touchRev(index);
+ const current=()=>generation===touchGeneration&&revision===touchRev(index)&&!!s&&scope()===s.scope&&DeckCore.visibleActions(state)[index]===s.root&&!inspectorSession?.dirty&&JSON.stringify(s.root)===s.signature;
+ if(phase==='cancel'){touchRevision.set(index,revision+1);touchRecognizer.cancel(index);}
  physicalQueue=physicalQueue.then(async()=>{
-  if(phase==='cancel')touchRecognizer.cancel(index);
-  const event=await window.deckBridge.labPress(index,pressed);
-  if(event.slot!==index||event.pressed!==pressed)throw Error('SDK 입력 불일치');
-  if(phase==='cancel')return;
-  if(DeckCore.visibleActions(state)[index]?.type==='indicator'){window.executeD200XKey?.({kind:1,index,state:pressed?1:0,pressed});return;}
+  if(phase==='cancel'){if(touchSDKDown.has(index))await touchSDKEvent(index,false);return;}
+  if(pressed&&!current())return;
+  if(!pressed&&!touchSDKDown.has(index))return;
+  await touchSDKEvent(index,pressed);
+  if(!current()){touchRecognizer.cancel(index);if(pressed&&touchSDKDown.has(index))await touchSDKEvent(index,false);return;}
+  if(s.root.type==='indicator'){window.executeD200XKey?.({kind:1,index,state:pressed?1:0,pressed});return;}
   touchRecognizer.input(index,pressed,s,times);
- }).catch(e=>{touchRecognizer.cancel(index);status('Touch 입력 오류: '+String(e.message||e));});return physicalQueue;
+ }).catch(e=>{touchSDKDown.delete(index);touchRecognizer.cancel(index);status('Touch 입력 오류: '+String(e.message||e));});return physicalQueue;
 };
 let pressQueue=Promise.resolve();
 window.iconLabPressInput=(index,pressed)=>{
