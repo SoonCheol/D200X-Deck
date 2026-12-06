@@ -35,6 +35,9 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Stage verified embedded UI fonts
+        shell: pwsh
+        run: '& app/deckforge-ii-icon-lab/stage-fonts.ps1'
       - name: Verify persistent page indicator pins and no duplicate auto-add
         run: node app/deckforge-ii-icon-lab/indicator-pin.test.cjs
       - name: Stage verified official Elgato Node runtimes
@@ -304,6 +307,7 @@ jobs:
           $helperFolder = 'dist-ii-installer/win-unpacked/resources/app/ii-folder-helper.exe'
           if (!(Test-Path $helperFolder -PathType Leaf) -or (Get-FileHash $helperFolder).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-folder-helper.exe').Hash) { throw 'Installer folder helper missing or mismatched' }
           Write-Host 'INSTALLER_II_FOLDER_HELPER_OK: x64 verified helper'
+          & deckforge-ii-icon-lab/stage-fonts.ps1 -VerifyOnly -Editor 'dist-ii-installer/win-unpacked/resources/app/editor/fonts' -Manager 'dist-ii-installer/win-unpacked/resources/app/fusion-manager/fonts'
           $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'ii-installer-error.log'
@@ -320,6 +324,7 @@ jobs:
           if ((Get-Content $stdout -Raw) -notmatch 'EXTERNAL_EDITOR_IPC_OK:') { throw 'Installer external runtime evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'QT_COLOR_DIALOG_OK:') { throw 'Installer Qt color dialog evidence missing' }
           if ((Get-Content $stdout -Raw) -notmatch 'DECKFORGE_BRAND_OK:') { throw 'Installer brand evidence missing' }
+          if ((Get-Content $stdout -Raw) -notmatch 'II_EMBEDDED_FONT_RENDER_OK:' -or (Get-Content $stdout -Raw) -notmatch 'II_FUSION_FONT_RENDER_OK:') { throw 'Installer font loading evidence missing' }
           # Compare extracted Windows executable icons with the approved multi-size ICO.
           Add-Type -AssemblyName System.Drawing
           $ico = (Resolve-Path 'deckforge-ii-lab-build/editor/app-icon.ico').Path

@@ -618,6 +618,9 @@ app.whenReady().then(async()=>{
   assert.equal(win.getTitle(),windowTitle);
   assert.equal(await run('document.title'),windowTitle);
   assert.equal(await run('window.deckBridge.appVersion()'),app.getVersion());
+  const fonts=await run(`(async()=>{const family='DeckForge Pretendard',sample='한글 ABC 123 온도',weights=[];for(const w of [400,500,600,700]){const faces=await document.fonts.load(w+' 13px "'+family+'"',sample);weights.push(faces.some(f=>f.family.includes(family)&&f.status==='loaded'));}const symbols=[...document.fonts].filter(f=>f.family.includes('DeckForge Noto Symbols'));await Promise.all(symbols.map(f=>f.load()));const host=document.createElement('div');host.style.cssText='position:fixed;width:196px;height:196px;left:0;top:0;z-index:-1';document.body.append(host);try{const style={...DeckCore.TITLE,family:'default',visible:true};await window.iconLabPaint(host,{type:'ha-sensor',sensorDisplay:true,title:'온도',titleStyle:style,haRows:[{name:'실내 온도',value:'23 °C'}]},0,false);const name=host.querySelector('.ii-ha-readings span'),value=host.querySelector('.ii-ha-readings strong'),title=host.querySelector('.ii-label');const match=(e,w)=>!!e&&getComputedStyle(e).fontFamily.includes(family)&&getComputedStyle(e).fontWeight===String(w);const sensor=match(name,500)&&match(value,700)&&match(title,400);await window.iconLabPaint(host,{type:'github-multi',sensorDisplay:true,title:'CI',titleStyle:style,ghDisplay:{status:'빌드 성공',number:'#123',color:'#39D98A'}},0,false);return {weights,root:getComputedStyle(document.documentElement).fontFamily.includes(family),symbols:symbols.length===2&&symbols.every(f=>f.status==='loaded'),sensor,github:[...host.querySelectorAll('.ii-ha-readings strong')].length===2&&[...host.querySelectorAll('.ii-ha-readings strong')].every(e=>match(e,700))};}finally{host.remove();}})()`);
+  assert.deepEqual(fonts,{weights:[true,true,true,true],root:true,symbols:true,sensor:true,github:true});
+  console.log('II_EMBEDDED_FONT_RENDER_OK: real font faces, weights 400/500/600/700, HA, GitHub and default title');
   // Exercise the actual bridge and Files hover, without simulating physical OLE delivery.
   assert(fs.existsSync(nativeDropPath(path.join(__dirname,'editor'))),'Packaged native drop helper missing');
   const dropFixture=path.join(app.getPath('userData'),'II drop fixture.txt');
@@ -1070,6 +1073,8 @@ app.whenReady().then(async()=>{
   await run("document.querySelector('#ii-action-settings').click()");
   await until("document.getElementById('app').classList.contains('fusion-inline-open')");
   await panelView.webContents.executeJavaScript("catalogueReady.then(()=>{document.getElementById('exploreSearch').value='ShapeRectangleTwoPoint';renderExplorer();})");
+  const managerFonts=await panelView.webContents.executeJavaScript(`(async()=>{const faces=await document.fonts.load('500 14px "Fusion Pretendard"','한글 Fusion 123');return faces.some(f=>f.family.includes('Fusion Pretendard')&&f.status==='loaded')&&getComputedStyle(document.documentElement).fontFamily.includes('Fusion Pretendard');})()`);
+  assert.equal(managerFonts,true);console.log('II_FUSION_FONT_RENDER_OK: embedded manager font loaded');
   const managerCard=await panelView.webContents.executeJavaScript("(()=>{const c=document.querySelector('[data-command-id=ShapeRectangleTwoPoint]');return !!c&&c.draggable;})()");
   assert.equal(managerCard,true);
   await panelView.webContents.executeJavaScript("document.querySelector('[data-command-id=ShapeRectangleTwoPoint]').click()");

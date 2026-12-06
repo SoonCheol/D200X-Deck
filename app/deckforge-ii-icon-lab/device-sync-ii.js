@@ -293,10 +293,10 @@
       ctx.strokeStyle='#dc9944';ctx.lineWidth=4;ctx.strokeRect(4,4,w-8,h-8);
       ctx.fillStyle='#ffbd59';ctx.beginPath();
       ctx.moveTo(w/2,18);ctx.lineTo(w/2-29,69);ctx.lineTo(w/2+29,69);ctx.closePath();ctx.fill();
-      text('!',w/2,55,'bold 33px "Segoe UI",sans-serif','center','#301c18');
-      text('저장하지 않은 변경 사항',w/2,105,'bold 28px "Malgun Gothic",sans-serif','center','#ffbd59');
-      text('이 버튼을 눌러 확인',w/2,145,'23px "Malgun Gothic",sans-serif');
-      text('DeckForge',w/2,174,'17px "Segoe UI",sans-serif','center','#d5bca9');
+      text('!',w/2,55,'bold 33px "DeckForge Pretendard",sans-serif','center','#301c18');
+      text('저장하지 않은 변경 사항',w/2,105,'bold 28px "DeckForge Pretendard",sans-serif','center','#ffbd59');
+      text('이 버튼을 눌러 확인',w/2,145,'23px "DeckForge Pretendard",sans-serif');
+      text('DeckForge',w/2,174,'17px "DeckForge Pretendard",sans-serif','center','#d5bca9');
     }else if(mode==='clock'){
       const radius=69,cx=88,cy=h/2;
       ctx.strokeStyle='#7e93ab';ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,radius,0,Math.PI*2);ctx.stroke();
@@ -316,14 +316,14 @@
         ctx.lineTo(cx+Math.cos(a)*len,cy+Math.sin(a)*len);ctx.stroke();
       });
       const hh=String(now.getHours()).padStart(2,'0'),mm=String(now.getMinutes()).padStart(2,'0');
-      text(hh+':'+mm,278,82,'bold 49px "Segoe UI",sans-serif');
-      text(now.toLocaleDateString('ko-KR',{month:'2-digit',day:'2-digit',weekday:'short'}),278,134,'22px "Malgun Gothic",sans-serif','center','#aebbd0');
+      text(hh+':'+mm,278,82,'bold 49px "DeckForge Pretendard",sans-serif');
+      text(now.toLocaleDateString('ko-KR',{month:'2-digit',day:'2-digit',weekday:'short'}),278,134,'22px "DeckForge Pretendard",sans-serif','center','#aebbd0');
     }else if(mode==='datetime'){
       const date=now.toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
       const day=now.toLocaleDateString('ko-KR',{weekday:'long'});
-      text(date,w/2,43,'bold 27px "Malgun Gothic",sans-serif');
-      text(now.toLocaleTimeString('ko-KR',{hour12:false,hour:'2-digit',minute:'2-digit'}),w/2,107,'bold 60px "Segoe UI",sans-serif');
-      text(day,w/2,167,'24px "Malgun Gothic",sans-serif','center','#aebbd0');
+      text(date,w/2,43,'bold 27px "DeckForge Pretendard",sans-serif');
+      text(now.toLocaleTimeString('ko-KR',{hour12:false,hour:'2-digit',minute:'2-digit'}),w/2,107,'bold 60px "DeckForge Pretendard",sans-serif');
+      text(day,w/2,167,'24px "DeckForge Pretendard",sans-serif','center','#aebbd0');
     }else if(mode==='knobs'){
       const info=knobs??window.D200XKnobInfo?.()??[];
       info.slice(0,3).forEach((knob,i)=>{
@@ -335,7 +335,7 @@
         // Bound each label to its own 112px column; never spill into a
         // neighboring knob, even with long Korean titles.
         const draw=(value,y,size,color='#f2f5fa')=>{
-          ctx.font='bold '+size+'px "Malgun Gothic",sans-serif';
+          ctx.font='bold '+size+'px "DeckForge Pretendard",sans-serif';
           ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;
           ctx.fillText(String(value),x,y,112);
         };
@@ -344,10 +344,10 @@
         if(knob.detail)draw(knob.detail,132,18,'#aebbd0');
       });
     }else{
-      text('CPU',76,55,'bold 25px "Segoe UI",sans-serif');
-      text('RAM',196,55,'bold 25px "Segoe UI",sans-serif');
-      text('GPU',316,55,'bold 25px "Segoe UI",sans-serif');
-      text('장치에서 실시간 표시',w/2,125,'21px "Malgun Gothic",sans-serif','center','#aebbd0');
+      text('CPU',76,55,'bold 25px "DeckForge Pretendard",sans-serif');
+      text('RAM',196,55,'bold 25px "DeckForge Pretendard",sans-serif');
+      text('GPU',316,55,'bold 25px "DeckForge Pretendard",sans-serif');
+      text('장치에서 실시간 표시',w/2,125,'21px "DeckForge Pretendard",sans-serif','center','#aebbd0');
     }
   }
   async function drawNativeWide(ctx,frame){
@@ -569,14 +569,14 @@
         for(const [i,row] of item.haRows.entries()){
           const top=height*(layout.top+layout.step*i),step=height*layout.step;
           const nameSize=height*layout.nameSize,valueSize=height*layout.valueSize;
-          ctx.lineWidth=Math.min(3,nameSize/7);ctx.font='500 '+nameSize+'px "Malgun Gothic",sans-serif';
+          ctx.lineWidth=Math.min(3,nameSize/7);ctx.font='500 '+nameSize+'px "DeckForge Pretendard",sans-serif';
           ctx.strokeText(row.name,width/2,top+step*.25,width-12);ctx.fillText(row.name,width/2,top+step*.25,width-12);
-          ctx.lineWidth=Math.min(3,valueSize/7);ctx.font='bold '+valueSize+'px "Malgun Gothic",sans-serif';
+          ctx.lineWidth=Math.min(3,valueSize/7);ctx.font='700 '+valueSize+'px "DeckForge Pretendard",sans-serif';
           ctx.strokeText(row.value,width/2,top+step*.75,width-12);ctx.fillText(row.value,width/2,top+step*.75,width-12);
         }
       }
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
-      if(item.ghDisplay&&!wide){const d=item.ghDisplay,bar=Number.isFinite(d.progress);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 35px "Malgun Gothic",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,bar?height*.47:100,width-12);ctx.font='bold 32px "Malgun Gothic",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,bar?height*.74:160,width-12);if(bar){const x=width*.07,y=height*.91,w=width*.86,h=height*.04;ctx.fillStyle='#454545';ctx.fillRect(x,y,w,h);ctx.fillStyle=d.color;ctx.fillRect(x,y,w*Math.min(1,Math.max(0,d.progress)),h);}}
+      if(item.ghDisplay&&!wide){const d=item.ghDisplay,bar=Number.isFinite(d.progress);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 35px "DeckForge Pretendard",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,bar?height*.47:100,width-12);ctx.font='700 32px "DeckForge Pretendard",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,bar?height*.74:160,width-12);if(bar){const x=width*.07,y=height*.91,w=width*.86,h=height*.04;ctx.fillStyle='#454545';ctx.fillRect(x,y,w,h);ctx.fillStyle=d.color;ctx.fillRect(x,y,w*Math.min(1,Math.max(0,d.progress)),h);}}
       if(baseOnly)return canvas;
       drawText(ctx, item.title || '', width, height, item.titleStyle);
       drawFinalOverlay(ctx,canvas,descriptor);
@@ -650,9 +650,9 @@
       const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
       const ctx=canvas.getContext('2d');
       ctx.fillStyle='#301c18';ctx.fillRect(0,0,392,196);ctx.strokeStyle='#dc9944';ctx.lineWidth=4;ctx.strokeRect(4,4,384,188);
-      ctx.fillStyle='#ffbd59';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 34px "Malgun Gothic",sans-serif';ctx.fillText('폴더 열기 실패',196,52);
-      ctx.font='bold 22px "Malgun Gothic",sans-serif';ctx.fillText(folderNotice.detail,196,101,356);
-      ctx.fillStyle='#f2f5fa';ctx.font='18px "Malgun Gothic",sans-serif';ctx.fillText('4초 후 복원 · 눌러서 닫기',196,154,356);
+      ctx.fillStyle='#ffbd59';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 34px "DeckForge Pretendard",sans-serif';ctx.fillText('폴더 열기 실패',196,52);
+      ctx.font='700 22px "DeckForge Pretendard",sans-serif';ctx.fillText(folderNotice.detail,196,101,356);
+      ctx.fillStyle='#f2f5fa';ctx.font='400 18px "DeckForge Pretendard",sans-serif';ctx.fillText('4초 후 복원 · 눌러서 닫기',196,154,356);
       const overlay=images.slice();overlay[13]={index:13,png:canvas.toDataURL('image/png').split(',')[1]};
       return bridge.syncPage(overlay,'blank',false,window.D200XPageEntryToken?.());
     }else return bridge.syncPage(images,mode,liveOnly===true,window.D200XPageEntryToken?.());

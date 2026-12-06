@@ -173,12 +173,12 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 
 /* Only live HA sensor rows: recover title space when hidden and fit every row. */
 .ii-ha-sensor-live .ii-ha-readings>div{flex:1 1 0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);align-items:center}
-.ii-ha-sensor-live .ii-ha-readings span{font-size:var(--ii-sensor-name-size);line-height:1.05}
-.ii-ha-sensor-live .ii-ha-readings strong{font-size:var(--ii-sensor-value-size);line-height:1.05}
+.ii-ha-sensor-live .ii-ha-readings span{font-family:'DeckForge Pretendard',sans-serif;font-weight:500;font-size:var(--ii-sensor-name-size);line-height:1.05}
+.ii-ha-sensor-live .ii-ha-readings strong{font-family:'DeckForge Pretendard',sans-serif;font-weight:700;font-size:var(--ii-sensor-value-size);line-height:1.05}
 
 /* Match GitHub device text positions and fit the entire status, not an ellipsis. */
 .ii-github-live .ii-ha-readings{inset:0 3%;display:block}
-.ii-github-live .ii-ha-readings>strong{position:absolute;left:0;width:100%;max-width:100%;font-family:'Malgun Gothic',sans-serif;font-weight:700;line-height:1.08;transform:translateY(-50%);white-space:nowrap;text-overflow:clip;overflow:visible}
+.ii-github-live .ii-ha-readings>strong{position:absolute;left:0;width:100%;max-width:100%;font-family:'DeckForge Pretendard',sans-serif;font-weight:700;line-height:1.08;transform:translateY(-50%);white-space:nowrap;text-overflow:clip;overflow:visible}
 .ii-github-live .ii-ha-readings>strong:first-child{top:51.0204%}
 .ii-github-live .ii-ha-readings>strong:last-child{top:81.6327%}
 
@@ -422,3 +422,9 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 .ii-github-live .ii-github-progress>strong:nth-child(2){top:74%}
 .ii-github-live .ii-gh-progress-track{position:absolute;left:4%;width:92%;top:91%;height:4%;background:#454545;border-radius:999px;overflow:hidden}
 .ii-github-live .ii-gh-progress-track>span{height:100%;border-radius:inherit;display:block}
+
+/* II built-in UI typography: keep dimensions, user title overrides and external visuals. */
+:root{font-weight:400}
+button{font-weight:500}
+#app>.library .ii-group-title,.ii-action-title>strong,.ii-settings-panel h3,.ii-settings-panel h4{font-weight:600}
+#app>.library .ii-library-action .action-caption{font-weight:500}

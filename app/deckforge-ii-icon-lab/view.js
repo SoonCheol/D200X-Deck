@@ -23,7 +23,7 @@ function updateMarquee(label){
 function refreshMarquees(){document.querySelectorAll('.ii-label.ii-marquee').forEach(updateMarquee);}
 window.addEventListener('resize',refreshMarquees);
 document.fonts?.addEventListener?.('loadingdone',refreshMarquees);
-function fitGitHubText(text,size){githubTextMeasure??=document.createElement('canvas').getContext('2d');githubTextMeasure.font='bold '+size+'px "Malgun Gothic",sans-serif';const width=githubTextMeasure.measureText(String(text||'')).width;return (size*Math.min(1,184/Math.max(1,width))/196*100)+'cqw';}
+function fitGitHubText(text,size){githubTextMeasure??=document.createElement('canvas').getContext('2d');githubTextMeasure.font='700 '+size+'px "DeckForge Pretendard",sans-serif';const width=githubTextMeasure.measureText(String(text||'')).width;return (size*Math.min(1,184/Math.max(1,width))/196*100)+'cqw';}
 // Shared proportions for screen and physical key composition.
 function haSensorLayout(count,title,style){
  const top=.06,bottom=style?.visible===false||!String(title||'').trim()? .04:.22;
@@ -89,7 +89,7 @@ function paint(host,layer,p,data,text,type,started){
  readings.classList.toggle('ii-github-progress',Number.isFinite(p.ghDisplay?.progress));
  if(p.ghDisplay){const d=p.ghDisplay;readings.hidden=false;const a=document.createElement('strong'),b=document.createElement('strong');a.textContent=d.status;a.title=d.detail||d.status;a.style.color=d.color;a.style.fontSize=fitGitHubText(a.textContent,35);b.textContent=d.number;b.style.fontSize=fitGitHubText(b.textContent,32);readings.replaceChildren(a,b);if(Number.isFinite(d.progress)){const bar=document.createElement('div'),fill=document.createElement('span');bar.className='ii-gh-progress-track';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','표시된 실행 단계 완료 비율');bar.setAttribute('aria-valuenow',String(Math.round(100*d.progress)));bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');fill.style.width=(100*d.progress)+'%';fill.style.backgroundColor=d.color;bar.append(fill);readings.append(bar);}}
  const style=p.style;
- label.style.color=style.color||'#ffffff';label.style.fontFamily=style.family==='default'?'DeckForge Pretendard,sans-serif':style.family||'sans-serif';
+ label.style.color=style.color||'#ffffff';label.style.fontFamily=!style.family||style.family==='default'||style.family==='DeckForge Pretendard'?'"DeckForge Pretendard",sans-serif':style.family;
  label.style.fontSize=(Number(style.size||12)*100/72)+'cqw';label.style.fontWeight=style.bold?'700':'400';
  // Screen-only title treatment. Do not invent extra Ulanzi state fields or
  // bake any text into the GIF. Background alpha does not affect text alpha.
@@ -145,6 +145,8 @@ window.iconLabPaint=async(host,v,slot,send)=>{
   }catch(e){window.d200xActionStatus(String(e));}return;
  }
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
+ await document.fonts?.ready;
+ if(revisions.get(host)!==rev)return;
  const layer=makeLayer(host),style=v.titleStyle||{},data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;

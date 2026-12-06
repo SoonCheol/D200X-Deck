@@ -76,6 +76,10 @@ mmSource=replace(mmSource,"return (await readSaved(id))?.data||null;","if(integr
 mmSource=replace(mmSource,"if(!safeId(id))return {status:'invalid',id};","if(!safeId(id))return {status:'invalid',id};if(integratedBridge)return integratedBridge('collect-icon',id);");
 mmSource=replace(mmSource," managerHandle('fusion-tooltip-read',"," managerHandle('fusion-command-insert',async(event,cmd)=>{if(!embeddedPanel||event.sender!==embeddedPanel.webContents||!integratedBridge||!safeId(cmd?.id)||typeof cmd.name!=='string'||!cmd.name.trim()||cmd.name.length>200)return false;return integratedBridge('insert-command',{id:cmd.id,name:cmd.name});});\n managerHandle('fusion-tooltip-read',");
 fs.writeFileSync(mm,mmSource);
+const managerHtml=path.join(manager,'index.html');let managerHTML=fs.readFileSync(managerHtml,'utf8');
+managerHTML=replace(managerHTML,"font-family:'Fusion Pretendard','Segoe UI','Malgun Gothic',sans-serif","font-family:'Fusion Pretendard','Fusion Noto Symbols','Fusion Noto Symbols 2','Segoe UI','Malgun Gothic',sans-serif");
+managerHTML=replace(managerHTML,'</style>',"@font-face{font-family:'Fusion Noto Symbols';src:url('./fonts/NotoSansSymbols.ttf') format('truetype');font-weight:100 900}\\n@font-face{font-family:'Fusion Noto Symbols 2';src:url('./fonts/NotoSansSymbols2-Regular.ttf') format('truetype');font-weight:400}\\n:root{font-weight:400}button{font-weight:500}h1,h2,h3{font-weight:600}\\n</style>".replaceAll('\\n','\n'));
+fs.writeFileSync(managerHtml,managerHTML);
 const mp=path.join(manager,'preload.cjs'),mr=path.join(manager,'renderer.js');
 fs.writeFileSync(mp,replace(fs.readFileSync(mp,'utf8')," icon:id=>"," onArtworkChanged:fn=>ipcRenderer.on('ii:fusion-artwork-changed',()=>fn()),\n insertCommand:cmd=>ipcRenderer.invoke('fusion-command-insert',cmd),\n icon:id=>"));
 let mrSource=fs.readFileSync(mr,'utf8').replace(/\r\n/g,'\n');
