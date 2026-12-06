@@ -23,7 +23,6 @@ const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
-let touch=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host.cjs');
 const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);},(event,fields)=>{if(logFile)log('native-drop-'+event,fields);});
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
@@ -67,7 +66,7 @@ function saveStartup(v){
 }
 function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
 function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));});}
-function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{label:'Touch 열기',click:()=>void touch?.open().catch(e=>log('touch-open-error',{message:String(e.message||e)}))},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)deviceHost.setPaused(!deviceHost.status().paused);}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)deviceHost.detach();else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
+function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)deviceHost.setPaused(!deviceHost.status().paused);}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)deviceHost.detach();else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
 function createTray(){const icon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));if(icon.isEmpty())throw Error('트레이 아이콘 파일 오류');tray=new Tray(icon);tray.on('click',showEditor);updateTray();}
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
@@ -435,7 +434,6 @@ app.whenReady().then(async()=>{
  handler('external-read-settings',entries=>external().readSettings(entries));
  handler('external-inspector',(slot,id)=>external().inspector(slot,id));
  handler('external-preview',(slot,id,gesture)=>external().preview(slot,id,gesture));
- handler('external-touch-key',(token,slot,id,phase)=>external().touchKey(token,slot,id,phase));
  const sendUSB=(event,value)=>{
   if(event==='status'){externalRuntime?.status(value);updateTray();}
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
@@ -609,8 +607,6 @@ app.whenReady().then(async()=>{
    log('console-error',record);if(selfTest)console.error('II_RENDERER_ERROR:',JSON.stringify(record));
   }
  });
- touch=require('./touch/window.cjs').createTouch({app,BrowserWindow,ipcMain,screen,Tray,Menu,nativeImage,editor:()=>win,log});
- win.on('closed',()=>touch?.close());win.webContents.on('render-process-gone',()=>touch?.close());
  await win.loadFile(path.join(__dirname,'editor/index.html'));
  if(!selfTest){try{createTray();}catch(e){log('tray-error',{message:String(e.message||e)});}win.on('close',e=>{if(!quitting&&tray&&!tray.isDestroyed()){e.preventDefault();win.hide();}});if(startupOptions.autoConnect)void connectDevice();}
  metrics=setInterval(()=>log('process-metrics',{processes:app.getAppMetrics().map(x=>({type:x.type,cpu:x.cpu,memory:x.memory}))}),5000);
@@ -1970,29 +1966,12 @@ app.whenReady().then(async()=>{
    assert.equal(await colorDialog.select('#abcdef',[]),null,'color dialog can reopen after child termination');
   }finally{colorTestChoice='cancel';}
   console.log('QT_COLOR_DIALOG_OK: visible Qt, editor enabled, killed child recovery, helper excluded from USB conflict check');
-  // Verify the packaged execution frontend shares the actual editor page, without a USB device.
-  const touchOriginal=await run("JSON.stringify(state)");
-  try{
-   await run("inspectorSession=null;state.folderPath=[];state.pages=[DeckCore.blankPage(),DeckCore.blankPage()];state.page=0;state.selected=null;persist();render();true");
-   assert.equal(deviceHost.status().connected,false,'Touch test must not depend on HID');
-   await touch.open();
-   const tw=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.getTitle()==='DeckForge II Touch');
-   assert(tw,'Touch window missing');
-   const waitTouch=async expected=>{for(let i=0;i<100;i++){if(await tw.webContents.executeJavaScript("document.querySelectorAll('#touch-grid > button').length===14&&document.querySelector('#page').textContent==="+JSON.stringify(expected)))return;await new Promise(r=>setTimeout(r,100));}throw Error('Touch page not synchronized: '+expected);};
-   await waitTouch('1 / 2');
-   await tw.webContents.executeJavaScript("document.querySelector('#next').click();true");
-   await until("state.page===1");await waitTouch('2 / 2');
-   await run("document.querySelector('#back-page').click();true");await waitTouch('1 / 2');
-   touch.close();assert(!win.isDestroyed(),'Closing Touch must not close editor');
-   console.log('II_TOUCH_FRONTEND_OK: no HID, shared page navigation, separate window lifecycle');
-  }finally{touch.close();await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(touchOriginal)+"));inspectorSession=null;persist();render();true");}
   log('self-test-pass');windowsAction?.close();app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
- touch?.dispose();touch=null;
  nativeDropHost.stop();
  if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}
  marqueeEncoder.clear();quitting=true;windowsAction?.close();colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);stopSDK();});

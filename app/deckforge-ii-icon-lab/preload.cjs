@@ -50,6 +50,5 @@ contextBridge.exposeInMainWorld('deckBridge',{
  externalReconcile:(token,entries,options)=>invoke('external-reconcile',token,entries,options),externalInspector:(slot,id)=>invoke('external-inspector',slot,id),externalPreview:(slot,id,gesture)=>invoke('external-preview',slot,id,gesture),
  onExternalEvent:fn=>{const listener=(_e,value)=>fn(value);ipcRenderer.on('ii:external-event',listener);return ()=>ipcRenderer.removeListener('ii:external-event',listener);},
  appVersion:()=>invoke('settings-about').then(info=>info.version),
- touchPublish:value=>ipcRenderer.send('ii-touch:publish',value),onTouchActive:fn=>ipcRenderer.on('ii-touch:active',(_e,value)=>fn(value)),onTouchCommand:fn=>ipcRenderer.on('ii-touch:command',(_e,value)=>fn(value)),externalTouchKey:(token,slot,id,phase)=>invoke('external-touch-key',token,slot,id,phase),
  labPress:(slot,pressed)=>invoke('press',slot,pressed),labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });

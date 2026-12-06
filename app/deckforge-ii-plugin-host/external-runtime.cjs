@@ -24,7 +24,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  router.on('recovery',v=>log('external-plugin-recovery',v));
  function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'||plugin.actions.some(a=>a.controllers.some(c=>c==='Keypad'||c==='Encoder'))}))};}
  const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
- let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set(),touchHeld=new Map();
+ let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
  function changed(event){publish(event);}
  host.on('diagnostic',v=>log('external-host-diagnostic',v));
  host.on('unhandled',v=>log('external-host-unhandled',v));
@@ -34,7 +34,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  router.on('removed',v=>{if(v.token!==page)return;frames.delete(v.slot);if(v.slot<13)serial++;changed({type:'removed',...v});});
  async function reconcile(token,entries,options){
   if(closed)throw Error('External runtime closed');
-  releaseTouch();page=token;serial++;frames.clear();slots.clear();output.clear();
+  page=token;serial++;frames.clear();slots.clear();output.clear();
   for(const e of entries)slots.add(e.slot);
   const result=await router.reconcile(token,entries,options);
   return page===token?result:{stale:true};
@@ -84,13 +84,6 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
    return store.getAction(e.pluginUUID,{uuid:e.actionUUID,actionid:e.instanceId},e.settings||{});
   });
  }
- function releaseTouch(){for(const [slot,m] of touchHeld){touchHeld.delete(slot);if(router.active.get(slot)===m)try{routeHost.input(m.plugin,m.context,'keyup');}catch(e){log('touch-plugin-release-error',{message:String(e.message||e)});}}}
- function touchKey(token,slot,instanceId,phase){
-  if(closed||token!==page||router.token!==token||!Number.isInteger(slot)||slot<0||slot>=13||!['down','up','cancel'].includes(phase))return false;
-  const m=router.active.get(slot);if(!m||m.context.actionid!==instanceId)return false;
-  if(phase==='down'){if(touchHeld.has(slot))return true;if(router.held.has(slot))return false;touchHeld.set(slot,m);try{routeHost.input(m.plugin,m.context,'keydown');routeHost.input(m.plugin,m.context,'run');}catch(e){touchHeld.delete(slot);throw e;}return true;}
-  if(touchHeld.get(slot)!==m)return false;touchHeld.delete(slot);routeHost.input(m.plugin,m.context,'keyup');return true;
- }
  function preview(slot,instanceId,gesture){
   const m=router.active.get(slot);if(!m||router.token!==page||m.context.actionid!==instanceId)throw Error('External action unavailable');
   if(slot>=16&&['left','right','hold-left','hold-right'].includes(gesture)){routeHost.input(m.plugin,m.context,'dialrotate',{rotateEvent:gesture});return true;}
@@ -100,9 +93,9 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  return {
   list,install:folder=>management.install(folder),backups:()=>management.backups(),backup:uuid=>management.backup(uuid),restore:id=>management.restore(id),exportBackup:(id,exporter)=>management.exportBackup(id,exporter),
   trust:(uuid,trusted)=>trusted?management.setTrusted(uuid,true):router.stopOperation(uuid,()=>management.setTrusted(uuid,false)),remove:uuid=>router.stopOperation(uuid,()=>management.remove(uuid)),
-  reconcile,compose,input,inspector,preview,readSettings,touchKey,
+  reconcile,compose,input,inspector,preview,readSettings,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),
-  async close(){if(closed)return;releaseTouch();closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();mixed?.close();visuals.close();output.clear();raster.close();await Promise.all([host.close(),elgatoManagement?.engine.host.close()]);}
+  async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();mixed?.close();visuals.close();output.clear();raster.close();await Promise.all([host.close(),elgatoManagement?.engine.host.close()]);}
  };
 }
 module.exports={createExternalRuntime};
