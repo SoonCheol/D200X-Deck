@@ -1408,7 +1408,7 @@ app.whenReady().then(async()=>{
      const item={type:'folder-back',title:'뒤로',icon:{kind:'glyph',glyph:'↩'},titleStyle:DeckCore.TITLE};
      const prepared=window.prepareDeckKeyImage(item,13),preview=await prepared.render(),device=await window.iiTestDeviceImage(item,13);
      const blank=()=>Array(19).fill(null),root=DeckCore.createAction('folder'),child=DeckCore.createAction('folder');
-     root.title='시스템';root.pages=[blank()];root.pageIndex=1;root.pages[0][2]=child;
+     root.title='폴더';root.settings.stateTitles={first:{enabled:true,title:'시스템'},second:{enabled:false,title:'다른 제목'}};root.pages=[blank()];root.pageIndex=1;root.pages[0][2]=child;
      child.title='유틸리티';child.pages=[blank(),blank()];child.pageIndex=1;
      const model={pages:[blank()],page:0,pinned:blank(),folderPath:[4,2]};model.pinned[4]=root;
      const nested=window.iiTestFolderBackInfo(model);
@@ -1423,7 +1423,21 @@ app.whenReady().then(async()=>{
    assert.deepEqual(folderBackAudit.renamed,{names:['시스템','네트워크'],depth:2,page:3,total:3});
    assert.equal(folderBackAudit.format,'png');assert(folderBackAudit.same);
    const folderBackPng=Buffer.from(folderBackAudit.png,'base64');assert.equal(folderBackPng.readUInt32BE(16),392);assert.equal(folderBackPng.readUInt32BE(20),196);
-   console.log('II_FOLDER_BACK_PANEL_OK: shared static PNG, pinned nested route, page and title changes');
+   await until("document.querySelector('#key-grid .wide .ii-wide-preview')?.complete===true&&document.querySelector('#key-grid .wide .ii-wide-preview')?.naturalWidth===392");
+   assert.equal(await run("document.querySelector('#key-grid .wide .ii-wide-preview').getAttribute('src')"),'data:image/png;base64,'+folderBackAudit.png);
+   const widePathAudit=await run(`(async()=>{
+     const info={names:['덱폴더','시스템','유틸리티','네트워크 설정'],depth:4,page:2,total:5};
+     const result=await window.iiTestFolderBackRender(info);
+     const fit=window.iiTestFolderPathFit('가나다라마바사아자차카타파하'.repeat(40));
+     return {result,fit};
+   })()`);
+   assert.equal(widePathAudit.fit.size,20);assert(widePathAudit.fit.truncated);
+   assert(['gif','png'].includes(widePathAudit.result.format));
+   const widePathBytes=Buffer.from(widePathAudit.result.png,'base64');
+   if(widePathAudit.result.format==='gif'){
+     assert(widePathBytes.length<=300000);assert.equal(widePathBytes.readUInt16LE(6),392);assert.equal(widePathBytes.readUInt16LE(8),196);
+   }else{assert.equal(widePathBytes.readUInt32BE(16),392);assert.equal(widePathBytes.readUInt32BE(20),196);}
+   console.log('II_FOLDER_BACK_PANEL_OK: actual editor PNG, state title, pinned route, page changes, minimum size and wide budget '+widePathAudit.result.format+' '+widePathBytes.length);
    key(13,true);key(13,false);await until("!state.folderPath?.length");await until("!window.D200XPageEntryPending()");
    const priorRequests=received.length;
    deviceHost.setPaused(true);assert(deviceHost.status().paused&&deviceHost.status().connected);
@@ -1498,7 +1512,14 @@ app.whenReady().then(async()=>{
    // of a complex stationary background with a moving strip.
    const haMoving=await run(`(async()=>{const a={type:'ha-toggle',title:'화장실 환풍기 동작 확인',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'},haState:'on'};return await window.iiTestDeviceImage(a,9);})()`);
    assert.equal(haMoving.format,'gif');assert(Buffer.from(haMoving.png,'base64').length<=300000);
-   const fullEncoder=createMarqueeEncoder(),deltaEncoder=createMarqueeEncoder();
+   const wideEncoder=createMarqueeEncoder(),wideBase=new Uint8Array(392*196*4);
+    for(let i=3;i<wideBase.length;i+=4)wideBase[i]=255;
+    const wideNext=wideBase.slice();for(let i=0;i<30;i++){wideNext[i*4]=255;wideNext[i*4+1]=255;wideNext[i*4+2]=255;}
+    const wideId=wideEncoder.start(wideBase,wideNext,2,{type:'folder-back',slot:14,wide:true});
+    wideEncoder.append(wideId,[wideBase,wideNext]);
+    const wideGif=Buffer.from(wideEncoder.finish(wideId),'base64');
+    assert.equal(wideGif.readUInt16LE(6),392);assert.equal(wideGif.readUInt16LE(8),196);assert(wideGif.length<=300000);
+    const fullEncoder=createMarqueeEncoder(),deltaEncoder=createMarqueeEncoder();
    const base=new Uint8Array(196*196*4);
    for(let y=0;y<196;y++)for(let x=0;x<196;x++){const i=(y*196+x)*4;base[i]=(x*19+y*7)%256;base[i+1]=(x*3+y*13)%256;base[i+2]=(x*11+y*17)%256;base[i+3]=255;}
    const frames=Array.from({length:12},(_,k)=>{const a=base.slice();for(let y=151;y<172;y++)for(let x=8+k*5;x<38+k*5;x++){const i=(y*196+x)*4;a[i]=a[i+1]=a[i+2]=255;}return a;});
@@ -1562,12 +1583,13 @@ app.whenReady().then(async()=>{
    const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);
    const d2=new TestDeck(),h2=createDeviceHost({send:()=>{},log:()=>{}});
    const png=await run("window.renderDeckKeyImage(null,0,false)"),wide=await run("window.renderDeckKeyImage(null,13,false)");
-   const images=Array.from({length:14},(_,index)=>({index,png:index===13?wide:png,format:'png'}));images[0]=moving.a;
+   const images=Array.from({length:14},(_,index)=>({index,png:index===13?wide:png,format:'png'}));images[0]=moving.a;images[13]={index:13,png:wideGif.toString('base64'),format:'gif'};
    const waitFor=async(fn)=>{for(let i=0;i<100&&!fn();i++)await wait(50);assert(fn(),'GIF transport timeout');};
    try{
     await h2.attach(d2);h2.sync(images,'blank',false,'marquee-ci');await waitFor(()=>d2.pages.length===1);
     const page=await require('jszip').loadAsync(d2.pages[0]),manifest=JSON.parse(await page.file('manifest.json').async('string')),icon=manifest['0_0'].ViewParam[0].Icon;
     assert(icon.endsWith('.gif'));assert.deepEqual(await page.file(icon).async('nodebuffer'),g);
+    const wideIcon=Object.values(manifest).find(entry=>entry.SmallViewMode===2)?.ViewParam?.[0]?.Icon;assert(wideIcon?.endsWith('.gif'));assert.deepEqual(await page.file(wideIcon).async('nodebuffer'),wideGif);
     h2.sync(images,'blank',false,'marquee-ci');await wait(400);assert.equal(d2.pages.length,1);assert.equal(d2.keys.length,0);
     const changed=images.slice();changed[1]={...moving.a,index:1};h2.sync(changed,'blank',false,'marquee-ci');await waitFor(()=>d2.keys.length===1);
     const keyZip=await require('jszip').loadAsync(d2.keys[0]),km=JSON.parse(await keyZip.file('manifest.json').async('string'));

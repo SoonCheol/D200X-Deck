@@ -207,7 +207,7 @@ change('editor.js',s=>{
     const prior=deckKeyPaints.get(button);
     if(!prior||prior.scope!==scope||prior.owner!==owner)window.iconLabClear(button);
     deckKeyPaints.set(button,{scope,owner});
-    if(item?.type==='wide-display'&&index===13&&window.iiPaintWidePreview){
+    if(['wide-display','folder-back'].includes(item?.type)&&index===13&&window.iiPaintWidePreview){
       window.iconLabClear(button);window.iiPaintWidePreview(button,visual,index);return;
     }
     window.iiClearWidePreview?.(button);

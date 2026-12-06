@@ -383,44 +383,51 @@
     for(let depth=1;depth<=path.length;depth++){
       const folder=DeckCore.activeFolder({...source,folderPath:path.slice(0,depth)});
       if(!folder)return null;
-      names.push(String(folder.title||'폴더').replace(/<br\s*\/?>|\r?\n/g,' ').trim()||'폴더');
+      const pair=folder.settings?.stateTitles;
+      const candidates=[pair?.first?.enabled!==false?pair?.first?.title:null,pair?.second?.enabled===true?pair.second.title:null,pair?.first?.title,pair?.second?.title,folder.title,'폴더'];
+      names.push(candidates.map(v=>typeof v==='string'?v.replace(/<br\s*\/?>|\r?\n/g,' ').trim():'').find(Boolean));
     }
     const folder=DeckCore.activeFolder(source);
     return {names,depth:path.length,page:(folder.pageIndex||0)+1,total:DeckCore.folderPageCount(source)};
   }
-  function drawFolderBackPanel(ctx,info){
-    const center=265,maxWidth=238;
-    ctx.fillStyle='#ffffff';ctx.strokeStyle='#ffffff';
-    ctx.lineWidth=12;ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.beginPath();ctx.moveTo(87,46);ctx.lineTo(36,96);ctx.lineTo(87,146);ctx.moveTo(39,96);ctx.lineTo(111,96);ctx.stroke();
-    ctx.strokeStyle='#414141';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(139,20);ctx.lineTo(139,176);ctx.stroke();
-    ctx.textAlign='center';ctx.textBaseline='alphabetic';
-    const font=(size,weight=400)=>weight+' '+size+'px "DeckForge Pretendard",sans-serif';
-    const draw=(value,y,size,weight=400)=>{ctx.font=font(size,weight);ctx.fillText(value,center,y,maxWidth);};
-    // Keep the last folder visible; shorten long ancestor paths from the left.
-    const shorten=(value,fromStart=false)=>{
-      if(ctx.measureText(value).width<=maxWidth)return value;
-      const chars=Array.from(value);
-      while(chars.length&&ctx.measureText(fromStart?'…'+chars.join(''):chars.join('')+'…').width>maxWidth){
-        if(fromStart)chars.shift();else chars.pop();
-      }
-      return fromStart?'…'+chars.join(''):chars.join('')+'…';
-    };
-    draw('폴더 '+info.depth+'단계',34,19);
-    const all=info.names.join(' › '),leaf=info.names.at(-1);
-    ctx.font=font(22,700);
-    if(ctx.measureText(all).width<=maxWidth)draw(all,68,22,700);
-    else if(info.names.length>1){
-      ctx.font=font(17);draw(shorten(info.names.slice(0,-1).join(' › '),true),59,17);
-      ctx.font=font(23,700);draw(shorten(leaf),85,23,700);
-    }else draw(shorten(leaf),68,22,700);
-    const numberSize=58,slashSize=30;
-    const parts=[[String(info.page),numberSize,700],[' / ',slashSize,400],[String(info.total),numberSize,700]];
-    const widths=parts.map(([s,size,weight])=>{ctx.font=font(size,weight);return ctx.measureText(s).width;});
-    let x=center-widths.reduce((a,b)=>a+b,0)/2;
+  const folderFont=(size,weight=600)=>weight+' '+size+'px "DeckForge Pretendard",sans-serif';
+  const folderPathText=info=>'\\'+info.names.join('\\')+'\\';
+  function fitFolderLine(ctx,value,width,sizes,weight,keepEnd=false){
+    for(const size of sizes){
+      ctx.font=folderFont(size,weight);
+      if(ctx.measureText(value).width<=width)return {text:value,size,truncated:false};
+    }
+    const size=sizes.at(-1);ctx.font=folderFont(size,weight);
+    const chars=Array.from(value);
+    while(chars.length&&ctx.measureText(keepEnd?'…'+chars.join(''):chars.join('')+'…').width>width){
+      if(keepEnd)chars.shift();else chars.pop();
+    }
+    return {text:keepEnd?'…'+chars.join(''):chars.join('')+'…',size,truncated:true};
+  }
+  function drawFolderBackPanel(ctx,info,offset=null,distance=0){
+    ctx.fillStyle='#ffffff';ctx.textBaseline='alphabetic';ctx.textAlign='left';
+    const path=folderPathText(info);
+    ctx.save();ctx.beginPath();ctx.rect(8,0,376,53);ctx.clip();
+    if(offset===null){
+      const fit=fitFolderLine(ctx,path,368,[27,25,23,21,20],600,true);
+      ctx.font=folderFont(fit.size);ctx.fillText(fit.text,12,38);
+    }else{
+      ctx.font=folderFont(27);
+      ctx.fillText(path,12-offset,38);ctx.fillText(path,12-offset+distance,38);
+    }
+    ctx.restore();
+    ctx.strokeStyle='#414141';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(12,55);ctx.lineTo(380,55);ctx.stroke();
+    const leaf=fitFolderLine(ctx,info.names.at(-1),270,[34,32,30,28,26,24],700);
+    ctx.font=folderFont(leaf.size,700);ctx.textAlign='center';ctx.fillText(leaf.text,150,99);
+    const parts=[[String(info.page),65,700],[' / ',34,400],[String(info.total),65,700]];
+    const widths=parts.map(([s,size,weight])=>{ctx.font=folderFont(size,weight);return ctx.measureText(s).width;});
+    let x=150-widths.reduce((a,b)=>a+b,0)/2;
     ctx.textAlign='left';
-    parts.forEach(([s,size,weight],i)=>{ctx.font=font(size,weight);ctx.fillText(s,x,147);x+=widths[i];});
-    ctx.textAlign='center';draw('PAGE',175,16);
+    parts.forEach(([s,size,weight],i)=>{ctx.font=folderFont(size,weight);ctx.fillText(s,x,173);x+=widths[i];});
+    ctx.strokeStyle='#ffffff';ctx.lineWidth=4;ctx.beginPath();ctx.arc(335,130,33,0,Math.PI*2);ctx.stroke();
+    ctx.lineWidth=6;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(323,111);ctx.lineTo(323,137);ctx.quadraticCurveTo(323,145,333,145);ctx.lineTo(351,145);
+    ctx.moveTo(310,124);ctx.lineTo(323,111);ctx.lineTo(336,124);ctx.stroke();
   }
   const bitmapCache=DeckCore.createBitmapCache();
   let fontEpoch=0;
@@ -477,6 +484,39 @@
   }
   const animationCache=DeckCore.createBitmapCache({maxEntries:192,maxBytes:48*1024*1024});
   let animationQueue=Promise.resolve();
+  const folderAnimationCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
+  async function renderFolderBack(descriptor,index=13){
+    await document.fonts?.ready;
+    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v2',fontEpoch,info]);
+    const png=await folderAnimationCache.get(key,async()=>{
+      const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      const path=folderPathText(info);ctx.font=folderFont(27);
+      const width=ctx.measureText(path).width;
+      if(width<=368)return composeSlot(descriptor);
+      const distance=width+54,count=Math.ceil(distance/48*10);
+      const create=async()=>{
+        const frame=offset=>{ctx.fillStyle='#08090c';ctx.fillRect(0,0,392,196);drawFolderBackPanel(ctx,info,offset,distance);return new Uint8Array(ctx.getImageData(0,0,392,196).data);};
+        const first=frame(0);
+        const id=await bridge.marqueeStart(first,frame(distance/count),count,{slot:14,type:'folder-back',wide:true});
+        try{
+          for(let i=0;i<count;){
+            const frames=[];for(let j=0;j<8&&i<count;j++,i++)frames.push(frame(i*distance/count));
+            if(await bridge.marqueeAppend(id,frames)===-1){await bridge.marqueeAbort(id);return null;}
+          }
+          return await bridge.marqueeFinish(id);
+        }catch(error){await bridge.marqueeAbort(id).catch(()=>{});throw error;}
+      };
+      const task=animationQueue.then(create);animationQueue=task.catch(()=>{});
+      try{
+        const gif=await task;
+        if(gif&&withinMarqueeBudget(gif))return gif;
+        void bridge.labLog({event:'folder-wide-marquee-budget',slot:14,limit:MARQUEE_GIF_LIMIT,bytes:gif?gifByteLength(gif):null}).catch(()=>{});
+      }catch(error){void bridge.labLog({event:'folder-wide-marquee-fallback',slot:14,message:String(error.message||error)}).catch(()=>{});}
+      return composeSlot(descriptor);
+    });
+    return {index,png,format:png.startsWith('R0lGOD')?'gif':'png'};
+  }
   let diagnosticReplay=null;
   const diagnosticCaptures=new Map();
   function captureDiagnostic(item,index,result,started){
@@ -490,6 +530,10 @@
   }
   async function drawSlot(item,index,previewPressed=false,device=false){
     const started=item?.marqueeDiagnostic?performance.now():0;
+    if(index===13&&item?.type==='folder-back'){
+      const descriptor=keyDescriptor(item,index,previewPressed);
+      if(descriptor.folderBack)return renderFolderBack(descriptor,index);
+    }
     if(device){
       await document.fonts?.ready;
       const descriptor=keyDescriptor(item,index,previewPressed),plan=marqueePlan(descriptor);
@@ -673,14 +717,15 @@
     record.image.alt=item.title||'';
     if(record.signature===prepared.signature)return;
     record.signature=prepared.signature;const revision=++record.revision;
-    void prepared.render().then(png=>{
-      if(widePreviews.get(host)===record&&record.revision===revision&&host.isConnected)record.image.src='data:image/png;base64,'+png;
+    const output=item.type==='folder-back'?drawSlot(item,index,false,true):prepared.render().then(png=>({png,format:'png'}));
+    void output.then(({png,format})=>{
+      if(widePreviews.get(host)===record&&record.revision===revision&&host.isConnected)record.image.src='data:image/'+format+';base64,'+png;
     }).catch(error=>{if(widePreviews.get(host)===record&&record.revision===revision){record.signature=null;console.warn('Wide preview failed',error);}});
   };
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;}
+  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>fitFolderLine(document.createElement('canvas').getContext('2d'),value,368,[27,25,23,21,20],600,true);window.iiTestFolderBackRender=info=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info});}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();
