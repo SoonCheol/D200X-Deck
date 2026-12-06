@@ -1433,10 +1433,11 @@ app.whenReady().then(async()=>{
    const widePathAudit=await run(`(async()=>{
      const info={names:['덱폴더','시스템','유틸리티','네트워크 설정'],depth:4,page:2,total:5};
      const result=await window.iiTestFolderBackRender(info);
+     const device=await window.iiTestFolderBackRender(info,true);
      const fit=window.iiTestFolderPathFit('가나다라마바사아자차카타파하'.repeat(40));
      const path='\\\\'+['덱폴더','시스템','유틸리티','네트워크 설정'].join('\\\\')+'\\\\';
      const wrapped=window.iiTestFolderPathWrap(path);
-     return {result,fit,wrapped,path};
+     return {result,device,fit,wrapped,path};
    })()`);
    assert.equal(widePathAudit.fit.size,20);assert(widePathAudit.fit.truncated);assert.equal(widePathAudit.fit.lines.length,2);
    assert.equal(widePathAudit.wrapped.size,29);assert.equal(widePathAudit.wrapped.lines.length,2);assert.equal(widePathAudit.wrapped.lines.join(''),widePathAudit.path);
@@ -1445,6 +1446,8 @@ app.whenReady().then(async()=>{
    if(widePathAudit.result.format==='gif'){
      assert(widePathBytes.length<=300000);assert.equal(widePathBytes.readUInt16LE(6),392);assert.equal(widePathBytes.readUInt16LE(8),196);
    }else{assert.equal(widePathBytes.readUInt32BE(16),392);assert.equal(widePathBytes.readUInt32BE(20),196);}
+   assert(['gif','png'].includes(widePathAudit.device.format));
+   if(widePathAudit.device.format==='gif'){for(const part of widePathAudit.device.cycle?.parts||[widePathAudit.device]){const bytes=Buffer.from(part.png,'base64');assert(bytes.length<=300000);assert.equal(bytes.readUInt16LE(6),392);assert.equal(bytes.readUInt16LE(8),196);}}
    console.log('II_FOLDER_BACK_PANEL_OK: actual editor PNG, state title, pinned route, page changes, minimum size and wide budget '+widePathAudit.result.format+' '+widePathBytes.length);
    key(13,true);key(13,false);await until("!state.folderPath?.length");await until("!window.D200XPageEntryPending()");
    const priorRequests=received.length;
@@ -1604,19 +1607,35 @@ app.whenReady().then(async()=>{
      const up=await window.iiTestDeviceImage({...item,titleRenderState:'first'},4);
      const down=await window.iiTestDeviceImage({...item,titleRenderState:'second'},4);
      const rangeOK=[2,29,30,31,32,61,120].every(n=>{const a=api.splitRanges(n);return a[0][0]===0&&a.at(-1)[1]===n&&a.every(([x,y],i)=>y-x>=2&&y-x<=30&&(!i||a[i-1][1]===x));});
-     if(!up.cycle)return {rangeOK,missingCycle:true,up:up.format,down:down.format};
-     const durations=[];for(const part of up.cycle.parts){const decoder=new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(part.png),c=>c.charCodeAt(0))});try{await decoder.tracks.ready;let total=0;const count=decoder.tracks.selectedTrack.frameCount;for(let i=0;i<count;i++){const {image}=await decoder.decode({frameIndex:i});total+=image.duration/1000;image.close();}durations.push({count,total,declared:part.duration,frames:part.frames,bytes:atob(part.png).length});}finally{decoder.close();}}
+     if(!up.cycle||!down.cycle)return {rangeOK,missingCycle:true,up:up.format,down:down.format};
+     const durations=[];for(const part of [...up.cycle.parts,...down.cycle.parts]){const decoder=new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(part.png),c=>c.charCodeAt(0))});try{await decoder.tracks.ready;let total=0;const count=decoder.tracks.selectedTrack.frameCount;for(let i=0;i<count;i++){const {image}=await decoder.decode({frameIndex:i});total+=image.duration/1000;image.close();}durations.push({count,total,declared:part.duration,frames:part.frames,bytes:atob(part.png).length});}finally{decoder.close();}}
      const start=api.selectCycleImages([up],new Map(),'p',0,true);
      const held=api.selectCycleImages([up],start.next,'p',1,true);
      const next=api.selectCycleImages([up],held.next,'p',up.cycle.parts[0].duration,true);
      const reset=api.selectCycleImages([up],next.next,'q',100000,true);
-     const stopped=api.selectCycleImages([down],next.next,'p',100000,true);
+     const switched=api.selectCycleImages([down],next.next,'p',100000,true);
+     const other={...up,index:5},wide={...up,index:13};
+     const multiple=api.selectCycleImages([up,other,wide],new Map(),'p',0,true);
+     const advancedAll=api.selectCycleImages([up,other,wide],multiple.next,'p',up.cycle.parts[0].duration,true);
+     const restored=api.selectCycleImages([up],switched.next,'p',100001,true);
+     const stopped=api.selectCycleImages([{index:4,png:'static',format:'png'}],next.next,'p',100000,true);
+     let fallbackCalls=0;
+     const fallback=()=>{fallbackCalls++;return {index:4,png:'fallback',format:'png'};};
+     const fakeOptions={index:4,count:4,full:async()=>btoa('x'.repeat(300001)),encodeRange:async()=>btoa('x'.repeat(300001)),staticResult:fallback,key:'ci-unsplittable'};
+     const failure=await api.renderDeviceMarquee(fakeOptions);
+     const error=await api.renderDeviceMarquee({...fakeOptions,key:'ci-encode-error',full:async()=>{throw Error('test');}});
+     const boundaries=[];
+     for(const n of [299999,300000,300001]){
+       let encoded=0;const result=await api.renderDeviceMarquee({...fakeOptions,key:'ci-budget-'+n,full:async()=>btoa('x'.repeat(n)),encodeRange:async(from,to)=>{encoded++;return btoa('x'.repeat(to-from===4?300001:100));}});
+       boundaries.push({n,format:result.format,parts:result.cycle?.parts.length||0,encoded});
+     }
      const disabled=api.selectCycleImages([up],next.next,'p',100000,false);
-     return {rangeOK,down:down.format,parts:durations,held:held.next.get(4).part===0,advanced:next.next.get(4).part===1,reset:reset.next.get(4).part===0,stopped:stopped.next.size===0,disabled:disabled.next.size===0};
+     return {rangeOK,down:down.format,parts:durations,held:held.next.get(4).part===0,advanced:next.next.get(4).part===1,reset:reset.next.get(4).part===0,stopped:stopped.next.size===0,disabled:disabled.next.size===0,switched:switched.next.get(4).part===0&&switched.next.get(4).key!==next.next.get(4).key,restored:restored.next.get(4).part===0,multiple:[4,5,13].every(i=>advancedAll.next.get(i).part===1),fallback:failure.format==='png'&&error.format==='png'&&fallbackCalls===2,boundaries};
    })()`);
-   assert(keyUpCycleAudit.rangeOK&&!keyUpCycleAudit.missingCycle&&keyUpCycleAudit.down==='png'&&keyUpCycleAudit.held&&keyUpCycleAudit.advanced&&keyUpCycleAudit.reset&&keyUpCycleAudit.stopped&&keyUpCycleAudit.disabled,JSON.stringify(keyUpCycleAudit));
+   assert(keyUpCycleAudit.rangeOK&&!keyUpCycleAudit.missingCycle&&keyUpCycleAudit.down==='gif'&&keyUpCycleAudit.switched&&keyUpCycleAudit.restored&&keyUpCycleAudit.multiple&&keyUpCycleAudit.fallback&&keyUpCycleAudit.held&&keyUpCycleAudit.advanced&&keyUpCycleAudit.reset&&keyUpCycleAudit.stopped&&keyUpCycleAudit.disabled,JSON.stringify(keyUpCycleAudit));
    assert(keyUpCycleAudit.parts.length>=2&&keyUpCycleAudit.parts.every(p=>p.bytes<=300000&&p.count===p.frames&&p.total===p.declared),JSON.stringify(keyUpCycleAudit));
-   console.log('KEY_UP_MARQUEE_CYCLE_OK: bounded independent GIFs, decoded duration, same-page hold, phase change, page reset and Down isolation');
+   assert.deepEqual(keyUpCycleAudit.boundaries,[{n:299999,format:'gif',parts:0,encoded:0},{n:300000,format:'gif',parts:0,encoded:0},{n:300001,format:'gif',parts:2,encoded:3}]);
+   console.log('DEVICE_MARQUEE_COMMON_CYCLE_OK: Up/Down, multi-slot, exact boundary, decode, reset and fallback');
 
    const fullBytes=Buffer.from(fullGif,'base64').length,deltaBytes=Buffer.from(deltaGif,'base64').length;
    assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
@@ -1626,16 +1645,16 @@ app.whenReady().then(async()=>{
    assert.equal(diagnosticAudit.length,9);assert(diagnosticAudit.every(x=>x.off==='시험 OFF'));assert.equal(diagnosticAudit[0].marquee,false);assert(diagnosticAudit.slice(1).every(x=>x.marquee));assert.equal(diagnosticAudit[2].status,'');assert.equal(diagnosticAudit[3].encoding,'light');assert.equal(diagnosticAudit[4].encoding,'delta');assert.equal(diagnosticAudit[5].replay,true);assert.equal(diagnosticAudit[6].status,'빌드 성공');
    console.log('GITHUB_MARQUEE_DIAGNOSTIC_MODEL_OK: 9 isolated test modes');
    // The transport test requires a real permitted GIF, not an oversized full-frame fixture.
-   // Exercise the previous website fixture separately and require its budget fallback.
+   // Exercise the previous oversized website fixture separately and require its split cycle.
    const moving=await run(`(async()=>{
      const item={type:'website',title:'D200X MARQUEE 0123456789',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12,color:'#ffffff'},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'}};
      const old=await window.iiTestDeviceImage(item,0);
      const permitted={...item,type:'ha-toggle',title:'화장실 환풍기 동작 확인',haState:'on'};
      const a=await window.iiTestDeviceImage(permitted,0),b=await window.iiTestDeviceImage(permitted,0);
      const c=await window.iiTestDeviceImage({...permitted,title:'short',titleStyle:{...permitted.titleStyle,marquee:false}},0);
-     return {a,oldFormat:old.format,same:a.png===b.png,staticFormat:c.format};
+     return {a,oldFormat:old.format,oldCycle:!!old.cycle,same:a.png===b.png,staticFormat:c.format};
    })()`);
-   assert.equal(moving.oldFormat,'png','oversized former website fixture must fall back to PNG');
+   assert.equal(moving.oldFormat,'gif','oversized website fixture must render');assert(moving.oldCycle,'oversized website fixture must use split cycle');
    assert.equal(moving.a.format,'gif');assert(moving.same);assert.equal(moving.staticFormat,'png');assert(Buffer.from(moving.a.png,'base64').length<=300000);
    const g=Buffer.from(moving.a.png,'base64');assert.match(g.subarray(0,6).toString(),/^GIF8[79]a$/);assert.equal(g.readUInt16LE(6),196);assert.equal(g.readUInt16LE(8),196);assert.equal(g.at(-1),0x3b);
    const d2=new TestDeck(),h2=createDeviceHost({send:()=>{},log:()=>{}});
@@ -1653,6 +1672,7 @@ app.whenReady().then(async()=>{
     assert.deepEqual(Object.keys(km),['1_0']);assert(km['1_0'].ViewParam[0].Icon.endsWith('.gif'));assert.notEqual(km['1_0'].ViewParam[0].Icon,icon);
     h2.sync(images,'blank',false,'marquee-ci');await waitFor(()=>d2.keys.length===2);assert.equal(d2.pages.length,1);
     h2.sync(images,'blank',false,'marquee-ci-next');await waitFor(()=>d2.pages.length===2);
+    const changedWide=images.slice();changedWide[13]={index:13,png:wide,format:'png'};h2.sync(changedWide,'blank',false,'marquee-ci-next');await waitFor(()=>d2.pages.length===3);assert.equal(d2.keys.length,2);
     console.log('NATIVE_MARQUEE_GIF_OK: encoder, cache, static PNG, PAGE GIF, independent KEY, page transition (mock HID)');
    }finally{h2.detach();}
   }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}

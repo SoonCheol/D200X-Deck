@@ -509,32 +509,56 @@
   }
   // A split is only a host-side sequence of independent, ordinary GIF uploads.
   // Each segment begins with a full opaque frame. No firmware/cache commands.
-  const KEY_UP_SEGMENT_FRAMES=30, MARQUEE_FRAME_MS=100;
-  const canCycle=descriptor=>descriptor.visual?.titleRenderState==='first'&&!descriptor.visual.marqueeDiagnostic;
+  const MARQUEE_SEGMENT_FRAMES=30, MARQUEE_FRAME_MS=100;
   const splitCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:32*1024*1024});
   function splitRanges(count){
+    if(!Number.isSafeInteger(count)||count<2)throw Error('Invalid GIF frame count');
     const ranges=[];
     for(let start=0;start<count;){
-      let n=Math.min(KEY_UP_SEGMENT_FRAMES,count-start);
+      let n=Math.min(MARQUEE_SEGMENT_FRAMES,count-start);
       if(count-start-n===1)n--;
       if(n<2)throw Error('GIF segment requires at least two frames');
       ranges.push([start,start+n]);start+=n;
     }
     return ranges;
   }
-  async function createSplitMarquee(descriptor,plan,index){
+  async function createSplitMarquee(count,encodeRange,index){
     const parts=[];
     async function encode(from,to){
-      const png=await composeMarquee(descriptor,plan,index,from,to);
-      if(withinMarqueeBudget(png)){parts.push({png,frames:to-from,duration:(to-from)*MARQUEE_FRAME_MS});return;}
+      const png=await encodeRange(from,to);
+      if(png&&withinMarqueeBudget(png)){
+        parts.push({png,frames:to-from,duration:(to-from)*MARQUEE_FRAME_MS});return;
+      }
       if(to-from<4)throw Error('GIF segment exceeds 300000 bytes');
       const mid=from+Math.floor((to-from)/2);
       await encode(from,mid);await encode(mid,to);
     }
-    for(const [from,to] of splitRanges(plan.count))await encode(from,to);
-    if(parts.length<2||parts.reduce((n,p)=>n+p.frames,0)!==plan.count)throw Error('Incomplete GIF cycle');
-    void bridge.labLog({event:'keyup-marquee-cycle-created',slot:index+1,frames:plan.count,parts:parts.map(p=>({bytes:gifByteLength(p.png),frames:p.frames,duration:p.duration}))}).catch(()=>{});
+    for(const [from,to] of splitRanges(count))await encode(from,to);
+    if(parts.length<2||parts.reduce((n,p)=>n+p.frames,0)!==count)throw Error('Incomplete GIF cycle');
+    void bridge.labLog({event:'device-marquee-cycle-created',slot:index+1,frames:count,parts:parts.map(p=>({bytes:gifByteLength(p.png),frames:p.frames,duration:p.duration}))}).catch(()=>{});
     return JSON.stringify(parts);
+  }
+  function queueMarquee(create){
+    const task=animationQueue.then(create);animationQueue=task.catch(()=>{});return task;
+  }
+  // One policy for all internally generated device titles. The caller owns
+  // only geometry, drawing and the legacy encoding mode, not size or timing.
+  async function renderDeviceMarquee({index,key,count,full,encodeRange,staticResult,allowSplit=true,onOversize}){
+    let gif;
+    try{
+      gif=await full();
+      if(gif&&withinMarqueeBudget(gif))return {index,png:gif,format:'gif'};
+      if(allowSplit&&!cycleFault){
+        const packed=await splitCache.get(key,()=>queueMarquee(()=>createSplitMarquee(count,encodeRange,index)));
+        const parts=JSON.parse(packed);
+        return {index,png:parts[0].png,format:'gif',cycle:{key,parts}};
+      }
+      if(!allowSplit&&gif)onOversize?.(gifByteLength(gif));
+    }catch(error){
+      void bridge.labLog({event:'device-marquee-fallback',slot:index+1,message:String(error.message||error)}).catch(()=>{});
+    }
+    // Device-only fallback: never disable the saved title or its PC preview.
+    return staticResult();
   }
   function stopMarqueeCycles(){clearTimeout(cycleTimer);cycleTimer=null;cycleStates.clear();}
   // Preserve an unchanged segment on ordinary partial updates. A deadline
@@ -569,32 +593,29 @@
   const animationCache=DeckCore.createBitmapCache({maxEntries:192,maxBytes:48*1024*1024});
   let animationQueue=Promise.resolve();
   const folderAnimationCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
-  async function renderFolderBack(descriptor,index=13){
+  const folderFullCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
+  async function renderFolderBack(descriptor,index=13,device=false){
     await document.fonts?.ready;
     const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v5',fontEpoch,info]);
+    const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const path=folderPathText(info),layout=folderPathLayout(ctx,path,false);
+    const staticResult=async()=>({index,png:await composeSlot(descriptor),format:'png'});
+    if(!layout.overflow)return staticResult();
+    ctx.font=folderFont(layout.size);
+    const width=ctx.measureText(layout.lines[1]).width;
+    const distance=width+54,count=Math.ceil(distance/48*10);
+    const frame=offset=>{ctx.fillStyle='#08090c';ctx.fillRect(0,0,392,196);drawFolderBackPanel(ctx,info,offset,distance);return new Uint8Array(ctx.getImageData(0,0,392,196).data);};
+    const encodeRange=(from,to)=>encodeMarqueeFrames(frame(0),frame(distance/count),count,distance,frame,{slot:14,type:'folder-back',wide:true},from,to);
+    const full=async()=>{
+      const gif=await folderFullCache.get(key,()=>queueMarquee(async()=>await encodeRange(0,count)||'oversize'));
+      return gif==='oversize'?null:gif;
+    };
+    if(device)return renderDeviceMarquee({index,key:JSON.stringify(['device-folder-cycle-v1',key]),count,full,encodeRange,staticResult});
+    // Preserve the PC/Touch preview contract: one legacy GIF or static PNG.
     const png=await folderAnimationCache.get(key,async()=>{
-      const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
-      const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      const path=folderPathText(info),layout=folderPathLayout(ctx,path,false);
-      if(!layout.overflow)return composeSlot(descriptor);
-      ctx.font=folderFont(layout.size);
-      const width=ctx.measureText(layout.lines[1]).width;
-      const distance=width+54,count=Math.ceil(distance/48*10);
-      const create=async()=>{
-        const frame=offset=>{ctx.fillStyle='#08090c';ctx.fillRect(0,0,392,196);drawFolderBackPanel(ctx,info,offset,distance);return new Uint8Array(ctx.getImageData(0,0,392,196).data);};
-        const first=frame(0);
-        const id=await bridge.marqueeStart(first,frame(distance/count),count,{slot:14,type:'folder-back',wide:true});
-        try{
-          for(let i=0;i<count;){
-            const frames=[];for(let j=0;j<8&&i<count;j++,i++)frames.push(frame(i*distance/count));
-            if(await bridge.marqueeAppend(id,frames)===-1){await bridge.marqueeAbort(id);return null;}
-          }
-          return await bridge.marqueeFinish(id);
-        }catch(error){await bridge.marqueeAbort(id).catch(()=>{});throw error;}
-      };
-      const task=animationQueue.then(create);animationQueue=task.catch(()=>{});
       try{
-        const gif=await task;
+        const gif=await full();
         if(gif&&withinMarqueeBudget(gif))return gif;
         void bridge.labLog({event:'folder-wide-marquee-budget',slot:14,limit:MARQUEE_GIF_LIMIT,bytes:gif?gifByteLength(gif):null}).catch(()=>{});
       }catch(error){void bridge.labLog({event:'folder-wide-marquee-fallback',slot:14,message:String(error.message||error)}).catch(()=>{});}
@@ -617,7 +638,7 @@
     const started=item?.marqueeDiagnostic?performance.now():0;
     if(index===13&&item?.type==='folder-back'){
       const descriptor=keyDescriptor(item,index,previewPressed);
-      if(descriptor.folderBack)return renderFolderBack(descriptor,index);
+      if(descriptor.folderBack)return renderFolderBack(descriptor,index,device);
     }
     if(device){
       await document.fonts?.ready;
@@ -633,24 +654,14 @@
           const task=animationQueue.then(()=>composeMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
         });
         if(replay&&!diagnosticReplay)diagnosticReplay=create().catch(e=>{diagnosticReplay=null;throw e;});
-        const png=await (replay?diagnosticReplay:create());
-        if(!withinMarqueeBudget(png)){
-          if(canCycle(descriptor)&&!cycleFault){
-            const key=JSON.stringify(['keyup-marquee-cycle-v1',descriptor]);
-            try{
-              const packed=await splitCache.get(key,()=>{
-                const task=animationQueue.then(()=>createSplitMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
-              });
-              const parts=JSON.parse(packed);
-              return {index,png:parts[0].png,format:'gif',cycle:{key,parts}};
-            }catch(error){
-              void bridge.labLog({event:'keyup-marquee-cycle-fallback',slot:index+1,message:String(error.message||error)}).catch(()=>{});
-            }
-          }
-          blockMarquee(descriptor,index,gifByteLength(png));
-          return captureDiagnostic(item,index,await staticResult(),started);
-        }
-        return captureDiagnostic(item,index,{index,png,format:'gif'},started);
+        const result=await renderDeviceMarquee({
+          index,key:JSON.stringify(['device-title-cycle-v1',descriptor]),count:plan.count,
+          full:()=>replay?diagnosticReplay:create(),
+          encodeRange:(from,to)=>composeMarquee(descriptor,plan,index,from,to),
+          staticResult,allowSplit:!descriptor.visual.marqueeDiagnostic,
+          onOversize:bytes=>blockMarquee(descriptor,index,bytes)
+        });
+        return captureDiagnostic(item,index,result,started);
       }
     }
     const result={index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
@@ -660,9 +671,15 @@
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
-    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),to-from,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding});
+    return encodeMarqueeFrames(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,plan.distance,frame,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding},from,to);
+  }
+  async function encodeMarqueeFrames(base,sample,count,distance,frame,meta,from,to){
+    const id=await bridge.marqueeStart(base,sample,to-from,meta);
     try{
-      for(let i=from;i<to;){const frames=[];for(let j=0;j<8&&i<to;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
+      for(let i=from;i<to;){
+        const frames=[];for(let j=0;j<8&&i<to;j++,i++)frames.push(frame(i*distance/count));
+        if(await bridge.marqueeAppend(id,frames)===-1){await bridge.marqueeAbort(id);return null;}
+      }
       return await bridge.marqueeFinish(id);
     }catch(e){await bridge.marqueeAbort(id).catch(()=>{});throw e;}
   }
@@ -814,7 +831,7 @@
     record.image.alt=item.title||'';
     if(record.signature===prepared.signature)return;
     record.signature=prepared.signature;const revision=++record.revision;
-    const output=item.type==='folder-back'?drawSlot(item,index,false,true):prepared.render().then(png=>({png,format:'png'}));
+    const output=item.type==='folder-back'?drawSlot(item,index,false,false):prepared.render().then(png=>({png,format:'png'}));
     void output.then(({png,format})=>{
       if(widePreviews.get(host)===record&&record.revision===revision&&host.isConnected)record.image.src='data:image/'+format+';base64,'+png;
     }).catch(error=>{if(widePreviews.get(host)===record&&record.revision===revision){record.signature=null;console.warn('Wide preview failed',error);}});
@@ -822,7 +839,7 @@
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest){window.iiTestKeyUpCycle={splitRanges,selectCycleImages};window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value);window.iiTestFolderPathWrap=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value,false);window.iiTestFolderBackRender=info=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info});}
+  if(bridge.labSelfTest){window.iiTestKeyUpCycle={splitRanges,selectCycleImages,renderDeviceMarquee};window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value);window.iiTestFolderPathWrap=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value,false);window.iiTestFolderBackRender=(info,device=false)=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info},13,device);}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();
@@ -856,7 +873,10 @@
   }
   async function cacheAndSendImages(images,mode,stamp,liveOnly=false){
     const token=pageEntry?.token;
-    const selected=selectCycleImages(images,cycleStates,token,performance.now(),online&&!inputPaused&&!cycleFault);
+    const masked=mode!=='blank'||window.D200XUnsavedWarning?.()||folderNotice?.token===token;
+    const previous=new Map(cycleStates);if(masked)previous.delete(13);
+    const selected=selectCycleImages(images,previous,token,performance.now(),online&&!inputPaused&&!cycleFault);
+    if(masked)selected.next.delete(13);
     const accepted=await sendImages(selected.images,mode,liveOnly);
     if(accepted!==true)throw Error('D200X 화면 전송 요청 미수락');
     if(token!==pageEntry?.token||!online)return;
@@ -916,6 +936,7 @@
       if(inspectorSession?.dirty||serial!==renderSerial||stamp!==warningPageStamp()||mode!==(window.getD200XWideMode?.()||'blank')){
         fullPending=true;return;
       }
+      if([...dirtyNativeSlots].some(([i,rev])=>changed.get(i)!==rev)){fullPending=fullPending||!partial;return;}
       const rejected=results.find(result=>result.status==='rejected');
       if(rejected)throw rejected.reason;
       // Single flight means an older frame can never overwrite an already
