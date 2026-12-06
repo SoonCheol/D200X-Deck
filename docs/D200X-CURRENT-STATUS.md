@@ -1,5 +1,6 @@
 # DeckForge II 현재 작업 상태
 - 저장소 SoonCheol/D200X-Deck, deckforge-ii. 기존 I 2.0.183(0cae44b) 보존.
+- 0.3.90: #168 Windows UI 검증 850행 12 !== 13 실패. 검증 카테고리 제거 후 헤더/아이콘 색상/핸들 수 12로 시험 기대값 갱신 및 제거 카테고리 부재 확인. 실행 소스·프로필 정책 불변. action dispatch #34 성공. 새 CI/실기 미확인.
 - 0.3.89 시험판: 사용자 요청 단일 GitHub 빌드 상태 및 GitHub 마퀴 검증 01~09를 신규 등록 목록/검색에서 제거, 기존 프로필 자동 수정 없음. 기존 ID·실행 코드 및 진단 CI 보존(기존 버튼 수동 삭제 가능). 다중 GitHub/HA/마퀴/종료 처리 유지. 목록·검색·신규 등록 차단·기존 ID·다중 유지 CI 추가. 빌드/실기 미확인.
 - 0.3.88 시험판: Windows 종료 후 D200X 대기화면 지속 사용자 보고. 공식 Electron before-quit 미발생 근거로 BrowserWindow session-end에 기존 detach(저장 절전 타이머 동기 전송 후 HID 해제) 연결, query에서는 변경 없음. 종료 지연 없음. 모의 실제 이벤트/0·1·60초/중복/순서 시험 추가. 다른 실행부·마퀴·UI 불변. CI 및 실제 종료 미확인.
 - 0.3.87: #166 성공, 사용자 실기 정상 보고. #165 Prepare isolated editor copy 실패 로그 `Event is not defined`(github-gestures.test.cjs). 목록 재작성 시 불필요한 DOM Event 생성 대신 기존 UI 갱신 함수 직접 호출. 모의 설정창 차단/복구·설정 보존 검사 추가. 0.3.86 용량/색상/속도/장치 정책 불변.

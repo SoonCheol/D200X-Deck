@@ -847,12 +847,12 @@ app.whenReady().then(async()=>{
   assert(libraryAudit.every(x=>x.dark&&x.contrast>=4.5),'Library integration controls: '+JSON.stringify(libraryAudit));
   console.log('LIBRARY_INTEGRATION_CONTRAST_OK: '+JSON.stringify(libraryAudit));
   const categoryAudit=await run(`(()=>{const headers=[...document.querySelectorAll('.ii-category-header')];const colors=[...document.querySelectorAll('.ii-action-category')].map(e=>({name:e.dataset.category,color:getComputedStyle(e).getPropertyValue('--ii-category-icon').trim()}));return {headers:headers.map(e=>getComputedStyle(e).backgroundColor),heights:headers.map(e=>e.getBoundingClientRect().height),colors,grips:document.querySelectorAll('.ii-category-grip').length};})()`);
-  assert.equal(categoryAudit.grips,13);assert.equal(new Set(categoryAudit.headers).size,1);assert.equal(new Set(categoryAudit.heights).size,1);assert.equal(new Set(categoryAudit.colors.map(x=>x.color)).size,13);
+  assert.equal(categoryAudit.grips,12);assert.equal(categoryAudit.colors.length,12);assert(!categoryAudit.colors.some(x=>x.name==='GitHub 마퀴 검증'));assert.equal(new Set(categoryAudit.headers).size,1);assert.equal(new Set(categoryAudit.heights).size,1);assert.equal(new Set(categoryAudit.colors.map(x=>x.color)).size,12);
   const contrast=(fg,bg)=>{const lum=hex=>hex.replace('#','').match(/../g).map(s=>parseInt(s,16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);const x=lum(fg),y=lum(bg);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
   assert(categoryAudit.colors.every(x=>contrast(x.color,'#39434f')>=4.5),'Category icon contrast: '+JSON.stringify(categoryAudit.colors));
   const reordered=await run(`(()=>{const prior=window.IIActionCategories.order();const grips=document.querySelectorAll('.ii-category-grip');grips[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',altKey:true,bubbles:true}));const next=window.IIActionCategories.order();const stored=JSON.parse(localStorage.getItem('deckforge-ii-action-category-order-v1'));window.iconLabRenderLibrary();const rendered=[...document.querySelectorAll('.ii-action-category')].map(e=>e.dataset.category);window.IIActionCategories.reset();return {prior,next,stored,rendered,reset:window.IIActionCategories.order()};})()`);
   assert.equal(reordered.next[0],reordered.prior[1]);assert.equal(reordered.next[1],reordered.prior[0]);assert.deepEqual(reordered.next,reordered.stored);assert.deepEqual(reordered.next,reordered.rendered);assert.deepEqual(reordered.prior,reordered.reset);
-  console.log('CATEGORY_ORDER_AND_ICON_CONTRAST_OK: 13 headers, saved ordering, reset, icon contrast');
+  console.log('CATEGORY_ORDER_AND_ICON_CONTRAST_OK: 12 headers, saved ordering, reset, icon contrast');
 
   // Unconfigured HA is visible; assignment opens shared settings and cancellation keeps the key.
   await run("document.querySelector('[data-action-id=ha-toggle]').click()");
