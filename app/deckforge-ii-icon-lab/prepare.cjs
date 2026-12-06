@@ -397,6 +397,8 @@ change('editor.js',s=>{
   s=replace(s,'const ACTIONS = new Map(CATALOG.flatMap','const ACTIONS = new Map(II_ALL_CATALOG.flatMap');
   return s;
  });
+require('./frontend-api/connect.cjs')(out);
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'frontend-api','server.test.cjs')],{stdio:'inherit'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(src,out);

@@ -23,6 +23,7 @@ const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
+let frontendApi=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host.cjs');
 const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);},(event,fields)=>{if(logFile)log('native-drop-'+event,fields);});
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
@@ -434,6 +435,7 @@ app.whenReady().then(async()=>{
  handler('external-read-settings',entries=>external().readSettings(entries));
  handler('external-inspector',(slot,id)=>external().inspector(slot,id));
  handler('external-preview',(slot,id,gesture)=>external().preview(slot,id,gesture));
+ handler('frontend-external-key',(token,slot,id,phase)=>external().frontendKey(token,slot,id,phase));
  const sendUSB=(event,value)=>{
   if(event==='status'){externalRuntime?.status(value);updateTray();}
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
@@ -608,6 +610,9 @@ app.whenReady().then(async()=>{
   }
  });
  await win.loadFile(path.join(__dirname,'editor/index.html'));
+ frontendApi=require('./frontend-api/server.cjs').createFrontendApi({WebSocketServer,ipcMain,editor:()=>win,userData:app.getPath('userData'),log});
+ const frontendStart=frontendApi.start().catch(e=>{frontendApi?.close();frontendApi=null;log('frontend-api-start-error',{message:String(e.message||e)});return null;});
+ win.webContents.on('render-process-gone',()=>frontendApi?.close());
  if(!selfTest){try{createTray();}catch(e){log('tray-error',{message:String(e.message||e)});}win.on('close',e=>{if(!quitting&&tray&&!tray.isDestroyed()){e.preventDefault();win.hide();}});if(startupOptions.autoConnect)void connectDevice();}
  metrics=setInterval(()=>log('process-metrics',{processes:app.getAppMetrics().map(x=>({type:x.type,cpu:x.cpu,memory:x.memory}))}),5000);
  if(selfTest){
@@ -1966,12 +1971,35 @@ app.whenReady().then(async()=>{
    assert.equal(await colorDialog.select('#abcdef',[]),null,'color dialog can reopen after child termination');
   }finally{colorTestChoice='cancel';}
   console.log('QT_COLOR_DIALOG_OK: visible Qt, editor enabled, killed child recovery, helper excluded from USB conflict check');
+  // Authenticated local API: verify the real editor without HID and without a second application.
+  const apiInfo=await frontendStart;assert(apiInfo,'Frontend API did not start');
+  assert.equal(deviceHost.status().connected,false);
+  const apiOriginal=await run("JSON.stringify(state)");
+  const WS=require('ws'),url='ws://127.0.0.1:'+apiInfo.port+'/v1';
+  let apiSocket=null,apiFrame=null;
+  const awaitFrame=async predicate=>{for(let i=0;i<100;i++){if(apiFrame&&predicate(apiFrame))return apiFrame;await new Promise(r=>setTimeout(r,100));}throw Error('Frontend API frame timeout');};
+  try{
+   await run("inspectorSession=null;state.folderPath=[];state.pages=[DeckCore.blankPage(),DeckCore.blankPage()];state.page=0;state.selected=null;const a=newAction('next');currentPage()[0]=a;persist();render();true");
+   await new Promise((ok,fail)=>{const bad=new WS(url);bad.once('unexpected-response',(_req,res)=>{res.resume();assert.equal(res.statusCode,401);ok();});bad.once('open',()=>{bad.terminate();fail(Error('Unauthenticated frontend API opened'));});bad.once('error',()=>{});});
+   apiSocket=new WS(url,{headers:{Authorization:'Bearer '+apiInfo.token},maxPayload:32*1024*1024});
+   apiSocket.on('message',bytes=>{const v=JSON.parse(bytes.toString());if(v.type==='frame'){if(!apiFrame||v.token!==apiFrame.token)apiFrame={...v,keys:[]};const keys=new Map(apiFrame.keys.map(k=>[k.index,k]));for(const k of v.keys)keys.set(k.index,k);apiFrame={...v,keys:[...keys.values()]};}});
+   await new Promise((ok,fail)=>{apiSocket.once('open',ok);apiSocket.once('error',fail);});
+   const first=await awaitFrame(v=>v.page===1&&v.count===2&&v.keys.length===14&&v.keys.some(k=>k.index===0&&k.enabled));
+   apiSocket.send(JSON.stringify({type:'key',token:first.token,index:0,phase:'down'}));
+   apiSocket.send(JSON.stringify({type:'key',token:first.token,index:0,phase:'up'}));
+   const second=await awaitFrame(v=>v.page===2&&v.token!==first.token&&v.keys.length===14);
+   apiSocket.send(JSON.stringify({type:'page',token:second.token,direction:-1}));
+   await awaitFrame(v=>v.page===1&&v.token!==second.token);
+   await run("document.querySelector('#next-page').click();true");await awaitFrame(v=>v.page===2);
+   console.log('II_FRONTEND_API_OK: authenticated loopback, no HID, key and bidirectional page navigation');
+  }finally{apiSocket?.terminate();await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(apiOriginal)+"));inspectorSession=null;persist();render();true");frontendApi?.close();}
   log('self-test-pass');windowsAction?.close();app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
+ frontendApi?.close();frontendApi=null;
  nativeDropHost.stop();
  if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}
  marqueeEncoder.clear();quitting=true;windowsAction?.close();colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);stopSDK();});

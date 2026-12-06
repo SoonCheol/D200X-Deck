@@ -50,5 +50,6 @@ contextBridge.exposeInMainWorld('deckBridge',{
  externalReconcile:(token,entries,options)=>invoke('external-reconcile',token,entries,options),externalInspector:(slot,id)=>invoke('external-inspector',slot,id),externalPreview:(slot,id,gesture)=>invoke('external-preview',slot,id,gesture),
  onExternalEvent:fn=>{const listener=(_e,value)=>fn(value);ipcRenderer.on('ii:external-event',listener);return ()=>ipcRenderer.removeListener('ii:external-event',listener);},
  appVersion:()=>invoke('settings-about').then(info=>info.version),
+ frontendFrame:value=>ipcRenderer.send('ii:frontend-frame',value),onFrontendActive:fn=>ipcRenderer.on('ii:frontend-active',(_e,v)=>fn(v)),onFrontendCommand:fn=>ipcRenderer.on('ii:frontend-command',(_e,v)=>fn(v)),frontendExternalKey:(token,slot,id,phase)=>invoke('frontend-external-key',token,slot,id,phase),
  labPress:(slot,pressed)=>invoke('press',slot,pressed),labOutput:payload=>invoke('output',payload),labRun:(slot,type,settings)=>invoke('run',slot,type,settings),labLog:record=>invoke('log',record),labExport:()=>invoke('export-log')
 });
