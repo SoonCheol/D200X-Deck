@@ -13,3 +13,9 @@ test('frame bounds',()=>{
  const v={type:'frame',version:1,token:'p-1',page:1,count:1,locked:false,metrics:{edge:80,gap:11},keys:[{index:13,enabled:true,nodes:[]}]};
  assert(frame(v));assert(!frame({...v,keys:[{index:14,enabled:true,nodes:[]}]}));assert(!frame({...v,page:2}));
 });
+
+test('stop is idempotent and cancels reconnect timers',()=>{
+ const {createConnection}=require('./connection.cjs'),statuses=[];
+ const c=createConnection({WebSocket:class{},discovery:require('node:path').join(require('node:os').tmpdir(),'deckforge-touch-no-endpoint-'+process.pid),onFrame:()=>{},onStatus:v=>statuses.push(v)});
+ c.start();c.stop();c.stop();assert.deepEqual(statuses,[false,false]);
+});

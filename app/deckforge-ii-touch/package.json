@@ -1,7 +1,7 @@
 {
   "name": "deckforge-ii-touch",
   "productName": "DeckForge II Touch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Execution-only local frontend for DeckForge II",
   "main": "main.cjs",

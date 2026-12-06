@@ -1,18 +1,23 @@
 @font-face{font-family:"DeckForge Pretendard";src:url("./fonts/PretendardVariable.woff2") format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"DeckForge Noto Symbols";src:url("./fonts/NotoSansSymbols.ttf") format("truetype");font-weight:100 900;font-display:swap}
 @font-face{font-family:"DeckForge Noto Symbols 2";src:url("./fonts/NotoSansSymbols2-Regular.ttf") format("truetype");font-display:swap}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#292929;color:#fff;font:14px "DeckForge Pretendard","Malgun Gothic","Segoe UI",sans-serif;user-select:none}
-body{padding:10px;display:flex;flex-direction:column;gap:10px;--edge:80px;--gap:11px;--radius:12px;--border:3px;touch-action:none}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#191922;color:#fff;font:14px "DeckForge Pretendard","Malgun Gothic","Segoe UI",sans-serif;user-select:none}
+body{padding:10px;background:linear-gradient(150deg,#26242f 0%,#1c1c25 55%,#181820 100%);box-shadow:inset 0 0 0 1px #ffffff12;border-radius:10px;display:flex;flex-direction:column;gap:10px;--edge:80px;--gap:11px;--radius:12px;--border:3px;touch-action:none}
 #touch-grid{display:grid;grid-template-columns:repeat(5,var(--edge));grid-template-rows:repeat(3,var(--edge));gap:var(--gap);flex:0 0 auto}
-.deck-key{display:grid;place-items:center;position:relative;min-width:0;min-height:0;margin:0;padding:0;border-radius:var(--radius);border:var(--border) solid #111;outline:none;overflow:hidden;background:#0d0d0f;color:#fff;box-shadow:0 2px 5px #0007;touch-action:none;-webkit-app-region:no-drag}
+.deck-key{display:grid;place-items:center;position:relative;min-width:0;min-height:0;margin:0;padding:0;border-radius:var(--radius);border:var(--border) solid #111;outline:none;overflow:hidden;background:#0d0d0f;color:#fff;box-shadow:0 2px 5px #0005;touch-action:none;-webkit-app-region:no-drag}
 .deck-key.wide{grid-column:4/span 2}
 .deck-key *{pointer-events:none}
 .deck-key:focus,.deck-key:focus-visible{outline:none}
 .deck-key[data-pressed]{border-color:#8d61cc}
-#touch-controls{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:5px;min-width:0}
-#touch-controls button{display:grid;place-items:center;border:0;border-radius:6px;background:#3b3b3b;color:#fff;font-size:26px;width:44px;height:44px;padding:0;touch-action:none;-webkit-app-region:no-drag}
-#touch-controls button:disabled{opacity:.35}
-#touch-controls #minimize,#touch-controls #close{width:30px;background:transparent;font-size:20px}
-#page{min-width:48px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+#touch-controls{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:5px;min-width:0;padding:0 1px}
+#touch-controls button{display:grid;place-items:center;border:1px solid #ffffff0c;border-radius:9px;background:#302e3b;color:#e8e4f0;font-size:24px;width:44px;height:42px;padding:0;touch-action:none;-webkit-app-region:no-drag;transition:background .12s,border-color .12s}
+#touch-controls button:hover:not(:disabled){background:#493b61;border-color:#a875db66}
+#touch-controls button:active:not(:disabled){background:#67458d}
+#touch-controls button:disabled{opacity:.30}
+#touch-controls #minimize,#touch-controls #close{width:42px;height:42px;background:#292834;color:#ddd9e6}
+#touch-controls #close:hover{background:#63323e;border-color:#d2788a66}
+#touch-controls svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#touch-controls #prev svg,#touch-controls #next svg{width:22px;height:22px}
+#page{min-width:58px;text-align:center;font-size:14px;font-weight:600;color:#d7cde6;font-variant-numeric:tabular-nums;white-space:nowrap}
 #move{flex:1;align-self:stretch;min-width:10px;-webkit-app-region:drag}
 .touch-repeat::after{content:attr(data-repeat);margin-left:var(--repeat-gap,10px);white-space:pre}

@@ -41,6 +41,7 @@ function createConnection({WebSocket,discovery,onFrame,onStatus,retryMs=1000}){
  }
  function start(){if(running)return;running=true;connect();}
  function stop(){
+  if(!running&&!socket&&timer===null)return;
   running=false;clearTimeout(timer);timer=null;
   if(socket){const ws=socket;if(ws.readyState===1)send({type:'cancel-all'});socket=null;try{ws.close();}catch{ws.terminate();}}
   token=null;status(false);
