@@ -1,0 +1,13 @@
+html,body{width:100%;height:100%;overflow:hidden;background:#292929;user-select:none}
+body{padding:10px;display:flex;flex-direction:column;gap:10px;--edge:80px;--gap:11px;--radius:12px;--border:3px;touch-action:none}
+#touch-grid{display:grid;grid-template-columns:repeat(5,var(--edge));grid-template-rows:repeat(3,var(--edge));gap:var(--gap);flex:0 0 auto}
+#touch-grid .deck-key{position:relative;min-width:0;min-height:0;margin:0;padding:0;border-radius:var(--radius);border-width:var(--border);outline:none;touch-action:none;-webkit-app-region:no-drag}
+#touch-grid .deck-key.wide{grid-column:4/span 2}
+#touch-grid .deck-key>img,#touch-grid .deck-key>.ii-visual{pointer-events:none}
+#touch-grid .deck-key:focus,#touch-grid .deck-key:focus-visible{outline:none}
+#touch-controls{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:5px;min-width:0}
+#touch-controls button{display:grid;place-items:center;border:0;border-radius:6px;background:#3b3b3b;color:#fff;font-size:26px;width:44px;height:44px;padding:0;touch-action:none;-webkit-app-region:no-drag}
+#touch-controls button:disabled{opacity:.35}
+#touch-controls #minimize,#touch-controls #close{width:30px;background:transparent;font-size:20px}
+#page{min-width:48px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+#move{flex:1;align-self:stretch;min-width:10px;-webkit-app-region:drag}

@@ -30,7 +30,7 @@
     r.singleTimer=schedule(()=>{emit(r,'single');clear(r);},r.doubleMs);
    }else{emit(r,'single');clear(r);}
   }
-  return {input,cancelAll(){for(const r of [...records.values()])clear(r);}};
+  return {input,cancel(key){const r=records.get(key);if(r)clear(r);},cancelAll(){for(const r of [...records.values()])clear(r);}};
  }
  if(typeof module==='object'&&module.exports)module.exports={create};else root.IIKeyPress={create};
 })(typeof globalThis==='object'?globalThis:this);

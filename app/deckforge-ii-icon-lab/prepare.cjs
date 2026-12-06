@@ -3,6 +3,11 @@ const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+// Stage only the execution frontend and its separate artwork.
+const touchSrc=path.join(__dirname,'../deckforge-ii-touch'),touchOut=path.join(out,'touch');fs.mkdirSync(touchOut);
+for(const n of ['window.cjs','preload.cjs','index.html','touch.js','touch.css','editor-bridge.js','app.png','tray.png'])fs.copyFileSync(path.join(touchSrc,n),path.join(touchOut,n));
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(touchSrc,'touch.test.cjs')],{stdio:'inherit'});
+for(const n of ['window.cjs','preload.cjs','touch.js','editor-bridge.js'])new (require('node:vm').Script)(fs.readFileSync(path.join(touchOut,n),'utf8'),{filename:n});
 // Copy only runtime files; test fixtures and development tests are not distributed.
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');
 fs.mkdirSync(externalOut);
@@ -98,7 +103,7 @@ function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor mis
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
  s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II '+require('./package.json').version+' Beta</title>');
- s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../marquee-test.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="../library-window.js" defer></script><script src="./editor.js" defer></script>');
+ s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../marquee-test.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="../library-window.js" defer></script><script src="./editor.js" defer></script><script src="../touch/editor-bridge.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');
  s=replace(s,'class="icon-library-dialog" role="dialog" aria-modal="true"','class="icon-library-dialog" role="dialog" aria-modal="false"');
  s=replace(s,"<footer class=\"icon-library-footer\"><span id=\"icon-library-count\">아이콘 선택</span><button type=\"button\" id=\"icon-pack-check-updates\" title=\"NAS 스토어 업데이트 확인\">업데이트 확인</button><span class=\"icon-zoom\">⌕　⊕</span></footer>","<footer class=\"icon-library-footer\"><span id=\"icon-library-count\">아이콘 선택</span><button type=\"button\" id=\"ii-close-icon-library-footer\">닫기</button></footer>");

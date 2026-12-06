@@ -205,6 +205,7 @@ window.IIExternalAssignments={
  },
  availability(item){const info=externalInfo(item);return !info?'플러그인 미설치 또는 액션 누락':!info.p.supported?'실행 환경 미지원':!info.p.trusted?'실행 승인 필요':'';},
  inspector:openExternalInspector,
+ async touchKey(slot,item,phase){const token=externalToken;await externalTask;if(token!==externalToken||externalAt(state,slot)?.instanceId!==item.instanceId)return false;return window.deckBridge.externalTouchKey(token,slot,item.instanceId,phase);},
  async preview(slot,item,gesture='down'){
   if(inspectorSession?.dirty)throw Error('먼저 변경 사항을 저장하세요.');
   if(!isExternal(item))throw Error('외부 액션이 없습니다.');
@@ -591,7 +592,7 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
  status('Fusion 명령 실행 요청 완료');return true;
 };
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false,githubMode='refresh')=>{
- const physical=fromPress==='physical',initialScope=scope();
+ const physical=fromPress==='physical'||fromPress==='touch',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
  if(window.IIMarqueeTest?.isTest(root)){if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return true;}window.IIMarqueeTest.toggle(root,index);return true;}
  const fixedMultiOpen=root?.type==='github-multi'&&githubMode==='open';
@@ -608,7 +609,7 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
   const dispatchKind=haKinds.has(item.type)||window.IIGitHub.isGitHub(item)||item.type==='fusion-command'?item.type:outcome.kind;
  const focusKinds=new Set(['windows-hotkey','windows-hotkey-switch','type-text','system-shortcut','windows-switch','edit-history','scroll','zoom-reset']);
  const delay=!fromPress&&(composites.has(item.type)||focusKinds.has(outcome.kind)||(outcome.kind==='adjust'&&outcome.target==='zoom'));
- if(!physical)busy=true;const start=performance.now(),controller=new AbortController(),record={controller,gate:null,physical};activeRuns.set(runKey,record);
+ if(!physical)busy=true;const start=performance.now(),controller=new AbortController(),record={controller,gate:null,physical:fromPress==='physical'};activeRuns.set(runKey,record);
  const currentTarget=()=>scope()===initialScope&&(physical||state.selected===index)&&!inspectorSession?.dirty&&DeckCore.visibleActions(state)[index]===root&&(!pressIsOrdinary(root)||((fixedMultiOpen||pressEnabled(root,slot))&&pressSlotAction(root,slot)===item));
  const assertTarget=()=>{if(controller.signal.aborted)throw Error('실행 취소');if(!currentTarget())throw Error('동작 대상이 바뀌었습니다.');};
  void(async()=>{
@@ -690,19 +691,19 @@ const makeRecognizer=()=>window.IIKeyPress.create({
   if(s.root.type==='gesture-test'){const target=s.root.settings?.[slot]||'none';if(s.root.settings?.logEnabled!==false)log({event:'gesture-test-result',slot:s.index,gesture:slot,target});status('입력 검증 · '+({single:'한 번',double:'두 번',hold:'길게'}[slot])+' · 실제 실행 없음');return;}
   if(s.root.type==='github-multi'){
    if(slot==='double'){window.IIGitHub.step(s.root,s.index,1);return;}
-   if(slot==='hold'){window.iconLabRunAction(s.index,'single',s.physical?'physical':true,'open');return;}
+   if(slot==='hold'){window.iconLabRunAction(s.index,'single',s.physical==='touch'?'touch':s.physical?'physical':true,'open');return;}
   }
   if(window.IIGitHub.isGitHub(s.root)&&slot!=='single'&&!pressSlotAction(s.root,slot)&&pressEnabled(s.root,slot)){
-   if(slot==='hold'){window.iconLabRunAction(s.index,'single',s.physical?'physical':true,'open');return;}
+   if(slot==='hold'){window.iconLabRunAction(s.index,'single',s.physical==='touch'?'touch':s.physical?'physical':true,'open');return;}
   }
    if(slot==='hold'&&s.legacyHold){
    if(busy)return;busy=true;
    void window.deckBridge.labRun(s.index,'open-app',{app:s.root.settings.app,hold:s.root.settings.hold}).then(received=>window.deckBridge.closeLocalApp(received.settings.app,received.settings.hold==='force')).then(()=>status('길게 누르기: 프로그램 종료 요청 완료'),e=>status('실행 실패: '+String(e.message||e))).finally(()=>{busy=false;});return;
   }
-  window.iconLabRunAction(s.index,slot,s.physical?'physical':true);
+  window.iconLabRunAction(s.index,slot,s.physical==='touch'?'touch':s.physical?'physical':true);
  }
 });
-const recognizer=makeRecognizer(),physicalRecognizer=makeRecognizer();let physicalGeneration=0,physicalQueue=Promise.resolve();
+const recognizer=makeRecognizer(),physicalRecognizer=makeRecognizer(),touchRecognizer=makeRecognizer();let physicalGeneration=0,physicalQueue=Promise.resolve();
 window.iconLabCancelPhysical=()=>{physicalGeneration++;physicalRecognizer.cancelAll();for(const record of activeRuns.values())if(record.physical)record.controller.abort();};
 window.iconLabPhysicalInput=(index,pressed)=>{
  const generation=physicalGeneration,s=pressed?snapshot(index,true):null;
@@ -715,6 +716,18 @@ window.iconLabPhysicalInput=(index,pressed)=>{
   physicalRecognizer.input(index,pressed,s,times);
  }).catch(e=>{window.iconLabCancelPhysical();status('실기 입력 오류: '+String(e.message||e));});return physicalQueue;
 };
+window.iconLabCancelTouch=()=>touchRecognizer.cancelAll();
+window.iconLabTouchInput=(index,phase)=>{
+ const pressed=phase==='down',s=pressed?snapshot(index,'touch'):null;
+ physicalQueue=physicalQueue.then(async()=>{
+  if(phase==='cancel')touchRecognizer.cancel(index);
+  const event=await window.deckBridge.labPress(index,pressed);
+  if(event.slot!==index||event.pressed!==pressed)throw Error('SDK 입력 불일치');
+  if(phase==='cancel')return;
+  if(DeckCore.visibleActions(state)[index]?.type==='indicator'){window.executeD200XKey?.({kind:1,index,state:pressed?1:0,pressed});return;}
+  touchRecognizer.input(index,pressed,s,times);
+ }).catch(e=>{touchRecognizer.cancel(index);status('Touch 입력 오류: '+String(e.message||e));});return physicalQueue;
+};
 let pressQueue=Promise.resolve();
 window.iconLabPressInput=(index,pressed)=>{
  const s=pressed?snapshot(index):null;
@@ -725,7 +738,7 @@ window.iconLabPressInput=(index,pressed)=>{
  }).catch(e=>{recognizer.cancelAll();status('누름 시험 실패: '+String(e.message||e));});
  return pressQueue;
 };
-window.IISettingsPress={get:()=>({...times}),save:value=>{const next={doubleMs:Number(value.doubleMs),holdMs:Number(value.holdMs)};if(!Object.values(next).every(v=>Number.isInteger(v)&&v>=50&&v<=5000))throw Error('누름 판정 시간은 50~5000ms 사이의 정수로 입력하세요.');if(activeRuns.size)throw Error('실행 중인 액션을 먼저 종료하세요.');localStorage.setItem(timingKey,JSON.stringify(next));times=next;recognizer.cancelAll();window.iconLabCancelPhysical();return {...times};}};
+window.IISettingsPress={get:()=>({...times}),save:value=>{const next={doubleMs:Number(value.doubleMs),holdMs:Number(value.holdMs)};if(!Object.values(next).every(v=>Number.isInteger(v)&&v>=50&&v<=5000))throw Error('누름 판정 시간은 50~5000ms 사이의 정수로 입력하세요.');if(activeRuns.size)throw Error('실행 중인 액션을 먼저 종료하세요.');localStorage.setItem(timingKey,JSON.stringify(next));times=next;recognizer.cancelAll();window.iconLabCancelPhysical();window.iconLabCancelTouch();return {...times};}};
 window.iconLabPressReady=()=>{window.addEventListener('blur',()=>recognizer.cancelAll());};
 
 })();
