@@ -1598,6 +1598,26 @@ app.whenReady().then(async()=>{
     assert(['gif','png'].includes(commonLong.format));if(commonLong.format==='gif')assert(Buffer.from(commonLong.png,'base64').length<=300000);
     console.log('COMMON_MARQUEE_BUDGET_OK: exact boundary, independent UP/DOWN, changed render retry, stored settings preserved; '+commonLong.format);
 
+   const keyUpCycleAudit=await run(`(async()=>{
+     const api=window.iiTestKeyUpCycle,style={...DeckCore.TITLE,align:'top',marquee:true,marqueeSpeed:1000,size:20,color:'#ffffff'};
+     const item={type:'website',title:'KEY UP TITLE LONG 0123456789 가나다라마바 사아자차카타파하 ABCDEFGHIJKLMNOPQRSTUVWXYZ',titleStyle:style,icon:{kind:'glyph',glyph:'★'}};
+     const up=await window.iiTestDeviceImage({...item,titleRenderState:'first'},4);
+     const down=await window.iiTestDeviceImage({...item,titleRenderState:'second'},4);
+     const rangeOK=[2,29,30,31,32,61,120].every(n=>{const a=api.splitRanges(n);return a[0][0]===0&&a.at(-1)[1]===n&&a.every(([x,y],i)=>y-x>=2&&y-x<=30&&(!i||a[i-1][1]===x));});
+     if(!up.cycle)return {rangeOK,missingCycle:true,up:up.format,down:down.format};
+     const durations=[];for(const part of up.cycle.parts){const decoder=new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(part.png),c=>c.charCodeAt(0))});try{await decoder.tracks.ready;let total=0;const count=decoder.tracks.selectedTrack.frameCount;for(let i=0;i<count;i++){const {image}=await decoder.decode({frameIndex:i});total+=image.duration/1000;image.close();}durations.push({count,total,declared:part.duration,frames:part.frames,bytes:atob(part.png).length});}finally{decoder.close();}}
+     const start=api.selectCycleImages([up],new Map(),'p',0,true);
+     const held=api.selectCycleImages([up],start.next,'p',1,true);
+     const next=api.selectCycleImages([up],held.next,'p',up.cycle.parts[0].duration,true);
+     const reset=api.selectCycleImages([up],next.next,'q',100000,true);
+     const stopped=api.selectCycleImages([down],next.next,'p',100000,true);
+     const disabled=api.selectCycleImages([up],next.next,'p',100000,false);
+     return {rangeOK,down:down.format,parts:durations,held:held.next.get(4).part===0,advanced:next.next.get(4).part===1,reset:reset.next.get(4).part===0,stopped:stopped.next.size===0,disabled:disabled.next.size===0};
+   })()`);
+   assert(keyUpCycleAudit.rangeOK&&!keyUpCycleAudit.missingCycle&&keyUpCycleAudit.down==='png'&&keyUpCycleAudit.held&&keyUpCycleAudit.advanced&&keyUpCycleAudit.reset&&keyUpCycleAudit.stopped&&keyUpCycleAudit.disabled,JSON.stringify(keyUpCycleAudit));
+   assert(keyUpCycleAudit.parts.length>=2&&keyUpCycleAudit.parts.every(p=>p.bytes<=300000&&p.count===p.frames&&p.total===p.declared),JSON.stringify(keyUpCycleAudit));
+   console.log('KEY_UP_MARQUEE_CYCLE_OK: bounded independent GIFs, decoded duration, same-page hold, phase change, page reset and Down isolation');
+
    const fullBytes=Buffer.from(fullGif,'base64').length,deltaBytes=Buffer.from(deltaGif,'base64').length;
    assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
    const decode=await run(`(async()=>{const make=s=>new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(s),x=>x.charCodeAt(0))});const a=make(${JSON.stringify(fullGif)}),b=make(${JSON.stringify(deltaGif)});const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d',{willReadFrequently:true});try{await Promise.all([a.tracks.ready,b.tracks.ready]);const count=a.tracks.selectedTrack.frameCount;if(count!==12||b.tracks.selectedTrack.frameCount!==count)return {ok:false,count};for(let i=0;i<count;i++){const [x,y]=await Promise.all([a.decode({frameIndex:i}),b.decode({frameIndex:i})]);try{if(x.image.duration!==100000||x.image.duration!==y.image.duration)return {ok:false,frame:i,reason:'duration'};ctx.clearRect(0,0,196,196);ctx.drawImage(x.image,0,0);const p=ctx.getImageData(0,0,196,196).data;ctx.clearRect(0,0,196,196);ctx.drawImage(y.image,0,0);const q=ctx.getImageData(0,0,196,196).data;if(p.some((v,j)=>v!==q[j]))return {ok:false,frame:i,reason:'pixels'};}finally{x.image.close();y.image.close();}}return {ok:true,count};}finally{a.close();b.close();}})()`);

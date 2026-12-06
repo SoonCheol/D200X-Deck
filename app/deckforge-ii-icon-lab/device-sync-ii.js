@@ -20,6 +20,7 @@
   let folderNotice=null,folderNoticeTimer=null,folderNoticeReleaseUntil=0;
   const FOLDER_NOTICE_MS=4000;
   let online = false,inputPaused=false;
+  let cycleTimer=null,cycleFault=false,cycleStates=new Map();
   const pageSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   let pageEntry=null,pageGeneration=0,displayedPageToken=null,externalUsed=false;
   const physicalDownTokens=new Map();
@@ -35,7 +36,9 @@
   bridge.onStatus(status => {
     const wasOnline=online,wasPaused=inputPaused;online = Boolean(status?.connected);inputPaused=Boolean(status?.paused||status?.inputSuspended);
     if(status?.inputSuspended)displayedPageToken=null;
-    if(!online||inputPaused)window.iconLabCancelPhysical?.();
+    if(!online||inputPaused){stopMarqueeCycles();window.iconLabCancelPhysical?.();}
+    if(online&&!wasOnline)cycleFault=false;
+    if(online&&wasPaused&&!inputPaused)schedule(0);
     if(inputPaused&&!wasPaused){physicalDownTokens.clear();pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();window.clearD200XOpenAppHolds?.('input-paused');window.clearD200XFusionPresses?.();window.clearD200XSidePresses?.();window.clearD200XWarningPresses?.();schedule(0);}
     if(!online){
       clearFolderNotice(false);folderNoticeReleaseUntil=0;
@@ -60,7 +63,7 @@
       : 'D200X 미연결 · ' + (status?.message || '장치 확인 중'));
     if (online&&!wasOnline){if(window.D200XUnsavedWarning?.())window.scheduleD200XWarningSync?.();else schedule();}
   });
-  bridge.onError(message => text('D200X 전송 오류: ' + message));
+  bridge.onError(message => {cycleFault=true;stopMarqueeCycles();text('D200X 전송 오류: ' + message);});
   bridge.onSynced(details => {
     if(online&&details?.pageToken===pageEntry?.token)displayedPageToken=details.pageToken;
     // Transfer details are already logged by the device host; no main-screen diagnostic.
@@ -504,6 +507,65 @@
     renderGrid([index]);window.refreshSelectedVisual?.();
     for(const section of document.querySelectorAll('.ii-github-multi-fields'))section.dispatchEvent(new Event('ii-marquee-budget-change'));
   }
+  // A split is only a host-side sequence of independent, ordinary GIF uploads.
+  // Each segment begins with a full opaque frame. No firmware/cache commands.
+  const KEY_UP_SEGMENT_FRAMES=30, MARQUEE_FRAME_MS=100;
+  const canCycle=descriptor=>descriptor.visual?.titleRenderState==='first'&&!descriptor.visual.marqueeDiagnostic;
+  const splitCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:32*1024*1024});
+  function splitRanges(count){
+    const ranges=[];
+    for(let start=0;start<count;){
+      let n=Math.min(KEY_UP_SEGMENT_FRAMES,count-start);
+      if(count-start-n===1)n--;
+      if(n<2)throw Error('GIF segment requires at least two frames');
+      ranges.push([start,start+n]);start+=n;
+    }
+    return ranges;
+  }
+  async function createSplitMarquee(descriptor,plan,index){
+    const parts=[];
+    async function encode(from,to){
+      const png=await composeMarquee(descriptor,plan,index,from,to);
+      if(withinMarqueeBudget(png)){parts.push({png,frames:to-from,duration:(to-from)*MARQUEE_FRAME_MS});return;}
+      if(to-from<4)throw Error('GIF segment exceeds 300000 bytes');
+      const mid=from+Math.floor((to-from)/2);
+      await encode(from,mid);await encode(mid,to);
+    }
+    for(const [from,to] of splitRanges(plan.count))await encode(from,to);
+    if(parts.length<2||parts.reduce((n,p)=>n+p.frames,0)!==plan.count)throw Error('Incomplete GIF cycle');
+    void bridge.labLog({event:'keyup-marquee-cycle-created',slot:index+1,frames:plan.count,parts:parts.map(p=>({bytes:gifByteLength(p.png),frames:p.frames,duration:p.duration}))}).catch(()=>{});
+    return JSON.stringify(parts);
+  }
+  function stopMarqueeCycles(){clearTimeout(cycleTimer);cycleTimer=null;cycleStates.clear();}
+  // Preserve an unchanged segment on ordinary partial updates. A deadline
+  // advances at most one part; never burst-send missed frames to catch up.
+  function selectCycleImages(images,previous,token,now,enabled){
+    const next=new Map();
+    const selected=images.map(image=>{
+      const cycle=image.cycle;if(!cycle)return image;
+      const old=previous.get(image.index),same=old?.key===cycle.key&&old.token===token;
+      let part=same?old.part:0,due=same?old.due:now+cycle.parts[0].duration;
+      if(enabled&&same&&now>=due){
+        part=(part+1)%cycle.parts.length;due=now+cycle.parts[part].duration;
+      }
+      if(enabled)next.set(image.index,{key:cycle.key,token,part,due});
+      return {...image,png:cycle.parts[part].png};
+    });
+    return {images:selected,next};
+  }
+  function armMarqueeCycles(){
+    clearTimeout(cycleTimer);cycleTimer=null;
+    if(!online||inputPaused||cycleFault||!cycleStates.size||inspectorSession?.dirty)return;
+    const token=pageEntry?.token,now=performance.now();
+    const deadline=Math.min(...Array.from(cycleStates.values(),v=>v.due));
+    cycleTimer=setTimeout(()=>{
+      cycleTimer=null;
+      if(!online||inputPaused||cycleFault||token!==pageEntry?.token||inspectorSession?.dirty)return;
+      const at=performance.now();
+      const slots=[...cycleStates].filter(([,v])=>v.token===token&&v.due<=at).map(([slot])=>slot);
+      if(slots.length)requestSlots(slots);else armMarqueeCycles();
+    },Math.max(1,Math.ceil(deadline-now)));
+  }
   const animationCache=DeckCore.createBitmapCache({maxEntries:192,maxBytes:48*1024*1024});
   let animationQueue=Promise.resolve();
   const folderAnimationCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
@@ -573,6 +635,18 @@
         if(replay&&!diagnosticReplay)diagnosticReplay=create().catch(e=>{diagnosticReplay=null;throw e;});
         const png=await (replay?diagnosticReplay:create());
         if(!withinMarqueeBudget(png)){
+          if(canCycle(descriptor)&&!cycleFault){
+            const key=JSON.stringify(['keyup-marquee-cycle-v1',descriptor]);
+            try{
+              const packed=await splitCache.get(key,()=>{
+                const task=animationQueue.then(()=>createSplitMarquee(descriptor,plan,index));animationQueue=task.catch(()=>{});return task;
+              });
+              const parts=JSON.parse(packed);
+              return {index,png:parts[0].png,format:'gif',cycle:{key,parts}};
+            }catch(error){
+              void bridge.labLog({event:'keyup-marquee-cycle-fallback',slot:index+1,message:String(error.message||error)}).catch(()=>{});
+            }
+          }
           blockMarquee(descriptor,index,gifByteLength(png));
           return captureDiagnostic(item,index,await staticResult(),started);
         }
@@ -582,13 +656,13 @@
     const result={index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
     return device?captureDiagnostic(item,index,result,started):result;
   }
-  async function composeMarquee(descriptor,plan,index){
+  async function composeMarquee(descriptor,plan,index,from=0,to=plan.count){
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
     const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
-    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding});
+    const id=await bridge.marqueeStart(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),to-from,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding});
     try{
-      for(let i=0;i<plan.count;){const frames=[];for(let j=0;j<8&&i<plan.count;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
+      for(let i=from;i<to;){const frames=[];for(let j=0;j<8&&i<to;j++,i++)frames.push(frame(i*plan.distance/plan.count));await bridge.marqueeAppend(id,frames);}
       return await bridge.marqueeFinish(id);
     }catch(e){await bridge.marqueeAbort(id).catch(()=>{});throw e;}
   }
@@ -748,7 +822,7 @@
   setInterval(()=>{const mode=window.D200XWideModeName?.();if(mode==='clock')window.renderGridWideClock?.();},1000);
   window.prepareDeckKeyImage=prepareDeckKeyImage;
   window.renderDeckKeyImage = async (item,index=0,previewPressed=false) => (await drawSlot(item,index,previewPressed)).png;
-  if(bridge.labSelfTest){window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value);window.iiTestFolderPathWrap=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value,false);window.iiTestFolderBackRender=info=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info});}
+  if(bridge.labSelfTest){window.iiTestKeyUpCycle={splitRanges,selectCycleImages};window.iiTestDeviceImage=(item,index=0)=>drawSlot(item,index,false,true);window.iiTestMarqueeBudget=window.iiTestMultiMarqueeBudget=withinMarqueeBudget;window.iiTestMarqueeBlock=window.iiTestMultiMarqueeBlock=(item,index,bytes)=>blockMarquee(keyDescriptor(item,index,false),index,bytes);window.iiTestFolderNotice=()=>folderNotice?{...folderNotice}:null;window.iiTestFolderBackInfo=folderBackInfo;window.iiTestFolderPathFit=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value);window.iiTestFolderPathWrap=value=>folderPathLayout(document.createElement('canvas').getContext('2d'),value,false);window.iiTestFolderBackRender=info=>renderFolderBack({...keyDescriptor({type:'folder-back',title:'뒤로'},13),folderBack:info});}
   document.fonts?.addEventListener?.('loadingdone',()=>{fontEpoch++;renderGrid();window.refreshSelectedVisual?.();schedule(0);});
   renderGrid();
   window.refreshSelectedVisual?.();
@@ -761,6 +835,8 @@
   // page, including native clock/stats and legacy populated folder slots.
   const warningPageStamp=()=>JSON.stringify([state.profileId,state.page,state.folderPath||[],DeckCore.activeFolder(state)?.pageIndex||0,window.D200XWideOverlayStamp?.()||0,window.D200XPageStructureEpoch?.()||0]);
   function sendImages(images,mode,liveOnly=false){
+    // Keep sequence metadata in the renderer, not in IPC or USB payloads.
+    images=images.map(({index,png,format})=>({index,png,...(format?{format}:{})}));
     if(window.D200XUnsavedWarning?.()){
       const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
       drawWidePanel(canvas.getContext('2d'),392,196,'unsaved');
@@ -779,9 +855,14 @@
     }else return bridge.syncPage(images,mode,liveOnly===true,window.D200XPageEntryToken?.());
   }
   async function cacheAndSendImages(images,mode,stamp,liveOnly=false){
-    const accepted=await sendImages(images,mode,liveOnly);
+    const token=pageEntry?.token;
+    const selected=selectCycleImages(images,cycleStates,token,performance.now(),online&&!inputPaused&&!cycleFault);
+    const accepted=await sendImages(selected.images,mode,liveOnly);
     if(accepted!==true)throw Error('D200X 화면 전송 요청 미수락');
-    lastSentImages=images;lastSentWideMode=mode;lastSentPageStamp=stamp;lastSentPageToken=pageEntry?.token;
+    if(token!==pageEntry?.token||!online)return;
+    lastSentImages=selected.images;lastSentWideMode=mode;lastSentPageStamp=stamp;lastSentPageToken=token;
+    if(!cycleFault&&!inputPaused)cycleStates=selected.next;else stopMarqueeCycles();
+    armMarqueeCycles();
   }
   async function flushWarning(){
     if(!warningPending||warningSending||rendering||!online)return;
@@ -861,6 +942,7 @@
     const external=window.IIExternalAssignments,entries=external?.descriptors(sdkCommittedSource())||[];
     const scope=pageStamp()+(entries.length?':external:'+JSON.stringify([external.revision(),entries]):'');
     if(pageEntry?.scope===scope)return false;
+    stopMarqueeCycles();cycleFault=false;
     clearFolderNotice(false);
     const initial=window.D200XInitialNativeImagesReady?.()||{count:0,ready:true};
     pageEntry={scope,token:pageSession+'-'+(++pageGeneration),deadline:Date.now()+PAGE_ENTRY_MAX_MS,collecting:initial.count>0&&!initial.ready};
