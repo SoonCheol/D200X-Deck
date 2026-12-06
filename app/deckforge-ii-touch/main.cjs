@@ -1,12 +1,48 @@
 'use strict';
-const {app,BrowserWindow,Tray,Menu,ipcMain,screen,nativeImage}=require('electron');
+const {app,BrowserWindow,Tray,Menu,ipcMain,screen,nativeImage,dialog}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),{execFile}=require('node:child_process');
-const WebSocket=require('ws'),{createConnection}=require('./connection.cjs');
+const WebSocket=require('ws'),{createConnection}=require('./connection.cjs'),updater=require('./update.cjs');
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Touch'));
 app.setAppUserModelId('net.homedisk.deckforge.ii.touch');
 const selfTest=process.argv.includes('--self-test');
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-touch-test-')));
 let win=null,tray=null,connection=null,quitting=false,ready=false,shown=false,alwaysOnTop=false,lastFrame=null;
+let updateTimer=null,updateAbort=null,updateBusy=false,updateInstalling=false,updateReady=null,updateLabel='업데이트 확인',updateNotified=null;
+function updateMenuItems(){return [
+ {label:updateLabel,enabled:!updateBusy&&!updateInstalling,click:()=>void checkUpdate(true)},
+ ...(updateReady?[{label:'Touch '+updateReady.asset.version+' 설치 및 재시작',enabled:!updateBusy&&!updateInstalling,click:()=>void installUpdate()}]:[])
+];}
+function setUpdateLabel(label){updateLabel=label;updateTrayMenu();}
+function updateMessage(message){if(!quitting)void dialog.showMessageBox({type:'info',title:'DeckForge II Touch 업데이트',message}).catch(()=>{});}
+async function checkUpdate(manual=false){
+ if(quitting||updateBusy||updateInstalling||selfTest||!app.isPackaged)return;
+ updateBusy=true;const ctl=new AbortController();updateAbort=ctl;setUpdateLabel('업데이트 확인 중…');
+ try{
+  const asset=updater.select(await updater.list(ctl.signal),app.getVersion());if(quitting)return;
+  if(!asset){updateReady=null;setUpdateLabel('업데이트 확인');if(manual)updateMessage('현재 Touch 버전이 최신입니다.');return;}
+  if(!updateReady||updateReady.asset.version!==asset.version||!await updater.verify(updateReady.file,asset)){
+   updateReady=null;let last=-10;
+   const file=await updater.download(asset,path.join(app.getPath('userData'),'updates'),{signal:ctl.signal,onProgress:p=>{if(!quitting&&(p===100||p-last>=10)){last=p;setUpdateLabel('업데이트 다운로드 '+p+'%');}}});
+   if(quitting)return;updateReady={asset,file};
+  }
+  if(quitting)return;
+  setUpdateLabel('업데이트 확인');
+  if(manual)updateMessage('Touch '+asset.version+' 다운로드 및 검증 완료. 트레이 메뉴에서 설치 및 재시작을 선택하세요.');
+  else if(updateNotified!==asset.version&&tray&&!tray.isDestroyed()){updateNotified=asset.version;try{tray.displayBalloon({title:'DeckForge II Touch 업데이트',content:asset.version+' 설치 준비 완료. 트레이 메뉴에서 설치 및 재시작을 선택하세요.'});}catch{}}
+ }catch(error){if(!quitting){setUpdateLabel('업데이트 다시 확인');if(manual)updateMessage('업데이트 실패: '+String(error.message||error));}}
+ finally{updateBusy=false;if(updateAbort===ctl)updateAbort=null;updateTrayMenu();}
+}
+async function installUpdate(){
+ if(quitting||updateBusy||updateInstalling||!updateReady)return;
+ const candidate=updateReady;updateInstalling=true;updateTrayMenu();
+ try{
+  const choice=await dialog.showMessageBox({type:'question',title:'DeckForge II Touch 업데이트',message:'Touch '+candidate.asset.version+'로 업데이트하시겠습니까?',detail:'Touch만 종료되고 설치 후 다시 실행됩니다. DeckForge II 본체는 계속 실행됩니다.',buttons:['설치 및 재시작','나중에'],defaultId:1,cancelId:1,noLink:true});
+  if(choice.response!==0||quitting)return;
+  await updater.launch(candidate.file,candidate.asset);quit();
+ }catch(error){updateMessage('설치 실패: '+String(error.message||error));}
+ finally{updateInstalling=false;updateTrayMenu();}
+}
+function startUpdates(){if(selfTest||!app.isPackaged)return;void checkUpdate();updateTimer=setInterval(()=>void checkUpdate(),6*60*60*1000);updateTimer.unref?.();}
 const positionFile=()=>path.join(app.getPath('userData'),'position.json');
 const preferenceFile=()=>path.join(app.getPath('userData'),'window.json');
 function readPreference(){try{alwaysOnTop=JSON.parse(fs.readFileSync(preferenceFile(),'utf8')).alwaysOnTop===true;}catch{alwaysOnTop=false;}}
@@ -18,7 +54,7 @@ function setAlwaysOnTop(value){
 }
 function updateTrayMenu(){
  if(quitting||!tray||tray.isDestroyed())return;
- tray.setContextMenu(Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{type:'separator'},{label:'Touch 종료',click:quit}]));
+ tray.setContextMenu(Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]));
 }
 function stopConnection(){const current=connection;connection=null;current?.stop();}
 
@@ -128,8 +164,8 @@ else{
    quit();return;
   }
   const discovery=path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab','frontend-v1.json');
-  connection=createConnection({WebSocket,discovery,onFrame:frame,onStatus:connected});show();
+  connection=createConnection({WebSocket,discovery,onFrame:frame,onStatus:connected});show();startUpdates();
  }).catch(e=>{console.error(e);app.exit(1);});
- app.on('before-quit',()=>{quitting=true;shown=false;ready=false;stopConnection();savePosition();const current=tray;tray=null;if(current&&!current.isDestroyed())current.destroy();});
+ app.on('before-quit',()=>{quitting=true;shown=false;ready=false;clearInterval(updateTimer);updateAbort?.abort();stopConnection();savePosition();const current=tray;tray=null;if(current&&!current.isDestroyed())current.destroy();});
  app.on('window-all-closed',()=>app.quit());
 }

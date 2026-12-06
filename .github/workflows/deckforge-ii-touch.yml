@@ -34,9 +34,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          node --test connection.test.cjs
+          node --test connection.test.cjs update.test.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Touch unit test failed' }
-          foreach ($f in @('main.cjs','connection.cjs','preload.cjs','touch.js')) { node --check $f; if ($LASTEXITCODE -ne 0) { throw "Syntax: $f" } }
+          foreach ($f in @('main.cjs','connection.cjs','preload.cjs','touch.js','update.cjs')) { node --check $f; if ($LASTEXITCODE -ne 0) { throw "Syntax: $f" } }
           $p = Get-Content package.json -Raw | ConvertFrom-Json
           if ($p.build.appId -ne 'net.homedisk.deckforge.ii.touch' -or $p.productName -ne 'DeckForge II Touch' -or $p.build.win.executableName -ne 'DeckForge II Touch') { throw 'App identity collision' }
           if ($p.dependencies.PSObject.Properties.Name -contains 'node-hid') { throw 'Touch cannot own USB' }

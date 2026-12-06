@@ -1,12 +1,12 @@
 {
   "name": "deckforge-ii-touch",
   "productName": "DeckForge II Touch",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Execution-only local frontend for DeckForge II",
   "main": "main.cjs",
   "scripts": {
-    "test": "node --test connection.test.cjs",
+    "test": "node --test connection.test.cjs update.test.cjs",
     "build": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
@@ -34,7 +34,8 @@
       "app.png",
       "tray.png",
       "fonts/**/*",
-      "package.json"
+      "package.json",
+      "update.cjs"
     ],
     "win": {
       "target": [
