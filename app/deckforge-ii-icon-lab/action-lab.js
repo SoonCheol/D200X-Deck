@@ -476,6 +476,22 @@ window.iconLabEmptyPressInspector=root=>{
  }
  window.iconLabArrangeInspector(root);
 };
+// Resolve only existing named shortcuts; unknown combinations keep their titles.
+function iiHotkeyTitleName(keys){
+ const api=window.DeckHotkeys,id=api.matchPreset(keys,HOTKEY_PRESETS);
+ const label=HOTKEY_PRESET_LABELS.find(([key])=>key&&key===id)?.[1];
+ return label||api.advisory(keys,HOTKEY_PRESETS).replace(/^Windows 전역 단축키 · /,'');
+}
+function iiApplyHotkeyTitle(item,previousKeys){
+ if(item.type!=='hotkey')return;
+ const label=iiHotkeyTitleName(item.settings.keys);
+ if(!label)return;
+ const previous=iiHotkeyTitleName(previousKeys);
+ const eligible=value=>!value||value==='단축키'||(!!previous&&value===previous);
+ if(eligible(item.title))item.title=label;
+ for(const entry of Object.values(item.settings.stateTitles||{}))
+  if(entry&&eligible(entry.title))entry.title=label;
+}
 window.iconLabBindAction=(root,item,executeButton,host=null)=>{
  const {row,button,notice}=actionHeading(root,item,host);
  if(item.type==='github-multi')window.IIGitHub.syncInspector(window.IIGitHub.visual(item,state.selected),state.selected);
@@ -493,7 +509,9 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
     if(!inspectorTargetCurrent(session,item))return;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
     const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
+    const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
     item.settings={...draft.settings,...appearance};
+    iiApplyHotkeyTitle(item,previousHotkey);
     if(haKinds.has(item.type)&&item.settings.entityId){const selectedName=item.settings.selectedEntityName||haStates.get(item.settings.entityId)?.name;if(selectedName&&(!item.title||item.title===priorHAName||item.title===ACTIONS.get(item.type)?.label)){const oldTitle=item.title;item.title=selectedName;item.settings.autoEntityTitle=selectedName;for(const entry of Object.values(item.settings.stateTitles||{})){if(entry&&(!entry.title||entry.title===oldTitle||entry.title===priorHAName))entry.title=selectedName;}}}
     if(item.type==='fusion-command'&&item.settings.commandName&&(!item.title||item.title===priorName||item.title===ACTIONS.get(item.type)?.label))item.title=item.settings.commandName;
     const selectedPath=item.settings.app||item.settings.path;

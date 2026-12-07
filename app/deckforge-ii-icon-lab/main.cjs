@@ -909,6 +909,43 @@ app.whenReady().then(async()=>{
   assert.deepEqual(gestureLayout.map(x=>x.disabled),[false,true,true,false,false]);
   assert(gestureLayout.every(x=>x.visible&&x.ordered&&x.tiles===4&&Math.abs(x.heading-gestureLayout[0].heading)<=1&&Math.abs(x.toolbar-gestureLayout[0].toolbar)<=1),JSON.stringify(gestureLayout));
   console.log('PRESS_INSPECTOR_HEADER_OK: consistent heading, edit button, four tiles and icon region across assigned/empty single/double/hold');
+  // Exercise the actual II properties modal, not the legacy inline shortcut editor.
+  const hotkeyTitles=await run(`(()=>{
+   const saved=clone(state),session=inspectorSession,tab=activePressTab;
+   const result={};
+   const change=(node,value)=>{node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}));};
+   const setup=(keys='',title='')=>{
+    const item=newAction('hotkey');item.title=title;item.settings.keys=keys;
+    state.selected=0;currentPage()[0]=item;inspectorSession=null;activePressTab='single';renderInspector();
+    return item;
+   };
+   const open=()=>{document.querySelector('#ii-action-settings').click();const d=document.querySelector('dialog.ii-action-dialog[open]');if(!d)throw Error('shortcut properties modal missing');return d;};
+   const choose=(d,key)=>{const s=[...d.querySelectorAll('.hotkey-choices select')].find(el=>[...el.options].some(o=>o.value===key));if(!s)throw Error('shortcut option missing '+key);change(s,key);};
+   const confirm=d=>d.querySelector('.inspector-save-bar button:last-child').click();
+   try{
+    const item=setup();let d=open();
+    [...d.querySelectorAll('.hotkey-modifier')].find(b=>b.textContent==='Ctrl').click();choose(d,'C');confirm(d);
+    result.direct={title:item.title,keys:item.settings.keys,visible:[...document.querySelectorAll('#inspector .sdk-state-icon[data-state-title] .state-title-input')].map(e=>e.value)};
+    d=open();const preset=[...d.querySelectorAll('select')].find(el=>[...el.options].some(o=>o.value==='paste'));change(preset,'paste');confirm(d);
+    result.preset={title:item.title,keys:item.settings.keys};
+    const custom=setup('Ctrl+C','내 제목');const pair=ensureStateTitlePair(custom);pair.first.title='내 제목';pair.second.title='';const before=pair.second.enabled;
+    d=open();choose(d,'V');confirm(d);
+    result.custom={title:custom.title,first:custom.settings.stateTitles.first.title,second:custom.settings.stateTitles.second.title,enabledUnchanged:custom.settings.stateTitles.second.enabled===before};
+    d=open();choose(d,'X');d.querySelector('.ii-action-title button').click();
+    result.cancel={title:custom.title,keys:custom.settings.keys};
+    const system=setup();d=open();[...d.querySelectorAll('.hotkey-modifier')].find(b=>b.textContent==='Win').click();choose(d,'R');confirm(d);result.system={title:system.title,keys:system.settings.keys};
+    const unnamed=setup('','사용자 제목');d=open();choose(d,'Q');confirm(d);result.unknown={title:unnamed.title,keys:unnamed.settings.keys};
+    return result;
+   }finally{document.querySelector('dialog.ii-action-dialog[open]')?.close();state=saved;inspectorSession=session;activePressTab=tab;render();}
+  })()`);
+  assert.equal(hotkeyTitles.direct.title,'복사');assert.equal(hotkeyTitles.direct.keys,'Ctrl+C');
+  assert.deepEqual(hotkeyTitles.direct.visible,['복사','복사']);
+  assert.deepEqual(hotkeyTitles.preset,{title:'붙여넣기',keys:'Ctrl+V'});
+  assert.deepEqual(hotkeyTitles.custom,{title:'내 제목',first:'내 제목',second:'붙여넣기',enabledUnchanged:true});
+  assert.deepEqual(hotkeyTitles.cancel,{title:'내 제목',keys:'Ctrl+V'});
+  assert.deepEqual(hotkeyTitles.system,{title:'실행 창',keys:'Win+R'});
+  assert.deepEqual(hotkeyTitles.unknown,{title:'사용자 제목',keys:'Q'});
+  console.log('HOTKEY_MODAL_TITLE_OK: direct, preset, independent state titles, cancel, named system shortcut, custom title preservation');
   const githubFixed=await run(`(()=>{const page=currentPage(),i=state.selected,old=page[i],session=inspectorSession,tab=activePressTab;try{const item=newAction('github-multi');item.settings.targets=[{repository:'ci/a',workflow:'1',label:'Repository A'},{repository:'ci/b',workflow:'2',label:'Repository B'}];item.pressActions={double:newAction('hotkey'),hold:newAction('website')};item.pressMeta={enabled:{single:true,double:false,hold:false},representative:'hold'};page[i]=item;inspectorSession=null;activePressTab='hold';renderInspector();const root=document.getElementById('inspector'),tiles=[...root.querySelectorAll('.press-tab-tile')];const before=root.querySelector('#key-title')?.value;const stored=JSON.stringify(item);tiles[1].click();tiles[2].click();const blocked=!setPressSlot(i,'double',newAction('text'))&&!setPressSlot(i,'hold',newAction('text'));window.IIGitHub.step(item,i,1);const after=root.querySelector('#key-title')?.value;return {labels:tiles.map(t=>t.querySelector('.press-tab-name').textContent),disabled:tiles.slice(1).every(t=>t.querySelector('button').disabled&&t.querySelector('input').disabled),selected:activePressTab,blocked,unchanged:stored===JSON.stringify(item),before,after,visual:displayItem(item,i).title,physical:window.getD200XDisplayItem(item,i).title};}finally{page[i]=old;inspectorSession=session;activePressTab=tab;renderInspector();}})()`);
   assert.deepEqual(githubFixed.labels,['다중 저장소 빌드 상태','다음 저장소','빌드 페이지 열기']);assert(githubFixed.disabled&&githubFixed.blocked&&githubFixed.unchanged&&githubFixed.selected==='single',JSON.stringify(githubFixed));assert.equal(githubFixed.before,'Repository A');assert.equal(githubFixed.after,'Repository B');assert.equal(githubFixed.visual,'Repository B');assert.equal(githubFixed.physical,'Repository B');console.log('GITHUB_MULTI_FIXED_GESTURES_OK: locked tabs, preserved settings, selected title and device visual');
   const fullKeyAudit=await run(`(()=>{
