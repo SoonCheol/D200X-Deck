@@ -75,7 +75,7 @@ function frame(v){
  if(quitting||!win||win.isDestroyed())return;
  lastFrame=v;
  const {edge,gap}=v.metrics,w=Math.ceil(5*edge+4*gap+20),h=Math.ceil(3*edge+2*gap+112),[a,b]=win.getContentSize();
- if(!win.isMinimized()&&(a!==w||b!==h)){
+ if(!win.isMinimized()&&!win.isMaximized()&&(a!==w||b!==h)){
   const {x,y}=win.getBounds(),area=screen.getDisplayMatching(win.getBounds()).workArea;
   win.setBounds({width:w,height:h,x:Math.round(Math.max(area.x,Math.min(area.x+area.width-w,x))),y:Math.round(Math.max(area.y,Math.min(area.y+area.height-h,y)))});
  }
@@ -91,11 +91,17 @@ async function windowStyle(mode){
   });
  });
 }
+function publishMaximized(){if(win&&!win.isDestroyed())notify('touch:maximized',win.isMaximized());}
+function toggleMaximize(){
+ if(quitting||!win||win.isDestroyed()||win.isMinimized())return;
+ if(win.isMaximized())win.unmaximize();else win.maximize();
+ publishMaximized();
+}
 function resume(){
  if(quitting||!win||win.isDestroyed()||!ready)return;
  shown=true;connection?.start();
  if(lastFrame)frame(lastFrame);
- notify('touch:pin',alwaysOnTop);
+ notify('touch:pin',alwaysOnTop);publishMaximized();
 }
 function show(){
  if(quitting||!win||win.isDestroyed()||!ready)return;
@@ -121,26 +127,29 @@ else{
   if(icon.isEmpty()||trayIcon.isEmpty())throw Error('Touch icon missing');
   readPreference();
   const width=464,height=374;
-  win=new BrowserWindow({...initialPosition(width,height),width,height,useContentSize:true,title:'DeckForge II Touch '+app.getVersion()+' Beta',icon,frame:false,focusable:true,alwaysOnTop,skipTaskbar:false,minimizable:true,resizable:false,maximizable:false,fullscreenable:false,show:false,backgroundColor:'#25252d',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win=new BrowserWindow({...initialPosition(width,height),width,height,useContentSize:true,title:'DeckForge II Touch '+app.getVersion()+' Beta',icon,frame:false,focusable:true,alwaysOnTop,skipTaskbar:false,minimizable:true,resizable:true,maximizable:true,fullscreenable:false,show:false,backgroundColor:'#25252d',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   // Windows exposes the nonactivating window on the taskbar via APPWINDOW.
   await windowStyle('apply');
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',event=>event.preventDefault());
   win.on('close',()=>{savePosition();if(!quitting)stopConnection();});
   win.on('minimize',onMinimized);
   win.on('restore',resume);
+  win.on('maximize',publishMaximized);
+  win.on('unmaximize',()=>{publishMaximized();if(lastFrame)frame(lastFrame);});
   win.on('closed',()=>{win=null;if(!quitting)quit();});
   win.webContents.on('render-process-gone',()=>quit());
   const valid=e=>win&&!win.isDestroyed()&&e.sender===win.webContents;
-  ipcMain.on('touch:command',(e,v)=>{if(!valid(e))return;if(v?.type==='minimize'){minimize();return;}if(v?.type==='close'){quit();return;}if(v?.type==='toggle-pin'){setAlwaysOnTop(!alwaysOnTop);return;}if(shown&&!win.isMinimized())connection?.send(v);});
-  await win.loadFile(path.join(__dirname,'index.html'));ready=true;notify('touch:pin',alwaysOnTop);notify('touch:version',app.getVersion()+' Beta');
+  ipcMain.on('touch:command',(e,v)=>{if(!valid(e))return;if(v?.type==='minimize'){minimize();return;}if(v?.type==='close'){quit();return;}if(v?.type==='toggle-pin'){setAlwaysOnTop(!alwaysOnTop);return;}if(v?.type==='toggle-maximize'){toggleMaximize();return;}if(shown&&!win.isMinimized())connection?.send(v);});
+  await win.loadFile(path.join(__dirname,'index.html'));ready=true;notify('touch:pin',alwaysOnTop);notify('touch:version',app.getVersion()+' Beta');publishMaximized();
   tray=new Tray(trayIcon);tray.setToolTip('DeckForge II Touch '+app.getVersion()+' Beta');tray.on('click',show);updateTrayMenu();
   if(selfTest){
    const assert=require('node:assert/strict');
    assert.equal(await win.webContents.executeJavaScript("document.querySelectorAll('#touch-grid > button').length"),14);
    assert.equal(await win.webContents.executeJavaScript("Array.from(document.querySelectorAll('#touch-grid > button')).every(b=>b.disabled)"),true);
    assert.equal(await win.webContents.executeJavaScript("document.getElementById('page').textContent"),'– / –');
-   assert.equal(win.isResizable(),false);
-   const chrome=await win.webContents.executeJavaScript(`(()=>{const head=document.querySelector('#titlebar'),foot=document.querySelector('#touch-controls'),grid=document.querySelector('#touch-grid'),key=grid.firstElementChild,r=e=>e.getBoundingClientRect();return {pinInTitle:head.contains(document.querySelector('#pin')),navInFooter:foot.contains(document.querySelector('#prev'))&&foot.contains(document.querySelector('#next')),titleAbove:r(head).bottom<=r(grid).top,footerBelow:r(foot).top>=r(grid).bottom,footerFits:r(foot).bottom<=innerHeight,edge:r(key).width,color:getComputedStyle(key).backgroundColor,navCentered:Math.abs((r(document.querySelector('#prev')).left+r(document.querySelector('#next')).right)/2-innerWidth/2)<2,drag:getComputedStyle(head).getPropertyValue('-webkit-app-region'),frameWidth:getComputedStyle(document.body,'::after').borderTopWidth,frameColor:getComputedStyle(document.body,'::after').borderTopColor,framePointer:getComputedStyle(document.body,'::after').pointerEvents};})()`);
+   assert.equal(win.isResizable(),true);assert.equal(win.isMaximizable(),true);
+   const chrome=await win.webContents.executeJavaScript(`(()=>{const head=document.querySelector('#titlebar'),foot=document.querySelector('#touch-controls'),grid=document.querySelector('#touch-grid'),key=grid.firstElementChild,r=e=>e.getBoundingClientRect();return {controlOrder:[...head.querySelectorAll('#window-controls button')].map(b=>b.id),pinInTitle:head.contains(document.querySelector('#pin')),navInFooter:foot.contains(document.querySelector('#prev'))&&foot.contains(document.querySelector('#next')),titleAbove:r(head).bottom<=r(grid).top,footerBelow:r(foot).top>=r(grid).bottom,footerFits:r(foot).bottom<=innerHeight,edge:r(key).width,color:getComputedStyle(key).backgroundColor,navCentered:Math.abs((r(document.querySelector('#prev')).left+r(document.querySelector('#next')).right)/2-innerWidth/2)<2,drag:getComputedStyle(head).getPropertyValue('-webkit-app-region'),frameWidth:getComputedStyle(document.body,'::after').borderTopWidth,frameColor:getComputedStyle(document.body,'::after').borderTopColor,framePointer:getComputedStyle(document.body,'::after').pointerEvents};})()`);
+   assert.deepEqual(chrome.controlOrder,['pin','minimize','maximize','close']);
    assert.equal(chrome.pinInTitle,true);assert.equal(chrome.navInFooter,true);assert.equal(chrome.titleAbove,true);assert.equal(chrome.footerBelow,true);assert.equal(chrome.footerFits,true);assert.equal(chrome.edge,80);assert.equal(chrome.color,'rgb(72, 72, 81)');assert.equal(chrome.navCentered,true);assert.equal(chrome.drag,'drag');assert.equal(chrome.frameWidth,'3px');assert.equal(chrome.frameColor,'rgb(119, 101, 135)');assert.equal(chrome.framePointer,'none');
    console.log('TOUCH_CHROME_LAYOUT_OK: draggable title, original key size, light gray base, centered footer');
    assert.equal(win.isAlwaysOnTop(),false);
@@ -153,6 +162,19 @@ else{
    assert.equal(JSON.parse(fs.readFileSync(preferenceFile(),'utf8')).alwaysOnTop,true);
    setAlwaysOnTop(false);await until(async()=>await pinState()==='false');assert.equal(win.isAlwaysOnTop(),false);
    show();await windowStyle('check');
+   const normal=win.getContentSize();
+   const maxState=()=>win.webContents.executeJavaScript("document.getElementById('maximize').getAttribute('aria-pressed')");
+   const toggle=()=>win.webContents.executeJavaScript("document.getElementById('maximize').click()");
+   await until(async()=>await maxState()==='false');
+   await toggle();await until(()=>win.isMaximized());await until(async()=>await maxState()==='true');
+   await windowStyle('check');
+   frame({token:'window-ci',page:1,count:1,locked:false,keys:[],metrics:{edge:80,gap:11,radius:12,border:3}});
+   assert(win.isMaximized(),'host frame must not restore maximized window');
+   const fit=await win.webContents.executeJavaScript(`(()=>{const r=e=>e.getBoundingClientRect(),g=r(document.querySelector('#touch-grid')),h=r(document.querySelector('#titlebar')),f=r(document.querySelector('#touch-controls'));return {fits:g.left>=0&&g.right<=innerWidth+1&&g.top>=h.bottom&&g.bottom<=f.top+1&&f.bottom<=innerHeight,edge:r(document.querySelector('.deck-key')).width,restore:getComputedStyle(document.querySelector('.restore-icon')).display!=='none'};})()`);
+   assert(fit.fits&&fit.edge>=80&&fit.restore,JSON.stringify(fit));
+   await toggle();await until(()=>!win.isMaximized());await until(async()=>await maxState()==='false');
+   await until(()=>JSON.stringify(win.getContentSize())===JSON.stringify(normal));await windowStyle('check');
+   console.log('TOUCH_MAXIMIZE_OK: native maximize/restore, frame preservation, fitted grid and synchronized icon');
    minimize();await until(()=>win.isMinimized());
    show();await until(()=>!win.isMinimized()&&win.isVisible());
    await windowStyle('check');

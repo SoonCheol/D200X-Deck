@@ -41,6 +41,23 @@
  function control(id,fn){const b=document.getElementById(id);b.addEventListener('click',fn);return b;}
  const prev=control('prev',()=>{if(token)send({type:'page',token,direction:-1});}),next=control('next',()=>{if(token)send({type:'page',token,direction:1});});
  const pin=control('pin',()=>send({type:'toggle-pin'}));
+ const maximize=control('maximize',()=>{cancel();send({type:'toggle-maximize'});});
+ // Keep the original source metric sizes. CSS zoom scales the complete grid
+ // (including embedded pixel-sized visuals) without changing the action protocol.
+ function fitGrid(){
+  const style=getComputedStyle(document.body);
+  const edge=parseFloat(style.getPropertyValue('--edge'))||80,gap=parseFloat(style.getPropertyValue('--gap'))||11;
+  const width=5*edge+4*gap,height=3*edge+2*gap;
+  const scale=Math.max(.1,Math.min((innerWidth-20)/width,(innerHeight-112)/height));
+  grid.style.zoom=String(Math.abs(scale-1)<.001?1:scale);
+ }
+ bridge.onMaximized(value=>{
+  const active=value===true;document.body.toggleAttribute('data-maximized',active);
+  maximize.setAttribute('aria-pressed',String(active));
+  maximize.setAttribute('aria-label',active?'원래 크기로 복원':'최대화');
+  maximize.title=active?'원래 크기로 복원':'최대화';fitGrid();
+ });
+ window.addEventListener('resize',fitGrid);
  bridge.onVersion(value=>{document.getElementById('app-version').textContent=String(value||'');});
  bridge.onPin(value=>{pin.setAttribute('aria-pressed',String(value===true));pin.title=value===true?'항상 위 해제':'항상 위 설정';});
  control('minimize',()=>{cancel();send({type:'minimize'});});control('close',()=>{cancel();send({type:'close'});});
@@ -49,12 +66,13 @@
   for(const b of keys){b.replaceChildren();b.disabled=true;delete b.dataset.signature;delete b.dataset.pressed;}
   page.textContent='– / –';prev.disabled=next.disabled=true;
  }
- clear();
+ clear();fitGrid();
  document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
  bridge.onStatus(value=>{if(!value)clear();});
  bridge.onFrame(v=>{
   if(token!==v.token){clear();token=v.token;}
   for(const n of ['edge','gap','radius','border'])if(Number.isFinite(v.metrics[n]))document.body.style.setProperty('--'+n,v.metrics[n]+'px');
+  fitGrid();
   page.textContent=v.page+' / '+v.count;prev.disabled=v.locked||v.page<=1;next.disabled=v.locked||v.page>=v.count;
   for(const k of v.keys){
    const b=keys[k.index];if(!b)continue;enabled[k.index]=k.enabled;b.setAttribute('aria-label',String(k.label||''));
