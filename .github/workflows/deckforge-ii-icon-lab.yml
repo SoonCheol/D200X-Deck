@@ -35,6 +35,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Verify independent II hotkey compatibility
         run: node --test app/deckforge-ii-icon-lab/hotkeys-ii.test.cjs
+      - name: Verify independent II dispatch and website compatibility
+        run: node --test app/deckforge-ii-icon-lab/windows-dispatch.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
       - name: Stage verified embedded UI fonts
