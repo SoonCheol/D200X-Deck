@@ -29,23 +29,26 @@ test('non-Windows rejected',async()=>{const {run,calls}=fixture({platform:'linux
 if(process.env.DF_II_PROGRAM_STAGE){
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
  const stage=process.env.DF_II_PROGRAM_STAGE,generated=fs.readFileSync(path.join(stage,'editor','lab-windows-actions.cjs'),'utf8');
- function handler(name,end,extra={}){
-  const begin=generated.indexOf("ipcMain.handle('d200x:"+name+"'"),finish=generated.indexOf(end,begin);
-  assert.ok(begin>=0&&finish>begin,name);
+ function handler(name,extra={}){
+  // Extract the actual top-level registration, independent of the next dispatcher declaration.
+  const anchor="ipcMain.handle('d200x:"+name+"'";
+  const begin=generated.indexOf(anchor),end=generated.indexOf("\n});",begin);
+  assert.ok(begin>=0&&end>begin&&generated.indexOf(anchor,begin+anchor.length)===-1,name);
+  const finish=end+4;
   const window={webContents:{}},calls=[],scope={window,process:{platform:'win32',pid:1},app:{getVersion:()=> '0.3.62'},randomUUID:()=> 'test',linkInput:x=>x,APP_ID_PREFIX:'shell:AppsFolder\\',requireStartAppId:x=>x,writeAppControlLog:async()=>{},iiApp:{run:async(n,a)=>{calls.push([a.target==='appid'||a.filePath?.startsWith('shell:AppsFolder\\')?'registered':'new',n,a.filePath]);return true;}},openLocalPath:async(a)=>{calls.push(['old-open',a.filePath]);return true;},...extra};
   let fn;scope.ipcMain={handle:(_n,f)=>{fn=f;}};
   vm.runInNewContext(generated.slice(begin,finish),scope);
   return {calls,run:a=>fn({sender:window.webContents},a)};
  }
  test('staged program module only receives EXE/LNK open-application',async()=>{
-  const h=handler('open-application','\n\nconst run=async(name,args)=>');
+  const h=handler('open-application');
   for(const filePath of ['C:\\App.exe','C:\\Shortcut.lnk'])await h.run({filePath,target:'file'});
   await h.run({filePath:'shell:AppsFolder\\App',target:'appid',foreground:false,preventDuplicate:false});
   await h.run({filePath:'C:\\Script.cmd',target:'file',foreground:false,preventDuplicate:false});
   assert.deepEqual(h.calls,[['new','open-application','C:\\App.exe'],['new','open-application','C:\\Shortcut.lnk'],['registered','open-application','shell:AppsFolder\\App'],['old-open','C:\\Script.cmd']]);
  });
  test('staged close dispatches AppID to registered module',async()=>{
-  const h=handler('close-local-app','\n\n// Validate a user-selected audio file');
+  const h=handler('close-local-app');
   await h.run({filePath:'C:\\App.exe',force:false});await h.run({filePath:'shell:AppsFolder\\App',force:true});
   assert.deepEqual(h.calls,[['new','close-local-app','C:\\App.exe'],['registered','close-local-app','shell:AppsFolder\\App']]);
  });
