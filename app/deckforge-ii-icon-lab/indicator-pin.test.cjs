@@ -36,10 +36,32 @@ function run(d,assert){
  const legacy=d.migrateState(null);legacy.pages[0][0]=d.createAction('indicator');
  d.editPageStructure(legacy,{op:'append',folder:null});legacy.pages[1][1]=JSON.parse(JSON.stringify(legacy.pages[1][0]));
  legacy.page=0;assert.ok(d.setIndicatorPinned(legacy,0,true));legacy.page=1;assert.equal(count(legacy),1);
- // Folder pages have no inherited root pin and still get an indicator.
+ // Unpin disables automatic addition, including folder pages.
  const folder=d.createAction('folder');restored.pages[0][5]=folder;restored.page=0;assert.ok(d.enterFolder(restored,5));
  assert.ok(d.editPageStructure(restored,{op:'append',folder}));
- assert.equal(count(restored),1);
+ assert.equal(count(restored),0);assert.equal(restored.indicatorCommon.autoAdd,false);
+ d.updateIndicatorCommon(restored,null,{autoAdd:true});
+ assert.ok(d.editPageStructure(restored,{op:'append',folder}));assert.equal(count(restored),1);
+ // Common pin/unpin/delete across ordinary actions and indicators, with local overrides.
+ for(const type of ['website','hotkey','ha-toggle','folder','indicator']){
+  let model=d.migrateState(null);const item=d.createAction(type);item.title='shared';
+  model.pages[0][4]=item;
+  if(type==='indicator')d.updateIndicatorCommon(model,item,{autoAdd:true});
+  assert(d.changePinnedSlot(model,4,'pin'));assert.equal(model.pages[0][4],null);assert.equal(model.pinned[4],item);
+  assert(d.editPageStructure(model,{op:'append',folder:null}));assert.equal(d.visibleActions(model)[4],item);
+  item.title='changed';assert.equal(d.visibleActions(model)[4].title,'changed');
+  model.pages[0][4]=d.createAction('hotkey');model.pages[0][4].title='local override';
+  assert(d.changePinnedSlot(model,4,'unpin'));assert.equal(model.pages[model.page][4],item);assert.equal(model.pinned[4],null);
+  if(type==='indicator')assert.equal(model.indicatorCommon.autoAdd,false);
+  assert(d.editPageStructure(model,{op:'append',folder:null}));assert.equal(d.visibleActions(model)[4],null);assert.equal(count(model),0);
+  model.page=1;assert(d.changePinnedSlot(model,4,'pin'));assert(d.changePinnedSlot(model,4,'delete'));
+  assert.equal(model.pinned[4],null);assert.equal(model.pages[0][4].title,'local override');
+  model=d.migrateState(JSON.parse(JSON.stringify(model)));assert(d.editPageStructure(model,{op:'append',folder:null}));assert.equal(d.visibleActions(model)[4],null);assert.equal(count(model),0);
+ }
+ const bulk=d.migrateState(null);bulk.pages[0][0]=d.createAction('indicator');assert(d.changePinnedSlot(bulk,0,'pin'));
+ assert.equal(d.manageIndicators(bulk,'remove',bulk.pinned[0],null).removed,1);assert.equal(count(bulk),0);
+ const ghost=d.migrateState(null);ghost.pages[0][0]=d.createAction('indicator');d.updateIndicatorCommon(ghost,ghost.pages[0][0],{autoAdd:true});ghost.pages[0][0]=null;
+ assert.equal(d.migrateState(ghost).indicatorCommon.autoAdd,false);
 }
 run(d,assert);
-console.log('INDICATOR_PIN_DEDUP_OK: append/insert/duplicate, persisted pin, exact-copy cleanup, existing action/design, unpin/re-pin, folder');
+console.log('INDICATOR_PIN_DEDUP_OK: existing dedup, common pin/unpin/delete, override preservation, reload, no ghost, explicit folder auto-add');
