@@ -556,6 +556,17 @@ app.whenReady().then(async()=>{
  handler('export-log',async()=>{const r=await dialog.showSaveDialog(win,{defaultPath:'DeckForge-II-icon-lab.jsonl'});if(!r.canceled)fs.copyFileSync(logFile,r.filePath);return !r.canceled;});
  // Keep the compact startup window centered in the cursor monitor's work area.
  Menu.setApplicationMenu(null);
+ const editorWindowState=()=>({alwaysOnTop:win.isAlwaysOnTop(),maximized:win.isMaximized()});
+ const publishEditorWindowState=()=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:editor-window-state',editorWindowState());};
+ handler('editor-window-command',command=>{
+  if(!['state','pin','minimize','maximize','close'].includes(command))throw Error('Invalid window command');
+  if(!win||win.isDestroyed())return null;
+  if(command==='pin')win.setAlwaysOnTop(!win.isAlwaysOnTop());
+  if(command==='minimize')win.minimize();
+  if(command==='maximize'){if(win.isMaximized())win.unmaximize();else win.maximize();}
+  if(command==='close'){win.close();return null;}
+  return editorWindowState();
+ });
  const workArea=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
  const margin=18,usableWidth=Math.max(1,workArea.width-margin*2),usableHeight=Math.max(1,workArea.height-margin*2);
  const preferredHeight=900;
@@ -563,7 +574,8 @@ app.whenReady().then(async()=>{
  const bounds={x:workArea.x+Math.max(0,Math.floor((workArea.width-width)/2)),y:workArea.y+Math.max(0,Math.floor((workArea.height-height)/2)),width,height};
  const windowTitle='DeckForge II '+app.getVersion()+' Beta';
  const appIcon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-app.png'));if(appIcon.isEmpty())throw Error('DeckForge application icon missing');
- win=new BrowserWindow({...bounds,icon:appIcon,title:windowTitle,minWidth:Math.min(960,width),minHeight:Math.min(640,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ win=new BrowserWindow({...bounds,icon:appIcon,title:windowTitle,frame:false,resizable:true,maximizable:true,minimizable:true,minWidth:Math.min(960,width),minHeight:Math.min(640,height),backgroundColor:'#292929',show:!selfTest,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+ for(const event of ['maximize','unmaximize','restore','always-on-top-changed','show'])win.on(event,publishEditorWindowState);
  log('window-layout',{bounds:win.getBounds(),workArea,baseWidth:980,preferredHeight});
  // Verify the real startup geometry before enlarging the hidden test window
  // for the existing full-height interaction suite.
@@ -623,6 +635,13 @@ app.whenReady().then(async()=>{
   assert.equal(win.getTitle(),windowTitle);
   assert.equal(await run('document.title'),windowTitle);
   assert.equal(await run('window.deckBridge.appVersion()'),app.getVersion());
+  await until("document.getElementById('ii-window-version').textContent.endsWith(' Beta')");
+  const chrome=await run(`(()=>{const bar=document.getElementById('ii-window-titlebar'),app=document.getElementById('app'),controls=[...bar.querySelectorAll('button')],r=bar.getBoundingClientRect(),a=app.getBoundingClientRect();return {ids:controls.map(b=>b.id),drag:getComputedStyle(bar).getPropertyValue('-webkit-app-region'),noDrag:controls.every(b=>getComputedStyle(b).getPropertyValue('-webkit-app-region')==='no-drag'),fits:a.top>=r.bottom&&a.bottom<=innerHeight+1,frame:getComputedStyle(document.body,'::after').borderTopWidth,pointer:getComputedStyle(document.body,'::after').pointerEvents};})()`);
+  assert.deepEqual(chrome.ids,['ii-window-pin','ii-window-min','ii-window-max','ii-window-close']);assert.equal(chrome.drag,'drag');assert(chrome.noDrag&&chrome.fits);assert.equal(chrome.frame,'3px');assert.equal(chrome.pointer,'none');
+  await run("document.getElementById('ii-window-pin').click()");await until("document.getElementById('ii-window-pin').getAttribute('aria-pressed')==='true'");assert(win.isAlwaysOnTop());
+  await run("document.getElementById('ii-window-pin').click()");await until("document.getElementById('ii-window-pin').getAttribute('aria-pressed')==='false'");assert(!win.isAlwaysOnTop());
+  assert(win.isMaximizable()&&win.isMinimizable()&&win.isResizable());
+  console.log('II_EDITOR_TITLEBAR_OK: native drag region, four controls, pin state, overlay border and content fit');
   const fonts=await run(`(async()=>{const family='DeckForge Pretendard',sample='한글 ABC 123 온도',weights=[];for(const w of [400,500,600,700]){const faces=await document.fonts.load(w+' 13px "'+family+'"',sample);weights.push(faces.some(f=>f.family.includes(family)&&f.status==='loaded'));}const symbols=[...document.fonts].filter(f=>f.family.includes('DeckForge Noto Symbols'));await Promise.all(symbols.map(f=>f.load()));const host=document.createElement('div');host.style.cssText='position:fixed;width:196px;height:196px;left:0;top:0;z-index:-1';document.body.append(host);try{const style={...DeckCore.TITLE,family:'default',visible:true};await window.iconLabPaint(host,{type:'ha-sensor',sensorDisplay:true,title:'온도',titleStyle:style,haRows:[{name:'실내 온도',value:'23 °C'}]},0,false);const name=host.querySelector('.ii-ha-readings span'),value=host.querySelector('.ii-ha-readings strong'),title=host.querySelector('.ii-label');const match=(e,w)=>!!e&&getComputedStyle(e).fontFamily.includes(family)&&getComputedStyle(e).fontWeight===String(w);const sensor=match(name,500)&&match(value,700)&&match(title,400);await window.iconLabPaint(host,{type:'github-multi',sensorDisplay:true,title:'CI',titleStyle:style,ghDisplay:{status:'빌드 성공',number:'#123',color:'#39D98A'}},0,false);return {weights,root:getComputedStyle(document.documentElement).fontFamily.includes(family),symbols:symbols.length===2&&symbols.every(f=>f.status==='loaded'),sensor,github:[...host.querySelectorAll('.ii-ha-readings strong')].length===2&&[...host.querySelectorAll('.ii-ha-readings strong')].every(e=>match(e,700))};}finally{host.remove();}})()`);
   assert.deepEqual(fonts,{weights:[true,true,true,true],root:true,symbols:true,sensor:true,github:true});
   console.log('II_EMBEDDED_FONT_RENDER_OK: real font faces, weights 400/500/600/700, HA, GitHub and default title');

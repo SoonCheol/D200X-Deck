@@ -428,3 +428,24 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 button{font-weight:500}
 #app>.library .ii-group-title,.ii-action-title>strong,.ii-settings-panel h3,.ii-settings-panel h4{font-weight:600}
 #app>.library .ii-library-action .action-caption{font-weight:500}
+
+/* DeckForge II editor only. Replace the OS caption, not the editor's panels. */
+:root{--ii-titlebar-height:34px}
+body{overflow:hidden}
+#ii-window-titlebar{height:var(--ii-titlebar-height);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 8px 0 12px;background:#342d40;border-bottom:1px solid #76648780;user-select:none;-webkit-app-region:drag}
+.ii-window-identity{display:flex;align-items:center;min-width:0;gap:8px;white-space:nowrap}
+.ii-window-identity img{width:19px;height:19px;object-fit:contain;pointer-events:none}
+.ii-window-identity strong{color:#f0edf5;font-size:13px;font-weight:600}
+#ii-window-version{font-size:11px;color:#c7b9d5}
+.ii-window-controls{display:flex;gap:3px;align-items:center;-webkit-app-region:no-drag}
+.ii-window-controls button{display:grid;place-items:center;width:34px;height:27px;margin:0;padding:0;border:1px solid #77658780;border-radius:5px;background:transparent;color:#dedbe5;-webkit-app-region:no-drag}
+.ii-window-controls button:hover{background:#ffffff19}
+.ii-window-controls svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#ii-window-pin{color:#aaa0b8}
+#ii-window-pin[aria-pressed="true"]{color:#dab5ff;background:#59406e;border-color:#a875db}
+#ii-window-close:hover{background:#63323e;border-color:#d2788a}
+#ii-window-max .ii-restore-symbol,#ii-window-max[aria-pressed="true"] .ii-max-symbol{display:none}
+#ii-window-max[aria-pressed="true"] .ii-restore-symbol{display:block}
+#app{height:calc(100dvh - var(--ii-titlebar-height));min-height:0}
+body::after{content:"";position:fixed;inset:0;border:3px solid #776587;border-radius:9px;pointer-events:none;z-index:2147483647}
+body[data-ii-maximized]::after{border-radius:0}
