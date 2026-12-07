@@ -33,6 +33,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/update-check.test.cjs
       - name: Verify official SDK state routing
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
+      - name: Verify independent II hotkey compatibility
+        run: node --test app/deckforge-ii-icon-lab/hotkeys-ii.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
       - name: Stage verified embedded UI fonts
