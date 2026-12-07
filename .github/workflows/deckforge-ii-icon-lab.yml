@@ -37,8 +37,14 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/hotkeys-ii.test.cjs
       - name: Verify independent II dispatch and website compatibility
         run: node --test app/deckforge-ii-icon-lab/windows-dispatch.test.cjs
+      - name: Verify independent II wire codec
+        run: node --test app/deckforge-ii-icon-lab/d200x-wire-ii.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Verify staged II wire codec
+        env:
+          DF_II_WIRE_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/d200x-wire-ii.test.cjs
       - name: Stage verified embedded UI fonts
         shell: pwsh
         run: '& app/deckforge-ii-icon-lab/stage-fonts.ps1'
