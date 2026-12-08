@@ -2219,6 +2219,7 @@ app.whenReady().then(async()=>{
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
+ require('./sysstats-ii.cjs').stop(true);
  frontendApi?.close();frontendApi=null;
  nativeDropHost.stop();
  if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}

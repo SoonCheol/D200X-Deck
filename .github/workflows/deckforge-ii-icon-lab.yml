@@ -41,6 +41,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/d200x-wire-ii.test.cjs app/deckforge-ii-icon-lab/d200x-wire-adapter-ii.test.cjs
       - name: Verify independent II device constants
         run: node --test app/deckforge-ii-icon-lab/constants-ii.test.cjs
+      - name: Verify independent II system statistics lifecycle
+        run: node --test app/deckforge-ii-icon-lab/sysstats-ii.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
       - name: Verify staged II hotkey catalog and dependent adapters
@@ -129,6 +131,12 @@ jobs:
         run: node app/deckforge-ii-icon-lab/windows-folder-verify.cjs app/deckforge-ii-lab-build
       - name: Build existing native drop helper
         run: node app/deckforge-ii-lab-build/editor/build-native-drop-helper.cjs
+      - name: Compile and verify on-demand II GPU worker
+        run: node app/deckforge-ii-icon-lab/build-gpu-stats-ii.cjs app/deckforge-ii-icon-lab/gpu-stats-ii.cs app/deckforge-ii-lab-build
+      - name: Verify staged II system statistics
+        env:
+          DF_II_STATS_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/sysstats-ii.test.cjs
       - name: Install isolated dependencies
         working-directory: app/deckforge-ii-lab-build
         run: npm install --omit=dev --no-audit --no-fund
@@ -239,6 +247,11 @@ jobs:
           $helperFolder = Join-Path $physical 'ii-folder-helper.exe'
           if (!(Test-Path $helperFolder -PathType Leaf) -or (Get-FileHash $helperFolder).Hash -ne (Get-FileHash $sourceFolder).Hash) { throw 'II folder helper missing or mismatched' }
           Write-Host 'PACKAGED_II_FOLDER_HELPER_OK: x64 verified helper'
+          $sourceGpu = 'app/deckforge-ii-lab-build/ii-gpu-stats.exe'
+          if (Test-Path (Join-Path $resources 'app.asar') -PathType Leaf) { Copy-Item -LiteralPath $sourceGpu -Destination $physical -Force }
+          $helperGpu = Join-Path $physical 'ii-gpu-stats.exe'
+          if (!(Test-Path $helperGpu -PathType Leaf) -or (Get-FileHash $helperGpu).Hash -ne (Get-FileHash $sourceGpu).Hash) { throw 'II GPU helper missing or mismatched' }
+          Write-Host 'PACKAGED_II_GPU_HELPER_OK: x64 verified helper'
       - name: Place and verify packaged Qt color runtime
         shell: pwsh
         run: |
@@ -338,6 +351,9 @@ jobs:
           $helperFolder = 'dist-ii-installer/win-unpacked/resources/app/ii-folder-helper.exe'
           if (!(Test-Path $helperFolder -PathType Leaf) -or (Get-FileHash $helperFolder).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-folder-helper.exe').Hash) { throw 'Installer folder helper missing or mismatched' }
           Write-Host 'INSTALLER_II_FOLDER_HELPER_OK: x64 verified helper'
+          $helperGpu = 'dist-ii-installer/win-unpacked/resources/app/ii-gpu-stats.exe'
+          if (!(Test-Path $helperGpu -PathType Leaf) -or (Get-FileHash $helperGpu).Hash -ne (Get-FileHash 'deckforge-ii-lab-build/ii-gpu-stats.exe').Hash) { throw 'Installer GPU helper missing or mismatched' }
+          Write-Host 'INSTALLER_II_GPU_HELPER_OK: x64 verified helper'
           & deckforge-ii-icon-lab/stage-fonts.ps1 -VerifyOnly -Editor 'dist-ii-installer/win-unpacked/resources/app/editor/fonts' -Manager 'dist-ii-installer/win-unpacked/resources/app/fusion-manager/fonts'
           $app = 'dist-ii-installer/win-unpacked/DeckForge II.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'ii-installer-test.log'
