@@ -23,15 +23,16 @@ function validateDisplayPolicy(v){
 }
 function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSeconds:0,detachSeconds:0},lockRecovery=null}){
  let policy=validateDisplayPolicy(displayPolicy),idleTimer=null,trace=null;
- let probe=null,recoveryPending=false;
+ let probe=null,recoveryPending=false,probeActionUntil=0;
+ const probeHeld=new Set();
  const needsUnlock=()=>recoveryPending||!!lockRecovery?.pending();
  function markUnlock(value){if(value){lockRecovery?.set(true);recoveryPending=true;}else{try{lockRecovery?.set(false);recoveryPending=false;}catch(e){recoveryPending=true;log('usb-lock-recovery-error',{message:String(e.message||e)});}}}
- function clearProbe(reason){const p=probe;if(!p)return;probe=null;clearTimeout(p.timer);clearTimeout(p.restoreTimer);p.t.wakeDisplay=p.wake;trace?.('lock-probe-ended',{reason,delayMs:p.delayMs});}
+ function clearProbe(reason){const p=probe;if(!p)return;probe=null;clearTimeout(p.timer);clearTimeout(p.restoreTimer);p.t.wakeDisplay=p.wake;probeActionUntil=Date.now()+10000;trace?.('lock-probe-ended',{reason,delayMs:p.delayMs,mode:p.mode,elapsedMs:Date.now()-p.startedAt});}
  function restoreProbe(p,reason){
   if(probe!==p||p.restoring)return false;
   if(transport!==p.t||p.t.closed||!p.t.deck.connected||p.session!==p.t.session){clearProbe('stale-session');return false;}
   p.restoring=true;clearTimeout(p.timer);const t=p.t;
-  try{trace?.('lock-probe-unlock-request',{reason,delayMs:p.delayMs});t.deck.sendFrame(0,0x10,Buffer.alloc(0));trace?.('lock-probe-unlock-return',{reason,delayMs:p.delayMs});markUnlock(false);}
+  try{trace?.('lock-probe-unlock-request',{reason,delayMs:p.delayMs,mode:p.mode,elapsedMs:Date.now()-p.startedAt});t.deck.sendFrame(0,0x10,Buffer.alloc(0));trace?.('lock-probe-unlock-return',{reason,delayMs:p.delayMs});markUnlock(false);}
   catch(e){clearProbe('unlock-error');log('usb-lock-probe-error',{message:String(e.message||e)});send('error-message','잠금 해제 실패 · USB 재연결 또는 프로그램 재실행 필요');if(t.deck.connected)t.deck.disconnect('잠금 해제 실패');return false;}
   const finish=()=>{
    if(probe!==p||transport!==t||t.closed||!t.deck.connected||p.session!==t.session)return;
@@ -41,15 +42,16 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   };
   if(p.delayMs)p.restoreTimer=setTimeout(finish,p.delayMs);else finish();return true;
  }
- function startProbe(delayMs){
-  if(![0,50].includes(delayMs))throw Error('잠금 진단 대기 시간 오류');
-  const t=requireDevice();if(probe||t.sleeping||t.inputSuspended||t.inFlight||t.pending||!t.currentImages||t.forwardedDown.size)throw Error('화면 동기화 완료 및 모든 키 해제 후 다시 시험하세요.');
+ function startProbe(delayMs,mode='timed'){
+  if(![0,50].includes(delayMs)||!['timed','observe','input'].includes(mode))throw Error('잠금 진단 설정 오류');
+  const timeoutMs=mode==='timed'?15000:60000;
+  const t=requireDevice();if(probe||t.sleeping||t.inputSuspended||t.inFlight||t.pending||!t.currentImages||t.forwardedDown.size||probeHeld.size)throw Error('화면 동기화 완료 및 모든 키 해제 후 다시 시험하세요.');
   // Persist a recovery marker before the only experimental write; no change to user settings.
-  markUnlock(true);clearIdle();const p={t,session:t.session,wake:t.wakeDisplay,delayMs,restoring:false,timer:null,restoreTimer:null};probe=p;
+  markUnlock(true);clearIdle();const p={t,session:t.session,wake:t.wakeDisplay,delayMs,mode,timeoutMs,startedAt:Date.now(),restoring:false,timer:null,restoreTimer:null};probe=p;
   // Keep all physical input gated and record presses without normal wake/SLEEP(0).
   t.wakeDisplay=function(){trace?.('lock-probe-wake-suppressed');return true;};
   t.sleeping=true;t.suspendInput();t.directBase=null;t.incrementalBase=null;t.incrementalCount=0;
-  try{t.deck._stopClock?.();trace?.('lock-probe-start',{delayMs,timeoutMs:15000});t.deck.sendFrame(0,0x0f,Buffer.alloc(0));trace?.('lock-probe-lock-return',{delayMs});p.timer=setTimeout(()=>restoreProbe(p,'timeout'),15000);return {timeoutMs:15000,delayMs};}
+  try{t.deck._stopClock?.();trace?.('lock-probe-start',{delayMs,timeoutMs,mode});t.deck.sendFrame(0,0x0f,Buffer.alloc(0));trace?.('lock-probe-lock-return',{delayMs,mode});p.timer=setTimeout(()=>restoreProbe(p,'timeout'),timeoutMs);return {timeoutMs,delayMs};}
   catch(e){if(probe===p&&t.deck.connected)restoreProbe(p,'lock-error');else clearProbe('lock-error');throw e;}
  }
  function clearIdle(){clearTimeout(idleTimer);idleTimer=null;}
@@ -72,7 +74,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
  const status=()=>transport?{...transport.deck.status(),enabled:true,paused,inputSuspended:transport.inputSuspended,brightness:transport.brightness}:{connected:false,message:attaching?'연결 준비 중':'연결 버튼을 누르세요.',enabled:attaching,paused:false};
  function detach(message='연결 해제'){
   ++generation;attaching=false;paused=false;clearInterval(monitor);monitor=null;clearIdle();
-  const old=transport,oldTrace=trace;
+  const old=transport,oldTrace=trace;probeHeld.clear();
   if(probe){oldTrace?.('lock-probe-detach',{reason:message==='연결 해제'?'normal':'conflict',detachSeconds:policy.detachSeconds});clearProbe('detach');}
   transport=null;trace=null;
   oldTrace?.('detach-before',{detachSeconds:policy.detachSeconds,normal:message==='연결 해제'});
@@ -91,14 +93,29 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   if(!fakeDeck){deck._wideMode='blank';deck._clockMs=0;const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
   const t=new D200XTransport({deck,directImages:true,guardWakeInput:true,buildPage,buildKeyUpdate});transport=t;
   if(!fakeDeck)trace=installSleepTrace(t,log,mine);
-  for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused,inputSuspended:t.inputSuspended}:value);});
+  for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;
+   if(event==='key'&&(probe||probeHeld.has(value.index))){trace?.('lock-probe-forward-blocked',{index:value.index,state:value.state,keyKind:value.kind,held:probeHeld.has(value.index)});return;}
+   log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused,inputSuspended:t.inputSuspended}:value);});
   t.on('input-suspended',()=>{if(transport===t)send('status',status());});
   let wasOnline=false;
   // Listen after transport's own input handler so a wake-only press also resets idle.
-  deck.on('key',()=>{if(transport===t)armIdle(t);});
+  deck.on('key',event=>{
+   if(transport!==t)return;
+   // Runs AFTER the existing transport gate, so the wake event can never execute an action.
+   const p=probe;
+   if(p?.t===t){
+    const knob=event.knob===true&&event.index>=17&&event.index<=19;
+    const down=event.state===1,release=event.state===0,rotation=knob&&[2,3,4,5].includes(event.state);
+    if(down||knob&&[4,5].includes(event.state))probeHeld.add(event.index);
+    if(release)probeHeld.delete(event.index);
+    trace?.('lock-probe-input',{mode:p.mode,elapsedMs:Date.now()-p.startedAt,keyKind:event.kind,index:event.index,state:event.state,gesture:event.gesture,pressed:event.pressed,restoring:p.restoring,held:probeHeld.has(event.index),transportSuppressed:t.suppressedKeys.has(String(event.kind)+':'+String(event.index))});
+    if(p.mode==='input'&&!p.restoring&&(down||rotation))restoreProbe(p,'physical-input');
+   }else if(event.state===0&&probeHeld.delete(event.index))trace?.('lock-probe-held-release',{index:event.index,state:event.state});
+   armIdle(t);
+  });
   t.on('status',value=>{
    if(transport!==t)return;
-   if(!value.connected){wasOnline=false;clearIdle();if(probe?.t===t)clearProbe('usb-disconnect');return;}
+   if(!value.connected){wasOnline=false;clearIdle();probeHeld.clear();if(probe?.t===t)clearProbe('usb-disconnect');return;}
    if(!wasOnline){wasOnline=true;try{
     if(needsUnlock()){trace?.('lock-probe-reconnect-unlock');deck.sendFrame(0,0x10,Buffer.alloc(0));trace?.('lock-probe-reconnect-unlock-return');markUnlock(false);}
     deck.setSleepTime(0);queueMicrotask(()=>armIdle(t));
@@ -122,8 +139,9 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
  }
  function requireDevice(){if(!transport?.deck.connected)throw Error('D200X 미연결');return transport;}
  function setPaused(value){if(!transport)throw Error('D200X 미연결');paused=!!value;const current=status();send('status',current);log('usb-input-pause',{paused});return current;}
+ function traceProbeAction(name){if(probe||Date.now()<probeActionUntil)trace?.('lock-probe-action-request',{action:String(name).slice(0,80)});}
  function normalDevice(){if(probe)throw Error('잠금 진단을 먼저 종료하세요.');return requireDevice();}
- return {attach,detach,sync,status,setPaused,lockProbeStart:startProbe,lockProbeUnlock:()=>{if(!probe)throw Error('진행 중인 잠금 진단 없음');if(!restoreProbe(probe,'manual'))throw Error('잠금 해제 요청 실패 · 연결 상태를 확인하세요.');return true;},brightness:value=>normalDevice().setSafeBrightness(value),adjust:(direction,count)=>normalDevice().adjustBrightness(direction,count),sleep:()=>{const t=normalDevice();clearIdle();return t.sleepDisplay();},displayPolicy:()=>({...policy}),setDisplayPolicy};
+ return {attach,detach,sync,status,setPaused,traceProbeAction,lockProbeStart:startProbe,lockProbeUnlock:()=>{if(!probe)throw Error('진행 중인 잠금 진단 없음');if(!restoreProbe(probe,'manual'))throw Error('잠금 해제 요청 실패 · 연결 상태를 확인하세요.');return true;},brightness:value=>normalDevice().setSafeBrightness(value),adjust:(direction,count)=>normalDevice().adjustBrightness(direction,count),sleep:()=>{const t=normalDevice();clearIdle();return t.sleepDisplay();},displayPolicy:()=>({...policy}),setDisplayPolicy};
 }
 class TestDeck extends EventEmitter{
  constructor(){super();this.connected=false;this.pages=[];this.keys=[];this.sleepTimes=[];}

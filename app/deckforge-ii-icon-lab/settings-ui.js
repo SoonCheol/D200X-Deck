@@ -62,9 +62,10 @@ window.IISettings={
     try{const p=await window.deckBridge.deviceDisplayInfo();idle.value=String(p.idleSeconds);detach.value=String(p.detachSeconds);idle.disabled=detach.disabled=saveDisplay.disabled=false;}catch(e){displayMsg.textContent=String(e.message||e);}
     const probeGroup=element('div',null,'ii-settings-group'),probeMsg=element('p','','hint'),probeDelay=element('select');
     probeDelay.add(new Option('해제 직후 복원','0'));probeDelay.add(new Option('해제 50ms 후 복원','50'));probeDelay.value='50';
-    const startProbe=button('잠금 진단 (15초)',()=>void operation(async()=>{try{const r=await window.deckBridge.lockProbeStart(Number(probeDelay.value));probeMsg.textContent='잠금 명령 전송 · '+r.timeoutMs/1000+'초 내 버튼/노브 시험 · 자동 복원 예정';}catch(e){probeMsg.textContent=String(e.message||e);}}));
+    const launchProbe=mode=>void operation(async()=>{try{const r=await window.deckBridge.lockProbeStart(Number(probeDelay.value),mode);probeMsg.textContent='잠금 명령 전송 · '+r.timeoutMs/1000+'초 안전 자동 복원 · '+(mode==='input'?'수신된 버튼/노브 입력으로 조기 복원': '버튼/노브 입력 관찰만');}catch(e){probeMsg.textContent=String(e.message||e);}});
+    const startProbe=button('잠금 진단 (15초)',()=>launchProbe('timed')),observeProbe=button('입력 관찰 (60초)',()=>launchProbe('observe')),inputProbe=button('입력 복귀 (60초)',()=>launchProbe('input'));
     const unlockProbe=button('지금 잠금 해제',()=>void operation(async()=>{try{await window.deckBridge.lockProbeUnlock();probeMsg.textContent='잠금 해제 및 화면 복원 요청';}catch(e){probeMsg.textContent=String(e.message||e);}}));
-    probeGroup.append(element('h4','화면 잠금 진단 (임시)'),element('p','기존 절전과 별도 시험입니다. 15초 동안 버튼/노브 입력은 실행되지 않고 기록됩니다. 종료 또는 USB 분리 후에는 재연결하여 복원하세요.','hint'),probeDelay,rowButtons(startProbe,unlockProbe),probeMsg);panel.append(probeGroup);
+    probeGroup.append(element('h4','화면 잠금 진단 (임시)'),element('p','기존 절전과 별도 시험입니다. 관찰 모드는 입력을 기록만 하고, 입력 복귀 모드는 제어용 HID 입력을 받으면 해제합니다. 60초는 안전 복원 시간입니다. 기기 자체 키보드 입력은 별도이며 차단을 보장하지 않습니다. 종료 또는 USB 분리 후에는 재연결하여 복원하세요.','hint'),probeDelay,rowButtons(startProbe,unlockProbe),rowButtons(observeProbe,inputProbe),probeMsg);panel.append(probeGroup);
     await operation(refresh);return;
    }
    if(id==='profiles'){

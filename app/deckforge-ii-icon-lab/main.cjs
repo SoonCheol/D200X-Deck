@@ -450,7 +450,7 @@ app.whenReady().then(async()=>{
  const lockRecoveryFile=path.join(app.getPath('userData'),'lock-probe-recovery.flag');
  const lockRecovery={pending:()=>fs.existsSync(lockRecoveryFile),set:value=>{if(value)fs.writeFileSync(lockRecoveryFile,'LOCKSCREEN diagnostic recovery');else fs.rmSync(lockRecoveryFile,{force:true});}};
  deviceHost=createDeviceHost({send:sendUSB,log,displayPolicy,lockRecovery});
- handler('device-lock-probe-start',delay=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeStart(delay);});
+ handler('device-lock-probe-start',(delay,mode)=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeStart(delay,mode);});
  handler('device-lock-probe-unlock',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeUnlock();});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
  handler('device-disconnect',()=>deviceHost.detach());
@@ -534,6 +534,7 @@ app.whenReady().then(async()=>{
  handler('native-drop-warning',async()=>{if(selfTest||!win.isVisible())return false;const result=await dialog.showMessageBox(win,{type:'warning',title:'DeckForge II',message:'드래그 등록 불가',detail:'이 대상을 드래그로 등록할 수 없습니다. 프로그램을 직접 선택하여 등록하시겠습니까?',buttons:['취소','프로그램 열기'],cancelId:0,defaultId:1,noLink:true});return result.response===1;});
  handler('inspect-dropped-target',(filePath,allowAppId)=>windowsAction('inspect-dropped-target',{filePath,allowAppId:allowAppId===true}));
  handler('action',(name,args)=>{
+  deviceHost?.traceProbeAction(name);
   if(!windowsAction)throw Error('기본 액션 초기화 중');
   return windowsAction(name,args);
  });
@@ -1586,11 +1587,42 @@ app.whenReady().then(async()=>{
     assert.equal(probeEvents.filter(e=>e.event==='synced').at(-1).value.pageToken,'lock-probe-latest');
     probeDeck.emit('key',{kind:1,index:0,state:1,pressed:true});probeDeck.emit('key',{kind:1,index:0,state:0,pressed:false});
     assert.equal(probeEvents.filter(e=>e.event==='key').length,2);
-    probeHost.lockProbeStart(0);probeHost.detach();assert.equal(probeMarker,true);assert.equal(probeDeck.sleepTimes.at(-1),30);
+    assert.throws(()=>probeHost.lockProbeStart(0,'invalid'));
+    assert.deepEqual(probeHost.lockProbeStart(50,'observe'),{timeoutMs:60000,delayMs:50});
+    probeEvents.length=0;
+    probeDeck.emit('key',{kind:1,index:0,state:1,pressed:true});probeDeck.emit('key',{kind:1,index:0,state:0,pressed:false});
+    probeDeck.emit('key',{kind:1,index:17,state:2,pressed:false,knob:true});
+    assert.deepEqual(probeFrames.at(-1),[0,0x0f,0]);assert.equal(probeEvents.filter(e=>e.event==='key').length,0);
+    assert(probeHost.lockProbeUnlock());await probeWait(()=>!probeHost.status().inputSuspended);
+    assert.deepEqual(probeHost.lockProbeStart(50,'input'),{timeoutMs:60000,delayMs:50});
+    probeEvents.length=0;
+    probeDeck.emit('key',{kind:1,index:0,state:1,pressed:true});
+    assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);assert(probeHost.status().inputSuspended);
+    await probeWait(()=>!probeHost.status().inputSuspended);
+    probeDeck.emit('key',{kind:1,index:0,state:0,pressed:false});
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,0);
+    probeDeck.emit('key',{kind:1,index:0,state:1,pressed:true});probeDeck.emit('key',{kind:1,index:0,state:0,pressed:false});
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,2);
+    probeHost.lockProbeStart(0,'input');probeEvents.length=0;
+    probeDeck.emit('key',{kind:1,index:17,state:2,pressed:false,knob:true,gesture:'left'});
+    assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);await probeWait(()=>!probeHost.status().inputSuspended);
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,0);
+    probeHost.lockProbeStart(0,'input');probeEvents.length=0;
+    probeDeck.emit('key',{kind:1,index:17,state:4,pressed:false,knob:true,gesture:'hold-left'});
+    await probeWait(()=>!probeHost.status().inputSuspended);
+    probeDeck.emit('key',{kind:1,index:17,state:4,pressed:false,knob:true,gesture:'hold-left'});
+    probeDeck.emit('key',{kind:1,index:17,state:0,pressed:false,knob:true,gesture:'up'});
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,0);
+    probeDeck.emit('key',{kind:1,index:17,state:3,pressed:false,knob:true,gesture:'right'});
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,1);
+    probeHost.lockProbeStart(0,'observe');probeDeck.disconnect();
+    assert.equal(probeMarker,true);const beforeReconnect=probeFrames.length;await probeDeck.connectAsync();await probeWait(()=>!probeHost.status().inputSuspended);
+    assert.equal(probeMarker,false);assert.deepEqual(probeFrames.slice(beforeReconnect).filter(f=>f[1]===0x10),[[0,0x10,0]]);
+    probeHost.lockProbeStart(0,'observe');probeHost.detach();assert.equal(probeMarker,true);assert.equal(probeDeck.sleepTimes.at(-1),30);
    }finally{probeHost.detach();}
    const recoveryDeck=makeProbeDeck(),recoveryHost=createDeviceHost({send:()=>{},log:()=>{},lockRecovery:markerIO});
    try{await recoveryHost.attach(recoveryDeck);assert.equal(probeMarker,false);assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);assert.equal(recoveryDeck.sleepTimes.at(-1),0);}finally{recoveryHost.detach();}
-   console.log('II_LOCK_PROBE_OK: generic empty frames, blocked input, latest page, detach marker, reconnect unlock');
+   console.log('II_LOCK_PROBE_OK: 15/60s observation, physical wake, held release fence, latest page, disconnect marker, reconnect unlock');
 
    if(process.platform==='win32'){
     // Exercise the actual main-window event handler with an isolated fake HID.
