@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','d200x-wire-adapter-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 // Copy only runtime files; test fixtures and development tests are not distributed.
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');
 fs.mkdirSync(externalOut);
@@ -21,6 +21,20 @@ fs.copyFileSync(basicMenuPath,path.join(out,basicMenuAsset));
 const ed=path.join(out,'editor');fs.mkdirSync(ed);
 const lib=path.join(out,'lib');fs.mkdirSync(lib);
 for(const n of ['deck.js','page.js','protocol.js','constants.js','geometry.js','actions-meta.js','sysstats.js'])fs.cpSync(path.join(src,'../lib',n),path.join(lib,n));
+// Bind the independent wire codec only in the II staging tree; never edit I originals.
+const iiDeckPath=path.join(lib,'deck.js');
+let iiDeckSource=fs.readFileSync(iiDeckPath,'utf8');
+function wireAnchor(from,to,count=1){
+ if(iiDeckSource.split(from).length!==count+1)throw Error('II wire integration anchor mismatch: '+from);
+ iiDeckSource=iiDeckSource.split(from).join(to);
+}
+wireAnchor("const P = require('./protocol');","const P = require('./protocol');\nconst IIWire = require('../d200x-wire-adapter-ii.cjs');");
+wireAnchor("const reports = P.splitReports(P.encodeFrame(cmd, proto, payload));","const reports = IIWire.reports(cmd, proto, payload);");
+wireAnchor("const frame = P.decodeReport(data[0] === 0 ? data.subarray(1) : data) || P.decodeReport(data);","const frame = IIWire.decodeFrame(data);");
+wireAnchor("return devices.find((d) => d.interface === CONTROL_INTERFACE) || devices[0] || null;","return IIWire.selectDevice(devices);",2);
+new (require('node:vm').Script)(iiDeckSource,{filename:'II staged deck.js'});
+fs.writeFileSync(iiDeckPath,iiDeckSource);
+
 fs.cpSync(path.join(src,'transport.cjs'),path.join(ed,'transport.cjs'));
 fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'));
 // Restore the existing native OLE drop bridge only in the II staging tree.

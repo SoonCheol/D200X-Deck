@@ -56,3 +56,11 @@ test('HID interface selection permits exact consumer or interface zero; rejects 
  for(const list of [null,[],[keyboard,mouse],[{...d,vendorId:0}],[{...d,productId:0}],[{...d,path:''}],[{...d,usage:2}],[d,{...d,path:'second'}],[d,fallback]])assert.throws(()=>interfacePath(list));
 });
 test('staged codec byte identity',()=>{assert.deepEqual(fs.readFileSync(staged),fs.readFileSync(source));});
+
+test('valid short reports with and without zero ID keep payload and typed input',()=>{
+ const body=Buffer.from([2,17,0x7c,5]);
+ const full=packet(RESPONSE.DIAL,body),short=full.subarray(0,12);
+ const expected={type:'key',event:{kind:2,index:17,flags:0x7c,state:5,pressed:false,knob:true,gesture:'hold-right'}};
+ for(const b of [short,Buffer.concat([Buffer.from([0]),short]),full,report(full)])assert.deepEqual(input(b),expected);
+ assert.equal(input(short.subarray(0,11)),null);
+});

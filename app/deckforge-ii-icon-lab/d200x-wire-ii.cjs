@@ -1,5 +1,5 @@
 'use strict';
-// Independent Buffer codec. No HID access or device I/O at this stage.
+// Independent Buffer codec. No HID access or device I/O.
 const PACKET_SIZE=1024,HEADER_SIZE=8,HEAD_PAYLOAD=1016,MAGIC=0x7c7c;
 const COMMAND=Object.freeze({PAGE:0x0001,INPUT_ENABLE:0x0002,INFO:0x0003,WIDE:0x0006,BRIGHTNESS:0x000a,LABEL_STYLE:0x000b,KEY:0x000d,SLEEP:0x001a});
 const RESPONSE=Object.freeze({KEY:0x0101,DIAL:0x0102,INFO:0x0303,BRIGHTNESS:0x030a});
@@ -21,6 +21,10 @@ function cleanBoundaries(blob){
 }
 function transfer(command,blob){
  if(![COMMAND.PAGE,COMMAND.KEY].includes(command)||!Buffer.isBuffer(blob)||!blob.length||blob.length>0xffffffff)throw Error('Invalid D200X transfer arguments');
+ return framePackets(command,blob);
+}
+function framePackets(command,blob){
+ if(!Buffer.isBuffer(blob)||blob.length>0xffffffff)throw Error('Invalid D200X frame payload');
  // Diagnostics are not a transmission policy. Preserve every source byte.
  const frames=[packet(command,blob.subarray(0,HEAD_PAYLOAD),blob.length)];
  for(let at=HEAD_PAYLOAD;at<blob.length;at+=PACKET_SIZE){const next=Buffer.alloc(PACKET_SIZE);blob.copy(next,0,at,Math.min(at+PACKET_SIZE,blob.length));frames.push(next);}
@@ -34,13 +38,19 @@ function sleep(seconds){
  if(!Number.isSafeInteger(seconds)||seconds<0)throw Error('Invalid D200X sleep seconds');
  return packet(COMMAND.SLEEP,Buffer.from(String(seconds),'ascii'));
 }
-function input(bytes){
+// Preserve the existing receive framing contract, including valid short reports.
+function decodeFrame(bytes){
  if(!Buffer.isBuffer(bytes))return null;
- const raw=bytes.length===PACKET_SIZE+1&&bytes[0]===0?bytes.subarray(1):bytes;
- if(raw.length!==PACKET_SIZE||raw.readUInt16BE(0)!==MAGIC)return null;
- const command=raw.readUInt16BE(2),length=raw.readUInt32LE(4);
- if(length>HEAD_PAYLOAD)return null;
- const body=raw.subarray(HEADER_SIZE,HEADER_SIZE+length);
+ const raw=bytes[0]===0?bytes.subarray(1):bytes;
+ if(raw.length<HEADER_SIZE||raw.readUInt16BE(0)!==MAGIC)return null;
+ const length=raw.readUInt32LE(4);
+ if(length>raw.length-HEADER_SIZE)return null;
+ return {cmd:raw[2],proto:raw[3],payload:raw.subarray(HEADER_SIZE,HEADER_SIZE+length)};
+}
+function input(bytes){
+ const frame=decodeFrame(bytes);
+ if(!frame)return null;
+ const command=(frame.cmd<<8)|frame.proto,body=frame.payload;
  if(command===RESPONSE.INFO){
   const text=body.toString('utf8').replace(/\0+$/,'');
   try{const info=JSON.parse(text);return info&&typeof info==='object'&&!Array.isArray(info)?{type:'info',text,info}:null;}catch{return null;}
@@ -61,4 +71,4 @@ function interfacePath(devices){
  if(paths.size!==1)throw Error(paths.size?'Multiple D200X control interfaces':'D200X control interface not found');
  return paths.values().next().value;
 }
-module.exports={PACKET_SIZE,HEADER_SIZE,HEAD_PAYLOAD,MAGIC,COMMAND,RESPONSE,packet,report,transfer,cleanBoundaries,brightness,sleep,input,interfacePath};
+module.exports={PACKET_SIZE,HEADER_SIZE,HEAD_PAYLOAD,MAGIC,COMMAND,RESPONSE,packet,report,transfer,framePackets,cleanBoundaries,brightness,sleep,decodeFrame,input,interfacePath};
