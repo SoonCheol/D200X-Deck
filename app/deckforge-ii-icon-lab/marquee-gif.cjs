@@ -1,6 +1,7 @@
 'use strict';
 const {GIFEncoder,quantize,applyPalette}=require('gifenc');
 const {randomUUID}=require('node:crypto');
+const {WIDE_GIF_LIMIT}=require('./gif-budget-ii.js');
 const SIDE=196,SIZE=SIDE*SIDE*4;
 function rgba(v,size=SIZE){if(!(v instanceof Uint8Array)||v.byteLength!==size)throw Error('invalid RGBA');return v;}
 // Compare the actual palette indices, not source RGBA, so the displayed
@@ -56,7 +57,7 @@ function createMarqueeEncoder(log=()=>{}){
     job.gif.writeFrame(full?next:crop(next,rect,job.width),rect.w,rect.h,{...(first?{palette:job.palette,repeat:0}:{}),delay:100,dispose:1});
     if(job.delta)job.prev=next;
     job.encodedPixels+=rect.w*rect.h;job.written++;
-    if(job.wide&&job.gif.bytesView().length>300000){const bytes=job.gif.bytesView().length;log('folder-wide-marquee-oversize',{slot:14,bytes,limit:300000});abort(id);return -1;}
+    if(job.wide&&job.gif.bytesView().length>WIDE_GIF_LIMIT){const bytes=job.gif.bytesView().length;log('folder-wide-marquee-oversize',{slot:14,bytes,limit:WIDE_GIF_LIMIT});abort(id);return -1;}
    }
    return job.written;
   }catch(e){abort(id);throw e;}

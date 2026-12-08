@@ -422,7 +422,8 @@
     return [chars.slice(0,cut).join(''),chars.slice(cut).join('')];
   }
   function folderPathLayout(ctx,path,allowShrink=true){
-    const sizes=allowShrink?[29,26,24,22,20]:[29];
+    // Canvas font sizes are CSS pixels: one point equals 4/3 px.
+    const sizes=(allowShrink?[29,26,24,22,20]:[29]).map(size=>size+4/3);
     for(const size of sizes){
       const lines=folderPathLines(ctx,path,size);
       if(lines.every(line=>ctx.measureText(line).width<=368))return {lines,size,truncated:false};
@@ -487,10 +488,10 @@
       return bitmapCache.get(JSON.stringify(ready),()=>composeSlot(ready));
     }};
   }
-  const MARQUEE_GIF_LIMIT=300000;
+  const {gifLimitForSlot}=window.IIGifBudget;
   const marqueeBlocked=new Set();
   function gifByteLength(b64){return b64.length/4*3-(b64.endsWith('==')?2:b64.endsWith('=')?1:0);}
-  function withinMarqueeBudget(gif){return gifByteLength(gif)<=MARQUEE_GIF_LIMIT;}
+  function withinMarqueeBudget(gif,index=0){return gifByteLength(gif)<=gifLimitForSlot(index);}
   // Match the actual generated visual and selected title state, not the other state's press animation flag.
   // A different configuration can be tried without mutating the saved profile.
   function marqueeKey(descriptor){
@@ -503,7 +504,7 @@
     if(marqueeBlocked.has(key))return;
     marqueeBlocked.add(key);
     if(marqueeBlocked.size>192)marqueeBlocked.delete(marqueeBlocked.values().next().value);
-    void bridge.labLog({event:descriptor.visual.type==='github-multi'?'multi-marquee-disabled':'marquee-disabled',actionType:descriptor.visual.type,slot:index+1,bytes,limit:MARQUEE_GIF_LIMIT}).catch(()=>{});
+    void bridge.labLog({event:descriptor.visual.type==='github-multi'?'multi-marquee-disabled':'marquee-disabled',actionType:descriptor.visual.type,slot:index+1,bytes,limit:gifLimitForSlot(index)}).catch(()=>{});
     // No error popup or error icon: keep the regular button content.
     renderGrid([index]);window.refreshSelectedVisual?.();
     for(const section of document.querySelectorAll('.ii-github-multi-fields'))section.dispatchEvent(new Event('ii-marquee-budget-change'));
@@ -527,10 +528,10 @@
     const parts=[];
     async function encode(from,to){
       const png=await encodeRange(from,to);
-      if(png&&withinMarqueeBudget(png)){
+      if(png&&withinMarqueeBudget(png,index)){
         parts.push({png,frames:to-from,duration:(to-from)*MARQUEE_FRAME_MS});return;
       }
-      if(to-from<4)throw Error('GIF segment exceeds 300000 bytes');
+      if(to-from<4)throw Error('GIF segment exceeds '+gifLimitForSlot(index)+' bytes');
       const mid=from+Math.floor((to-from)/2);
       await encode(from,mid);await encode(mid,to);
     }
@@ -548,7 +549,7 @@
     let gif;
     try{
       gif=await full();
-      if(gif&&withinMarqueeBudget(gif))return {index,png:gif,format:'gif'};
+      if(gif&&withinMarqueeBudget(gif,index))return {index,png:gif,format:'gif'};
       if(allowSplit&&!cycleFault){
         const packed=await splitCache.get(key,()=>queueMarquee(()=>createSplitMarquee(count,encodeRange,index)));
         const parts=JSON.parse(packed);
@@ -597,7 +598,7 @@
   const folderFullCache=DeckCore.createBitmapCache({maxEntries:48,maxBytes:16*1024*1024});
   async function renderFolderBack(descriptor,index=13,device=false){
     await document.fonts?.ready;
-    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v5',fontEpoch,info]);
+    const info=descriptor.folderBack,key=JSON.stringify(['folder-wide-v6',fontEpoch,info]);
     const canvas=document.createElement('canvas');canvas.width=392;canvas.height=196;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     const path=folderPathText(info),layout=folderPathLayout(ctx,path,false);
@@ -617,8 +618,8 @@
     const png=await folderAnimationCache.get(key,async()=>{
       try{
         const gif=await full();
-        if(gif&&withinMarqueeBudget(gif))return gif;
-        void bridge.labLog({event:'folder-wide-marquee-budget',slot:14,limit:MARQUEE_GIF_LIMIT,bytes:gif?gifByteLength(gif):null}).catch(()=>{});
+        if(gif&&withinMarqueeBudget(gif,index))return gif;
+        void bridge.labLog({event:'folder-wide-marquee-budget',slot:14,limit:gifLimitForSlot(index),bytes:gif?gifByteLength(gif):null}).catch(()=>{});
       }catch(error){void bridge.labLog({event:'folder-wide-marquee-fallback',slot:14,message:String(error.message||error)}).catch(()=>{});}
       return composeSlot(descriptor);
     });

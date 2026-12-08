@@ -1518,15 +1518,15 @@ app.whenReady().then(async()=>{
      const wrapped=window.iiTestFolderPathWrap(path);
      return {result,device,fit,wrapped,path};
    })()`);
-   assert.equal(widePathAudit.fit.size,20);assert(widePathAudit.fit.truncated);assert.equal(widePathAudit.fit.lines.length,2);
-   assert.equal(widePathAudit.wrapped.size,29);assert.equal(widePathAudit.wrapped.lines.length,2);assert.equal(widePathAudit.wrapped.lines.join(''),widePathAudit.path);
+   assert.equal(widePathAudit.fit.size,20+4/3);assert(widePathAudit.fit.truncated);assert.equal(widePathAudit.fit.lines.length,2);
+   assert.equal(widePathAudit.wrapped.size,29+4/3);assert.equal(widePathAudit.wrapped.lines.length,2);assert.equal(widePathAudit.wrapped.lines.join(''),widePathAudit.path);
    assert(['gif','png'].includes(widePathAudit.result.format));
    const widePathBytes=Buffer.from(widePathAudit.result.png,'base64');
    if(widePathAudit.result.format==='gif'){
-     assert(widePathBytes.length<=300000);assert.equal(widePathBytes.readUInt16LE(6),392);assert.equal(widePathBytes.readUInt16LE(8),196);
+     assert(widePathBytes.length<=600000);assert.equal(widePathBytes.readUInt16LE(6),392);assert.equal(widePathBytes.readUInt16LE(8),196);
    }else{assert.equal(widePathBytes.readUInt32BE(16),392);assert.equal(widePathBytes.readUInt32BE(20),196);}
    assert(['gif','png'].includes(widePathAudit.device.format));
-   if(widePathAudit.device.format==='gif'){for(const part of widePathAudit.device.cycle?.parts||[widePathAudit.device]){const bytes=Buffer.from(part.png,'base64');assert(bytes.length<=300000);assert.equal(bytes.readUInt16LE(6),392);assert.equal(bytes.readUInt16LE(8),196);}}
+   if(widePathAudit.device.format==='gif'){for(const part of widePathAudit.device.cycle?.parts||[widePathAudit.device]){const bytes=Buffer.from(part.png,'base64');assert(bytes.length<=600000);assert.equal(bytes.readUInt16LE(6),392);assert.equal(bytes.readUInt16LE(8),196);}}
    console.log('II_FOLDER_BACK_PANEL_OK: actual editor PNG, state title, pinned route, page changes, minimum size and wide budget '+widePathAudit.result.format+' '+widePathBytes.length);
    key(13,true);key(13,false);await until("!state.folderPath?.length");await until("!window.D200XPageEntryPending()");
    const priorRequests=received.length;
@@ -1680,7 +1680,7 @@ app.whenReady().then(async()=>{
     const wideId=wideEncoder.start(wideBase,wideNext,2,{type:'folder-back',slot:14,wide:true});
     wideEncoder.append(wideId,[wideBase,wideNext]);
     const wideGif=Buffer.from(wideEncoder.finish(wideId),'base64');
-    assert.equal(wideGif.readUInt16LE(6),392);assert.equal(wideGif.readUInt16LE(8),196);assert(wideGif.length<=300000);
+    assert.equal(wideGif.readUInt16LE(6),392);assert.equal(wideGif.readUInt16LE(8),196);assert(wideGif.length<=600000);
     const fullEncoder=createMarqueeEncoder(),deltaEncoder=createMarqueeEncoder();
    const base=new Uint8Array(196*196*4);
    for(let y=0;y<196;y++)for(let x=0;x<196;x++){const i=(y*196+x)*4;base[i]=(x*19+y*7)%256;base[i+1]=(x*3+y*13)%256;base[i+2]=(x*11+y*17)%256;base[i+3]=255;}
@@ -1786,7 +1786,17 @@ app.whenReady().then(async()=>{
    assert(keyUpCycleAudit.rangeOK&&!keyUpCycleAudit.missingCycle&&keyUpCycleAudit.down==='gif'&&keyUpCycleAudit.switched&&keyUpCycleAudit.restored&&keyUpCycleAudit.multiple&&keyUpCycleAudit.fallback&&keyUpCycleAudit.held&&keyUpCycleAudit.advanced&&keyUpCycleAudit.reset&&keyUpCycleAudit.stopped&&keyUpCycleAudit.disabled,JSON.stringify(keyUpCycleAudit));
    assert(keyUpCycleAudit.parts.length>=2&&keyUpCycleAudit.parts.every(p=>p.bytes<=300000&&p.count===p.frames&&p.total===p.declared),JSON.stringify(keyUpCycleAudit));
    assert.deepEqual(keyUpCycleAudit.boundaries,[{n:299999,format:'gif',parts:0,encoded:0},{n:300000,format:'gif',parts:0,encoded:0},{n:300001,format:'gif',parts:2,encoded:3}]);
-   console.log('DEVICE_MARQUEE_COMMON_CYCLE_OK: Up/Down, multi-slot, exact boundary, decode, reset and fallback');
+   const wideBudgetAudit=await run(`(async()=>{
+     const api=window.iiTestKeyUpCycle,fits=window.iiTestMarqueeBudget,rows=[];
+     for(const n of [599999,600000,600001]){
+       let encoded=0;
+       const result=await api.renderDeviceMarquee({index:13,key:'ci-wide-budget-'+n,count:4,full:async()=>btoa('x'.repeat(n)),encodeRange:async(from,to)=>{encoded++;return btoa('x'.repeat(to-from===4?600001:100));},staticResult:()=>({index:13,png:'fallback',format:'png'})});
+       rows.push({n,accepted:fits(btoa('x'.repeat(n)),13),format:result.format,parts:result.cycle?.parts.length||0,encoded});
+     }
+     return rows;
+   })()`);
+   assert.deepEqual(wideBudgetAudit,[{n:599999,accepted:true,format:'gif',parts:0,encoded:0},{n:600000,accepted:true,format:'gif',parts:0,encoded:0},{n:600001,accepted:false,format:'gif',parts:2,encoded:3}]);
+   console.log('DEVICE_MARQUEE_COMMON_CYCLE_OK: Up/Down, multi-slot, standard and wide exact boundaries, decode, reset and fallback');
 
    const fullBytes=Buffer.from(fullGif,'base64').length,deltaBytes=Buffer.from(deltaGif,'base64').length;
    assert(deltaBytes<fullBytes*.5,'delta did not substantially reduce complex synthetic GIF: '+deltaBytes+'/'+fullBytes);
@@ -1824,7 +1834,26 @@ app.whenReady().then(async()=>{
     h2.sync(images,'blank',false,'marquee-ci');await waitFor(()=>d2.keys.length===2);assert.equal(d2.pages.length,1);
     h2.sync(images,'blank',false,'marquee-ci-next');await waitFor(()=>d2.pages.length===2);
     const changedWide=images.slice();changedWide[13]={index:13,png:wide,format:'png'};h2.sync(changedWide,'blank',false,'marquee-ci-next');await waitFor(()=>d2.pages.length===3);assert.equal(d2.keys.length,2);
-    console.log('NATIVE_MARQUEE_GIF_OK: encoder, cache, static PNG, PAGE GIF, independent KEY, page transition (mock HID)');
+    // Pad a real GIF with a legal comment extension to exercise host size validation.
+    function wideGifAtSize(size){
+     const extra=size-wideGif.length,blocks=Math.ceil((extra-3)/256),payload=extra-3-blocks;
+     assert(blocks>0&&payload>=blocks&&payload<=blocks*255);
+     const comment=Buffer.alloc(extra);comment[0]=0x21;comment[1]=0xfe;
+     let at=2,remaining=payload;
+     for(let i=0;i<blocks;i++){const n=Math.min(255,remaining-(blocks-i-1));comment[at]=n;at+=n+1;remaining-=n;}
+     assert.equal(remaining,0);assert.equal(at,extra-1);
+     const padded=Buffer.concat([wideGif.subarray(0,-1),comment,wideGif.subarray(-1)]);
+     assert.equal(padded.length,size);
+     return [...images.slice(0,13),{index:13,png:padded.toString('base64'),format:'gif'}];
+    }
+    assert.throws(()=>h2.sync(wideGifAtSize(600001),'blank',false,'wide-oversize'),/잘못된 장치 이미지/);
+    for(const [size,pageCount] of [[599999,4],[600000,5]]){
+     assert.equal(h2.sync(wideGifAtSize(size),'blank',false,'wide-limit-'+size),true);
+     await waitFor(()=>d2.pages.length===pageCount);
+     const archive=await require('jszip').loadAsync(d2.pages.at(-1)),mf=JSON.parse(await archive.file('manifest.json').async('string')),name=Object.values(mf).find(entry=>entry.SmallViewMode===2)?.ViewParam?.[0]?.Icon;
+     assert.equal((await archive.file(name).async('nodebuffer')).length,size);
+    }
+    console.log('NATIVE_MARQUEE_GIF_OK: encoder, cache, static PNG, PAGE GIF, independent KEY, page transition and wide size boundaries (mock HID)');
    }finally{h2.detach();}
   }finally{await new Promise(ok=>usbHTTP.close(ok));deviceHost.detach();}
   console.log('USB_MOCK_E2E_OK: 14-slot real ZIP, HID event, SDK dispatch, unselected key HTTP GET');

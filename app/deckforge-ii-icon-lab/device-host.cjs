@@ -5,6 +5,7 @@ const {Deck}=require('./lib/deck.js');
 const {installSleepTrace}=require('./sleep-trace-ii.cjs');
 const {EventEmitter}=require('node:events');
 const {buildPage,buildKeyUpdate}=require('./page-ii.cjs');
+const {WIDE_GIF_LIMIT}=require('./gif-budget-ii.js');
 // Exempt only the known non-USB color helper.
 function isConflictingApp(n){
  return typeof n==='string'&&!/^DeckForgeColor\.exe$/i.test(n)&&/^(?:(?:ulanzi|deckforge)(?![ _-]*ii(?:[ _.-]|$))|D200X Animation Test)/i.test(n);
@@ -131,7 +132,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   const seen=new Set();const values=images.map(({index,png,format='png'})=>{
    if(!Number.isInteger(index)||index<0||index>13||seen.has(index)||typeof png!=='string')throw Error('잘못된 이미지 슬롯');
    seen.add(index);const bytes=Buffer.from(png,'base64');
-   const valid=format==='png'?bytes.length>=24&&bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&bytes.readUInt32BE(16)===(index===13?392:196)&&bytes.readUInt32BE(20)===196:format==='gif'&&(index<13||(mode==='blank'&&bytes.length<=300000))&&bytes.length>=14&&/^GIF8[79]a$/.test(bytes.subarray(0,6).toString())&&bytes.readUInt16LE(6)===(index===13?392:196)&&bytes.readUInt16LE(8)===196&&bytes.at(-1)===0x3b;
+   const valid=format==='png'?bytes.length>=24&&bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'&&bytes.readUInt32BE(16)===(index===13?392:196)&&bytes.readUInt32BE(20)===196:format==='gif'&&(index<13||(mode==='blank'&&bytes.length<=WIDE_GIF_LIMIT))&&bytes.length>=14&&/^GIF8[79]a$/.test(bytes.subarray(0,6).toString())&&bytes.readUInt16LE(6)===(index===13?392:196)&&bytes.readUInt16LE(8)===196&&bytes.at(-1)===0x3b;
    if(!valid)throw Error('잘못된 장치 이미지 형식 또는 크기');
    return {index,png:bytes,format};
   });
