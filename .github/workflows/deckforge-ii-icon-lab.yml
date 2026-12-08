@@ -126,6 +126,17 @@ jobs:
       - name: Install isolated dependencies
         working-directory: app/deckforge-ii-lab-build
         run: npm install --omit=dev --no-audit --no-fund
+      - name: Verify independent II icon pack management
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:NODE_PATH = (Resolve-Path 'app/deckforge-ii-lab-build/node_modules').Path
+          $source = 'app/deckforge-ii-icon-lab/icon-pack-ii.cjs'
+          $staged = 'app/deckforge-ii-lab-build/icon-pack-ii.cjs'
+          if (!(Test-Path $staged) -or (Get-FileHash $source).Hash -ne (Get-FileHash $staged).Hash) { throw 'II icon pack staging mismatch' }
+          if (Test-Path 'app/deckforge-ii-lab-build/editor/icon-pack.cjs') { throw 'Legacy icon pack module staged' }
+          node --test app/deckforge-ii-icon-lab/icon-pack-ii.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Electron tools
         working-directory: app
         run: npm ci

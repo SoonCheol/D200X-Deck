@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','d200x-wire-adapter-ii.cjs','sleep-trace-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js','text-edit-menu.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
+for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','page-ii.cjs','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','d200x-wire-adapter-ii.cjs','sleep-trace-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js','text-edit-menu.cjs','icon-pack-ii.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 // Copy only runtime files; test fixtures and development tests are not distributed.
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');
 fs.mkdirSync(externalOut);
@@ -68,7 +68,7 @@ dropSource=replace(dropSource,"      Inspect.SelfTest();","      Inspect.SelfTes
 fs.writeFileSync(dropHelper,dropSource);
 const dropBuild=path.join(ed,'build-native-drop-helper.cjs');
 fs.writeFileSync(dropBuild,replace(fs.readFileSync(dropBuild,'utf8'),'../../tools/native-drop-probe/NativeDropProbe.cs','../../../tools/native-drop-probe/NativeDropProbe.cs'));
-for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','hotkey-keys.js','deckforge-dialog.js','fusion-press.js','icon-pack.cjs','builtin-iconpacks.json','fonts','ai','assets','bundled']){
+for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','hotkey-keys.js','deckforge-dialog.js','fusion-press.js','fonts','ai','assets','bundled']){
  const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
 }
 const root=path.join(__dirname,'../..'),manager=path.join(out,'fusion-manager');fs.mkdirSync(manager);
@@ -121,7 +121,6 @@ change('index.html',s=>{
  s=replace(s,'<p class="prototype-note">D200X 장치 확인 중 · 액션 실행은 아직 연결되지 않았습니다.</p>','');
  return s;
 });
-change('icon-pack.cjs',s=>{s=replace(s,'const MAX_ICONS=2500;','const MAX_ICONS=10000;');s=replace(s,"if(buffer.length>1024*1024)","if(buffer.length>4*1024*1024)");s=replace(s,'아이콘은 1~2500개만 지원합니다.','아이콘은 1~10000개만 지원합니다.');s=replace(s,"    name,version,\n    packageProfile:","    name,version,purpose:['fusion-original','fusion-basic','home-assistant'].includes(manifest.DeckForgePurpose)?manifest.DeckForgePurpose:'general',\n    packageProfile:");return s;});
 change('action-panel-icons.js',s=>replace(s,'["플러그인 · Home Assistant",["ha-toggle","ha-other"]]','["Home Assistant",["ha-toggle","ha-sensor","ha-other"]],["GitHub",["github-build","github-multi"]],["Fusion",["fusion-command"]]'));
 change('deck-core.js',s=>{s=replace(s,"const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];","const PLUGIN_ACTION_IDS=['ha-toggle','ha-sensor','ha-other','github-build','github-multi','fusion-command','sd-plugin'];");s=replace(s,"'ha-toggle':{entityId:''},","'ha-toggle':{entityId:'',linked:[],only:'both'},'ha-sensor':{entityId:'',sensorIds:[]},'ha-other':{entityId:'',service:''},'github-build':{repository:'',workflow:'',branch:'',label:''},'github-multi':{targets:[]},'fusion-command':{commandId:'',commandName:'',tooltip:''},");s=replace(s,"'previous','next','goto','profile','sleep','ha-toggle'];","'previous','next','goto','profile','sleep','ha-toggle','ha-sensor','ha-other','github-build','github-multi','fusion-command'];");return s;});
 change('deck-core.js',s=>s.replaceAll('image\\/png;base64','image\\/(?:png|gif);base64'));
