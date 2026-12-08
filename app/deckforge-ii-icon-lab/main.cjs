@@ -1,10 +1,12 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage,powerMonitor}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage,powerMonitor,utilityProcess}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
 const {gif}=require('./fixture.cjs');
-const {createDeviceHost,TestDeck,isConflictingApp,validateDisplayPolicy}=require('./device-host.cjs');
+const {createDeviceHost,TestDeck,isConflictingApp}=require('./device-host.cjs');
+const {validateDisplayPolicy}=require('./device-policy-ii.cjs');
+const {createDeviceHostProxy,DEVICE_WORKER_SERVICE}=require('./device-host-proxy-ii.cjs');
 const {createMarqueeEncoder}=require('./marquee-gif.cjs');
 const marqueeEncoder=createMarqueeEncoder((event,value)=>log(event,value));
 const {parseIconPack,parseIconFolder,readPacks,registerPack,removePack,exportIconImages,encodeStandardPack:encodeIconPack}=require('./icon-pack-ii.cjs');
@@ -22,7 +24,7 @@ const {createGitHub}=require('./github-host.cjs');
 const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
-let externalRuntime=null,externalPage=null,externalQuitReady=false,selfTestPluginPackage=null;
+let externalRuntime=null,externalPage=null,externalQuitReady=false,quitCleanupStarted=false,selfTestPluginPackage=null;
 let frontendApi=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host.cjs');
 const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);},(event,fields)=>{if(logFile)log('native-drop-'+event,fields);});
@@ -67,7 +69,8 @@ function saveStartup(v){
 }
 function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
 function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));});}
-function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)deviceHost.setPaused(!deviceHost.status().paused);}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)deviceHost.detach();else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
+function trayDeviceAction(action){void Promise.resolve().then(action).catch(e=>log('usb-tray-error',{message:String(e.message||e)}));}
+function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)trayDeviceAction(()=>deviceHost.setPaused(!deviceHost.status().paused));}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
 function createTray(){const icon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));if(icon.isEmpty())throw Error('트레이 아이콘 파일 오류');tray=new Tray(icon);tray.on('click',showEditor);updateTray();}
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
@@ -448,7 +451,10 @@ app.whenReady().then(async()=>{
  };
  const lockRecoveryFile=path.join(app.getPath('userData'),'lock-probe-recovery.flag');
  const lockRecovery={pending:()=>fs.existsSync(lockRecoveryFile),set:value=>{if(value)fs.writeFileSync(lockRecoveryFile,'LOCKSCREEN diagnostic recovery');else fs.rmSync(lockRecoveryFile,{force:true});}};
- deviceHost=createDeviceHost({send:sendUSB,log,displayPolicy,lockRecovery});
+ const deviceOptions={send:sendUSB,log,displayPolicy};
+ deviceHost=selfTest||process.env.DECKFORGE_II_HID_INPROCESS==='1'
+  ?createDeviceHost({...deviceOptions,lockRecovery})
+  :createDeviceHostProxy({...deviceOptions,lockRecoveryFile,fork:utilityProcess.fork.bind(utilityProcess)});
  handler('device-lock-probe-start',(delay,mode)=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeStart(delay,mode);});
  handler('device-lock-probe-unlock',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeUnlock();});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
@@ -505,10 +511,16 @@ app.whenReady().then(async()=>{
   });
   handler('device-sleep',()=>deviceHost.sleep());
  handler('device-display-info',()=>deviceHost.displayPolicy());
+ let displaySave=Promise.resolve();
  handler('device-display-save',value=>{
-  const next=validateDisplayPolicy(value),prior=deviceHost.displayPolicy(),tmp=displayFile+'.tmp';
-  try{fs.writeFileSync(tmp,JSON.stringify(next));deviceHost.setDisplayPolicy(next);fs.renameSync(tmp,displayFile);return next;}
-  catch(e){try{fs.rmSync(tmp,{force:true});deviceHost.setDisplayPolicy(prior);}catch{}throw e;}
+  const next=validateDisplayPolicy(value);
+  const save=displaySave.then(async()=>{
+   const prior=deviceHost.displayPolicy(),tmp=displayFile+'.tmp';
+   try{fs.writeFileSync(tmp,JSON.stringify(next));await deviceHost.setDisplayPolicy(next);fs.renameSync(tmp,displayFile);return next;}
+   catch(e){try{fs.rmSync(tmp,{force:true});await deviceHost.setDisplayPolicy(prior);}catch{}throw e;}
+  });
+  displaySave=save.catch(()=>{});
+  return save;
  });
  handler('device-brightness',value=>deviceHost.brightness(value));
  handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
@@ -608,11 +620,11 @@ app.whenReady().then(async()=>{
  win.on('closed',()=>nativeDropHost.stop());
  // Windows does not emit app.before-quit for system shutdown/restart/logoff.
  // Act only on the committed end-session event: a query can be cancelled.
- // The existing detach path writes the saved sleep timer synchronously before
- // closing HID. Do not delay Windows shutdown or start a new USB connection.
+ // Dispatch immediately. In isolated mode the worker writes the saved
+ // sleep timer before releasing HID, without holding up Windows shutdown.
  if(process.platform==='win32')win.on('session-end',()=>{
   quitting=true;
-  try{deviceHost?.detach();log('windows-session-end',{displayPolicy:deviceHost?.displayPolicy()});}
+  try{if(deviceHost?.close)void deviceHost.close();else deviceHost?.detach();log('windows-session-end',{displayPolicy:deviceHost?.displayPolicy()});}
   catch(e){log('windows-session-end-error',{message:String(e.message||e)});}
  });
  win.webContents.on('render-process-gone',()=>nativeDropHost.stop());
@@ -2245,11 +2257,26 @@ app.whenReady().then(async()=>{
   log('self-test-pass');windowsAction?.close();app.exit(0);
  }
 }).catch(e=>{console.error(e);if(logFile)log('fatal',{message:String(e.stack||e)});app.exit(1);});
+app.on('child-process-gone',(_event,details)=>{
+ if(details.name===DEVICE_WORKER_SERVICE)log('usb-worker-process-gone',{reason:details.reason,code:details.exitCode});
+});
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
  require('./sysstats-ii.cjs').stop(true);
  frontendApi?.close();frontendApi=null;
  nativeDropHost.stop();
- if(externalRuntime&&!externalQuitReady){event.preventDefault();if(!quitting){quitting=true;deviceHost?.detach();void externalRuntime.close().catch(e=>log('external-close-error',{message:String(e.message||e)})).finally(()=>{externalQuitReady=true;app.quit();});}return;}
- marqueeEncoder.clear();quitting=true;windowsAction?.close();colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();deviceHost?.detach();clearInterval(metrics);stopSDK();});
+ if((externalRuntime||deviceHost?.close)&&!externalQuitReady){
+  event.preventDefault();
+  if(!quitCleanupStarted){
+   quitCleanupStarted=quitting=true;
+   const usbClose=deviceHost?.close?deviceHost.close():deviceHost?.detach();
+   void Promise.allSettled([usbClose,externalRuntime?.close()]).then(([usb,external])=>{
+    if(usb.status==='rejected')log('usb-close-error',{message:String(usb.reason)});
+    if(external.status==='rejected')log('external-close-error',{message:String(external.reason)});
+    externalQuitReady=true;app.quit();
+   });
+  }
+  return;
+ }
+ marqueeEncoder.clear();quitting=true;windowsAction?.close();colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();if(!deviceHost?.close)deviceHost?.detach();clearInterval(metrics);stopSDK();});

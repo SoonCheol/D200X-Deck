@@ -1,7 +1,6 @@
 'use strict';
 const {execFile}=require('node:child_process');
-const {D200XTransport}=require('./editor/transport.cjs');
-const {Deck}=require('./lib/deck.js');
+const {validateDisplayPolicy}=require('./device-policy-ii.cjs');
 const {installSleepTrace}=require('./sleep-trace-ii.cjs');
 const {EventEmitter}=require('node:events');
 const {buildPage,buildKeyUpdate}=require('./page-ii.cjs');
@@ -16,11 +15,6 @@ function conflictingApps(){
   if(err)return reject(err);
   resolve(out.split(/\r?\n/).map(s=>/^"([^"]+)"/.exec(s)?.[1]).filter(isConflictingApp));
  }));
-}
-const DISPLAY_IDLE=[0,60,300,600,1800,3600],DISPLAY_DETACH=[0,1,30,60,300,600];
-function validateDisplayPolicy(v){
- if(!DISPLAY_IDLE.includes(v?.idleSeconds)||!DISPLAY_DETACH.includes(v?.detachSeconds))throw Error('화면 절전 설정 오류');
- return {idleSeconds:v.idleSeconds,detachSeconds:v.detachSeconds};
 }
 function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSeconds:0,detachSeconds:0},lockRecovery=null}){
  let policy=validateDisplayPolicy(displayPolicy),idleTimer=null,trace=null;
@@ -90,7 +84,8 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   const mine=++generation;attaching=true;paused=false;send('status',status());
   try{if(!fakeDeck){const conflicts=await check();if(mine!==generation)return status();if(conflicts.length)throw Error('먼저 기존 DeckForge 및 Ulanzi Studio를 종료하세요: '+conflicts.join(', '));}}catch(e){if(mine===generation)detach(String(e.message||e));throw e;}
   if(mine!==generation)return status();attaching=false;
-  const deck=fakeDeck||new Deck();
+  const {D200XTransport}=require('./editor/transport.cjs');
+  const deck=fakeDeck||new (require('./lib/deck.js').Deck)();
   if(!fakeDeck){deck._wideMode='blank';deck._clockMs=0;const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
   const t=new D200XTransport({deck,directImages:true,guardWakeInput:true,buildPage,buildKeyUpdate});transport=t;
   if(!fakeDeck)trace=installSleepTrace(t,log,mine);
