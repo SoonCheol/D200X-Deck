@@ -22,7 +22,7 @@ function installSleepTrace(t,log,generation){
   record('rx',{bytes:data.length,head:data.subarray(0,infoHeader?8+id:16).toString('hex'),decoded:!!frame,cmd:frame?.cmd,proto:frame?.proto,payloadBytes:frame?.payload.length,...(key?{keyBytes:frame.payload.subarray(0,4).toString('hex')}:{})});
  });
  d._iiTraceTx=protect((cmd,proto,payload,reports)=>{
-  if(cmd!==0||!(proto===26||active()))return;
+  if(cmd!==0||!([0x0f,0x10,26].includes(proto)||active()))return;
   // Header only for images; sleep payload is ASCII decimal.
   record('tx-frame',{cmd,proto,payloadBytes:payload.length,reports:reports.length,head:reports[0]?.subarray(0,proto===26?16:9).toString('hex'),...(proto===26?{secondsText:payload.toString('ascii')}:{})});
  });
@@ -36,7 +36,7 @@ function installSleepTrace(t,log,generation){
    catch(error){if(observed)record(name+':error',{...fields,error:String(error?.name||'Error')});throw error;}
   };
  }
- wrap(d,'sendFrame',(cmd,proto)=>cmd===0&&(proto===26||active()),(cmd,proto,payload)=>({cmd,proto,payloadBytes:payload?.length||0,...(cmd===0&&proto===26?{secondsText:payload?.toString('ascii')}: {})}));
+ wrap(d,'sendFrame',(cmd,proto)=>cmd===0&&([0x0f,0x10,26].includes(proto)||active()),(cmd,proto,payload)=>({cmd,proto,payloadBytes:payload?.length||0,...(cmd===0&&proto===26?{secondsText:payload?.toString('ascii')}: {})}));
  wrap(d,'_status',()=>true,(connected,message)=>({reportedConnected:!!connected,message:String(message||'').slice(0,240)}));
  wrap(t,'sleepDisplay',()=>true,()=>({alreadySleeping:t.sleeping}),true);
  wrap(t,'wakeDisplay',()=>true,()=>({alreadyAwake:!t.sleeping}),true);

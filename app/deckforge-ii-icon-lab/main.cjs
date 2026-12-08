@@ -447,7 +447,11 @@ app.whenReady().then(async()=>{
   }
   if(win&&!win.isDestroyed())win.webContents.send('ii:usb-'+event,value);
  };
- deviceHost=createDeviceHost({send:sendUSB,log,displayPolicy});
+ const lockRecoveryFile=path.join(app.getPath('userData'),'lock-probe-recovery.flag');
+ const lockRecovery={pending:()=>fs.existsSync(lockRecoveryFile),set:value=>{if(value)fs.writeFileSync(lockRecoveryFile,'LOCKSCREEN diagnostic recovery');else fs.rmSync(lockRecoveryFile,{force:true});}};
+ deviceHost=createDeviceHost({send:sendUSB,log,displayPolicy,lockRecovery});
+ handler('device-lock-probe-start',delay=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeStart(delay);});
+ handler('device-lock-probe-unlock',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeUnlock();});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
  handler('device-disconnect',()=>deviceHost.detach());
  handler('device-status',()=>{const value=deviceHost.status();traceUSBStatus('status-query',value);return value;});
@@ -1547,6 +1551,47 @@ app.whenReady().then(async()=>{
    try{assert.equal(sleepDeck.sleepTimes.at(-1),0);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.equal(sleepDeck.sleepTimes.at(-1),0);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}
    finally{sleepHost.detach();}
    assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection reset, manual sleep/wake, normal disconnect delay, invalid policy rejected');
+
+   // Diagnostic-only lock/unlock uses the existing generic wire path.
+   for(const proto of [0x0f,0x10]){
+    const reports=require('./d200x-wire-adapter-ii.cjs').reports(0,proto,Buffer.alloc(0));
+    assert.equal(reports.length,1);assert.equal(reports[0].length,1025);
+    assert.equal(reports[0].subarray(0,9).toString('hex'),proto===0x0f?'007c7c000f00000000':'007c7c001000000000');
+    assert(reports[0].subarray(9).every(b=>b===0));
+   }
+   const probeFrames=[],probeEvents=[];let probeMarker=false;
+   const markerIO={pending:()=>probeMarker,set:v=>{probeMarker=v;}};
+   const makeProbeDeck=()=>{const d=new TestDeck();d.sendFrame=(cmd,proto,payload)=>probeFrames.push([cmd,proto,payload?.length||0]);return d;};
+   const probeHost=createDeviceHost({send:(event,value)=>probeEvents.push({event,value}),log:()=>{},displayPolicy:{idleSeconds:0,detachSeconds:30},lockRecovery:markerIO});
+   const probeDeck=makeProbeDeck(),probePng=await run("window.renderDeckKeyImage(null,0,false)"),probeWide=await run("window.renderDeckKeyImage(null,13,false)");
+   const probeImages=Array.from({length:14},(_,index)=>({index,png:index===13?probeWide:probePng,format:'png'}));
+   const probeWait=async fn=>{for(let i=0;i<120&&!fn();i++)await wait(25);assert(fn(),'lock probe sync timeout');};
+   await probeHost.attach(probeDeck);
+   try{
+    probeHost.sync(probeImages,'blank',false,'lock-probe-initial');await probeWait(()=>!probeHost.status().inputSuspended);
+    assert.throws(()=>probeHost.lockProbeStart(5));
+    assert.deepEqual(probeHost.lockProbeStart(50),{timeoutMs:15000,delayMs:50});
+    assert.equal(probeMarker,true);assert.deepEqual(probeFrames.at(-1),[0,0x0f,0]);assert(probeHost.status().inputSuspended);
+    assert.throws(()=>probeHost.brightness(50));assert.throws(()=>probeHost.sleep());
+    probeEvents.length=0;
+    probeDeck.emit('key',{kind:1,index:0,state:1,pressed:true});probeDeck.emit('key',{kind:1,index:0,state:0,pressed:false});
+    probeDeck.emit('key',{kind:1,index:17,state:2,pressed:false,knob:true});
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,0);
+    assert.deepEqual(probeFrames.at(-1),[0,0x0f,0]);
+    const pageCount=probeDeck.pages.length;
+    probeHost.sync(probeImages,'blank',false,'lock-probe-latest');assert.equal(probeDeck.pages.length,pageCount);
+    assert.equal(probeHost.lockProbeUnlock(),true);assert.equal(probeMarker,false);assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);assert(probeHost.status().inputSuspended);
+    await probeWait(()=>!probeHost.status().inputSuspended);
+    assert(probeDeck.pages.length>pageCount);
+    assert.equal(probeEvents.filter(e=>e.event==='synced').at(-1).value.pageToken,'lock-probe-latest');
+    probeDeck.emit('key',{kind:1,index:0,state:1,pressed:true});probeDeck.emit('key',{kind:1,index:0,state:0,pressed:false});
+    assert.equal(probeEvents.filter(e=>e.event==='key').length,2);
+    probeHost.lockProbeStart(0);probeHost.detach();assert.equal(probeMarker,true);assert.equal(probeDeck.sleepTimes.at(-1),30);
+   }finally{probeHost.detach();}
+   const recoveryDeck=makeProbeDeck(),recoveryHost=createDeviceHost({send:()=>{},log:()=>{},lockRecovery:markerIO});
+   try{await recoveryHost.attach(recoveryDeck);assert.equal(probeMarker,false);assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);assert.equal(recoveryDeck.sleepTimes.at(-1),0);}finally{recoveryHost.detach();}
+   console.log('II_LOCK_PROBE_OK: generic empty frames, blocked input, latest page, detach marker, reconnect unlock');
+
    if(process.platform==='win32'){
     // Exercise the actual main-window event handler with an isolated fake HID.
     // No OS shutdown, no real USB, no mutation of the running editor's host.

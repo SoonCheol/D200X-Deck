@@ -60,6 +60,11 @@ window.IISettings={
     displayGroup.append(element('h4','화면 및 절전'),idleLabel,detachLabel,element('p','기기 재연결 시 화면 켜기. 연결 해제 후 절전은 기기 자체 타이머를 사용합니다.','hint'),rowButtons(button('기본값',()=>{idle.value=detach.value='0';displayMsg.textContent='적용을 누르면 저장됩니다.';}),saveDisplay),displayMsg);panel.append(displayGroup);
     idle.disabled=detach.disabled=saveDisplay.disabled=true;
     try{const p=await window.deckBridge.deviceDisplayInfo();idle.value=String(p.idleSeconds);detach.value=String(p.detachSeconds);idle.disabled=detach.disabled=saveDisplay.disabled=false;}catch(e){displayMsg.textContent=String(e.message||e);}
+    const probeGroup=element('div',null,'ii-settings-group'),probeMsg=element('p','','hint'),probeDelay=element('select');
+    probeDelay.add(new Option('해제 직후 복원','0'));probeDelay.add(new Option('해제 50ms 후 복원','50'));probeDelay.value='50';
+    const startProbe=button('잠금 진단 (15초)',()=>void operation(async()=>{try{const r=await window.deckBridge.lockProbeStart(Number(probeDelay.value));probeMsg.textContent='잠금 명령 전송 · '+r.timeoutMs/1000+'초 내 버튼/노브 시험 · 자동 복원 예정';}catch(e){probeMsg.textContent=String(e.message||e);}}));
+    const unlockProbe=button('지금 잠금 해제',()=>void operation(async()=>{try{await window.deckBridge.lockProbeUnlock();probeMsg.textContent='잠금 해제 및 화면 복원 요청';}catch(e){probeMsg.textContent=String(e.message||e);}}));
+    probeGroup.append(element('h4','화면 잠금 진단 (임시)'),element('p','기존 절전과 별도 시험입니다. 15초 동안 버튼/노브 입력은 실행되지 않고 기록됩니다. 종료 또는 USB 분리 후에는 재연결하여 복원하세요.','hint'),probeDelay,rowButtons(startProbe,unlockProbe),probeMsg);panel.append(probeGroup);
     await operation(refresh);return;
    }
    if(id==='profiles'){
