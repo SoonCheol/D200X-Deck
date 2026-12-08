@@ -1,10 +1,16 @@
 'use strict';
-// Independent runtime resolver. Existing editor catalog is a test oracle only.
+// II-owned common catalog for runtime, browser capture and external bridge.
+(function(root,make){
+  const api=make();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.DeckHotkeys=api;
+})(globalThis,function(){
 const modifierNames = new Map(Object.entries({ctrl:'Ctrl',control:'Ctrl',alt:'Alt',shift:'Shift',win:'Win',meta:'Win',os:'Win'}));
 const modifierVK = {Ctrl:17,Alt:18,Shift:16,Win:91};
-const catalog = new Map();
+const catalog = new Map(), byId = new Map();
 function register(id, label, vk, extended=false, scan=0, category='', aliases=[]) {
   const entry = Object.freeze({id,label,vk,extended,scan,category});
+  byId.set(id,entry);
   for (const name of [id,...aliases]) catalog.set(name.toLowerCase(),entry);
 }
 // Windows virtual-key identities; distinguish extended navigation and keypad Enter.
@@ -36,6 +42,43 @@ for (const [id,symbol,vk,extra=[]] of [
   ['Backslash','\\',220],['BracketRight',']',221],['Quote',"'",222]
 ]) register(id,symbol,vk,false,0,'기호',[symbol,...extra]);
 
+// Explicit presentation order preserves the II inspector's existing optgroups.
+const order=Object.keys(modifierVK);
+const specialOrder='PrintScreen PageUp PageDown Home End Insert Delete Left Up Right Down Enter Space Tab Escape Backspace Pause ScrollLock CapsLock NumLock ContextMenu'.split(' ');
+const keypadOrder=[...Array.from({length:10},(_,i)=>'Numpad'+i),...'Add Subtract Multiply Divide Decimal Enter'.split(' ').map(n=>'Numpad'+n)];
+const functionOrder=Array.from({length:24},(_,i)=>'F'+(i+1));
+const letters=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],digits=[...'0123456789'];
+const symbolOrder='Minus Plus BracketLeft BracketRight Backslash Semicolon Quote Comma Period Slash Backquote'.split(' ');
+const groups=[
+  {label:'특수 키',keys:[...specialOrder,...keypadOrder].map(id=>byId.get(id))},
+  {label:'기능 키',keys:functionOrder.map(id=>byId.get(id))},
+  {label:'문자·숫자·기호',keys:[...letters,...digits,...symbolOrder].map(id=>byId.get(id))}
+];
+const browserCodes=new Map();
+for(const id of [...specialOrder,...keypadOrder,...functionOrder])browserCodes.set(id,id);
+for(const id of ['Left','Up','Right','Down'])browserCodes.set('Arrow'+id,id);
+for(const id of letters)browserCodes.set('Key'+id,id);
+for(const id of digits)browserCodes.set('Digit'+id,id);
+for(const id of symbolOrder)browserCodes.set(id==='Plus'?'Equal':id,id);
+function format(selected,key){
+  const tokens=order.filter(name=>selected.includes(name));
+  if(key)tokens.push(key);
+  return tokens.join('+');
+}
+function capture(event){
+  const fallback=event.key===' '?'Space':String(event.key||'');
+  const id=browserCodes.get(event.code)||catalog.get(fallback.toLowerCase())?.id;
+  if(!id)return '';
+  const active=order.filter((name,i)=>event[['ctrlKey','altKey','shiftKey','metaKey'][i]]);
+  return format(active,id);
+}
+function matchPreset(combo,presets){
+  const normalized=canonical(combo);
+  if(!normalized)return '';
+  for(const id of Object.keys(presets))if(canonical(presets[id])===normalized)return id;
+  return '';
+}
+
 function parse(combo) {
   if (typeof combo!=='string'||combo.length>60) return null;
   // Keep the historical treatment of empty separators and modifier ordering.
@@ -64,10 +107,35 @@ function resolveHotkey(combo) {
 }
 function canonical(combo) {
   const result=parse(combo);
-  return result?[...Object.keys(modifierVK).filter(name=>result.mods.includes(name)),result.key.id].join('+'):'';
+  return result?format(result.mods,result.key.id):'';
 }
 function display(combo) {
   const result=parse(combo);
   return result?[...Object.keys(modifierVK).filter(name=>result.mods.includes(name)),result.key.label].join(' + '):String(combo||'');
 }
-module.exports=Object.freeze({parse,resolveHotkey,canonical,display});
+// Preserve existing user-facing Windows shortcut advisory strings as data.
+const noticeRows=[
+ ['Win+A','빠른 설정'],['Win+B','시스템 트레이'],['Win+D','바탕화면 표시'],['Win+E','파일 탐색기'],
+ ['Win+G','게임 바'],['Win+H','음성 입력'],['Win+I','Windows 설정'],['Win+K','무선 디스플레이 연결'],
+ ['Win+L','화면 잠금 (Windows 보호 조합)'],['Win+M','모든 창 최소화'],['Win+N','알림 센터 및 달력'],
+ ['Win+P','디스플레이 출력 선택'],['Win+R','실행 창'],['Win+S','검색'],['Win+T','작업 표시줄 앱 순환'],
+ ['Win+U','접근성 설정'],['Win+V','클립보드 기록'],['Win+W','위젯'],['Win+X','빠른 링크 메뉴'],
+ ['Win+Z','스냅 레이아웃'],['Win+Period','이모지 및 특수문자'],['Win+Tab','작업 보기'],
+ ['Win+Pause','시스템 정보'],['Win+PrintScreen','전체 화면 캡처 후 저장'],
+ ['Win+Up','창 최대화'],['Win+Down','창 복원·최소화'],['Win+Left','창 왼쪽 배치'],['Win+Right','창 오른쪽 배치'],
+ ...digits.map(id=>['Win+'+id,'작업 표시줄 앱']),
+ ['Alt+Tab','창 전환'],['Alt+Shift+Tab','역순 창 전환'],['Ctrl+Alt+Tab','창 전환 목록'],
+ ['Ctrl+Shift+Escape','작업 관리자'],['Ctrl+Alt+Delete','보안 화면 · 일반 키 전송으로는 실행되지 않음'],
+ ['Win+Shift+S','화면 영역 캡처'],['Win+Shift+Left','왼쪽 모니터로 이동'],['Win+Shift+Right','오른쪽 모니터로 이동'],
+ ['Win+Ctrl+D','가상 데스크톱 추가'],['Win+Ctrl+F4','가상 데스크톱 닫기'],['Win+Ctrl+Left','이전 가상 데스크톱'],
+ ['Win+Ctrl+Right','다음 가상 데스크톱'],['Win+Shift+M','최소화된 창 복원'],
+ ['Win+Ctrl+Shift+B','그래픽 드라이버 재설정'],['Win+Space','입력 언어 전환'],
+ ['Alt+PrintScreen','활성 창 캡처'],['PrintScreen','화면 캡처 (Windows 설정에 따름)']
+];
+const notices=new Map(noticeRows.map(([combo,label])=>[canonical(combo),'Windows 전역 단축키 · '+label]));
+function advisory(combo,presets){
+  if(matchPreset(combo,presets||{}))return '';
+  return notices.get(canonical(combo))||'';
+}
+return Object.freeze({order,groups,parse,format,resolveHotkey,resolve:resolveHotkey,canonical,display,capture,matchPreset,advisory});
+});

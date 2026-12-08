@@ -68,9 +68,11 @@ dropSource=replace(dropSource,"      Inspect.SelfTest();","      Inspect.SelfTes
 fs.writeFileSync(dropHelper,dropSource);
 const dropBuild=path.join(ed,'build-native-drop-helper.cjs');
 fs.writeFileSync(dropBuild,replace(fs.readFileSync(dropBuild,'utf8'),'../../tools/native-drop-probe/NativeDropProbe.cs','../../../tools/native-drop-probe/NativeDropProbe.cs'));
-for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','hotkey-keys.js','deckforge-dialog.js','fusion-press.js','fonts','ai','assets','bundled']){
+for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','deckforge-dialog.js','fusion-press.js','fonts','ai','assets','bundled']){
  const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
 }
+// Browser script and CommonJS runtime are byte-identical copies of the II catalog.
+fs.copyFileSync(path.join(out,'hotkeys-ii.cjs'),path.join(ed,'hotkeys-ii.js'));
 const root=path.join(__dirname,'../..'),manager=path.join(out,'fusion-manager');fs.mkdirSync(manager);
 for(const n of ['main.cjs','preload.cjs','index.html','renderer.js','menu-tree.cjs','command-curation.cjs','fusion-language-catalog.cjs','HELP.md','fusion-command-english-names-v1.json'])fs.copyFileSync(path.join(root,'tools/fusion-manager',n),path.join(manager,n));
 for(const n of ['fusion-command-catalog-final.json','fusion-menu-catalog.json','fusion-ui-inventory.py'])fs.copyFileSync(path.join(root,'tools/fusion-mcp',n),path.join(manager,n));
@@ -111,6 +113,7 @@ function change(file,fn){const p=path.join(ed,file);fs.writeFileSync(p,fn(fs.rea
 function replace(s,a,b){if(!s.includes(a))throw Error('UI integration anchor missing: '+a.slice(0,120));return s.replace(a,b);}
 function span(s,a,b,next){const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('UI integration span missing: '+a);return s.slice(0,i)+next+'\n'+s.slice(j);}
 change('index.html',s=>{
+ s=replace(s,'<script src="./hotkey-keys.js" defer></script>','<script src="./hotkeys-ii.js" defer></script>');
  s=replace(s,'<title>DeckForge — D200X 편집기</title>','<title>DeckForge II '+require('./package.json').version+' Beta</title>');
  s=replace(s,'<script src="./editor.js" defer></script>','<link rel="stylesheet" href="../lab.css"><script src="../color-ui.js" defer></script><script src="../view.js" defer></script><script src="../press-engine.js" defer></script><script src="../settings-ui.js" defer></script><script src="../github-ui.js" defer></script><script src="../marquee-test.js" defer></script><script src="../fusion-ui.js" defer></script><script src="../action-lab.js" defer></script><script src="../library-window.js" defer></script><script src="../window-chrome.js" defer></script><script src="./editor.js" defer></script>');
  s=replace(s,'<script src="./ai-launch.js" defer></script>','');

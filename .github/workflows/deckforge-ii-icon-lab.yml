@@ -41,6 +41,10 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/d200x-wire-ii.test.cjs app/deckforge-ii-icon-lab/d200x-wire-adapter-ii.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Verify staged II hotkey catalog and dependent adapters
+        env:
+          DF_II_HOTKEY_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/hotkeys-ii.test.cjs app/deckforge-ii-icon-lab/windows-action-adapter-ii.test.cjs app/deckforge-ii-icon-lab/text-edit-menu.test.cjs
       - name: Verify staged II wire codec
         env:
           DF_II_WIRE_STAGE: app/deckforge-ii-lab-build
