@@ -39,6 +39,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/windows-dispatch.test.cjs
       - name: Verify independent II wire codec
         run: node --test app/deckforge-ii-icon-lab/d200x-wire-ii.test.cjs app/deckforge-ii-icon-lab/d200x-wire-adapter-ii.test.cjs
+      - name: Verify independent II device constants
+        run: node --test app/deckforge-ii-icon-lab/constants-ii.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
       - name: Verify staged II hotkey catalog and dependent adapters
@@ -130,6 +132,10 @@ jobs:
       - name: Install isolated dependencies
         working-directory: app/deckforge-ii-lab-build
         run: npm install --omit=dev --no-audit --no-fund
+      - name: Verify staged II device constants and actual page packing
+        env:
+          DF_II_CONSTANTS_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/constants-ii.test.cjs
       - name: Verify independent II icon pack management
         shell: pwsh
         run: |

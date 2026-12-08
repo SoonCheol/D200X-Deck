@@ -1053,7 +1053,7 @@ app.whenReady().then(async()=>{
    try{
     const slot=await run(`(()=>{const i=state.selected,a=currentPage()[i];if(a?.type!=='ha-toggle')throw Error('missing saved HA switch');const art=color=>{const c=document.createElement('canvas');c.width=c.height=196;const x=c.getContext('2d');x.fillStyle=color;x.fillRect(0,0,196,196);return {kind:'file',value:c.toDataURL('image/png')};};a.settings.sdkStateIcons={off:art('#bb2222'),on:art('#22bb22')};inspectorSession=null;persist();render();return i;})()`);
     assert(Number.isInteger(slot)&&slot>=0&&slot<13);
-    const {COLUMNS}=require('./lib/constants');const zipSlot=(slot%COLUMNS)+'_'+Math.floor(slot/COLUMNS);
+    const {COLUMNS}=require('./constants-ii.cjs');const zipSlot=(slot%COLUMNS)+'_'+Math.floor(slot/COLUMNS);
     const readFrame=async(expected,base)=>{
      for(let i=0;i<100;i++){
       for(const bytes of [...haTestDeck.pages.slice(base.pages),...haTestDeck.keys.slice(base.keys)]){

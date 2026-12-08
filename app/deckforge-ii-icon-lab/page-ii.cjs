@@ -1,6 +1,6 @@
 'use strict';
 const JSZip=require('jszip'),{randomUUID}=require('node:crypto');
-const {DEFAULT_FONT,COLUMNS,WIDE_INDEX,WIDE_SLOT}=require('./lib/constants');
+const {DEFAULT_FONT,COLUMNS,WIDE_INDEX,WIDE_SLOT}=require('./constants-ii.cjs');
 const MODES={stats:0,clock:1,blank:2};
 async function pack(items,mode){
  const zip=new JSZip(),manifest={},nonce=randomUUID().replace(/-/g,'');zip.file('Images/','');
