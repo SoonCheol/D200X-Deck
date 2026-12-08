@@ -91,6 +91,7 @@ if(stage){
  test('actual staged Transport preserves wide PAGE, large KEY, keepalive, sleep and wake gates',async()=>{
   reset();let now=100000;const d=deckBlank(),events=[],page=fixture(2041),key=fixture(300001);
   const t=new D200XTransport({deck:d,directImages:true,guardWakeInput:true,now:()=>now,buildPage:async()=>page,buildKeyUpdate:async()=>key});t.on('key',v=>events.push(v));
+  const trace=[];require(path.join(stage,'sleep-trace-ii.cjs')).installSleepTrace(t,(kind,fields)=>trace.push({kind,...fields}),1);
   try{
    await t.connect();const a=images();history=[];t.schedule(a,'blank',false,'a');await until(()=>!t.inFlight&&!t.pending);
    assert.deepEqual(history,[...oldReports(6,Buffer.from('2|0|0|00:00:00|0')),...oldReports(1,page),...oldReports(6,Buffer.from('2|0|0|00:00:00|0'))]);assert.equal(t.inputSuspended,false);
@@ -98,11 +99,20 @@ if(stage){
    const c=b.map(v=>v.index===13?{...v,png:Buffer.from([13,1])}:v);history=[];t.schedule(c,'blank',false,'a');await until(()=>!t.inFlight&&!t.pending);assert.deepEqual(codes(),[6,1,6]);
    assert.throws(()=>t.setSafeBrightness(19));assert.equal(t.setSafeBrightness(20),20);history=[];now+=4999;t.tick();assert.equal(history.length,0);now++;t.tick();assert.deepEqual(codes(),[10,6]);
    t.sleepDisplay();assert.equal(t.sleeping,true);assert.equal(t.inputSuspended,true);history=[];now+=5000;t.tick();assert.equal(history.length,0);
+   d.device.emit('data',Buffer.from([0,0x7c,0x7c,1,1,4,0,0,0,1]));
+   assert.equal(t.sleeping,true);assert.ok(trace.some(x=>x.event==='rx'&&x.decoded===false));
    const latest=c.map(v=>v.index===2?{...v,png:Buffer.from([2,9])}:v);t.schedule(latest,'blank',false,'latest');
    deliver(d,0x0101,Buffer.from([1,0,0,1]));assert.equal(events.length,0);
    await until(()=>!t.inFlight&&!t.pending);assert.equal(t.currentImages,latest);assert.equal(t.inputSuspended,false);assert.ok(codes().includes(1));assert.equal(t.sleeping,false);
    deliver(d,0x0101,Buffer.from([1,0,0,0]));assert.equal(events.length,0);deliver(d,0x0101,Buffer.from([1,0,0,1]));deliver(d,0x0101,Buffer.from([1,0,0,0]));assert.equal(events.length,2);
    history=[];d.setSleepTime(1);assert.equal(codes()[0],26);
+   assert.ok(trace.some(x=>x.event==='tx-frame'&&x.proto===26&&x.secondsText==='1'&&x.head===history[0].subarray(0,16).toString('hex')));
+   assert.ok(trace.some(x=>x.event==='tx-frame'&&x.proto===26&&x.secondsText==='0'));
+   assert.ok(trace.some(x=>x.event==='deck-key'&&x.sleeping&&x.pressed));
+   assert.ok(trace.some(x=>x.event==='wakeDisplay:before'&&x.sleeping));
+   assert.ok(trace.some(x=>x.event==='completedSync:after'&&!x.inputSuspended));
+   assert.ok(trace.some(x=>x.event==='transport-key'&&x.pressed));
+   assert.ok(trace.every(x=>x.kind==='usb-sleep-trace'));
   }finally{t.stop();}
   assert.ok(opened.every(h=>h.closed));
  });

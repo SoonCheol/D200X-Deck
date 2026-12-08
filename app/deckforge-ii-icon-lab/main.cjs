@@ -436,7 +436,10 @@ app.whenReady().then(async()=>{
  handler('external-inspector',(slot,id)=>external().inspector(slot,id));
  handler('external-preview',(slot,id,gesture)=>external().preview(slot,id,gesture));
  handler('frontend-external-key',(token,slot,id,phase)=>external().frontendKey(token,slot,id,phase));
+ const {statusFields}=require('./sleep-trace-ii.cjs');
+ const traceUSBStatus=(event,value)=>{try{log('usb-sleep-trace',{event,...statusFields(value)});}catch{}};
  const sendUSB=(event,value)=>{
+  if(event==='status')traceUSBStatus('status-publish',value);
   if(event==='status'){externalRuntime?.status(value);updateTray();}
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
   if(event==='key'&&externalPage!==null&&externalRuntime){
@@ -447,7 +450,7 @@ app.whenReady().then(async()=>{
  deviceHost=createDeviceHost({send:sendUSB,log,displayPolicy});
  handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
  handler('device-disconnect',()=>deviceHost.detach());
- handler('device-status',()=>deviceHost.status());
+ handler('device-status',()=>{const value=deviceHost.status();traceUSBStatus('status-query',value);return value;});
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
  let unsavedRevealTask=null;

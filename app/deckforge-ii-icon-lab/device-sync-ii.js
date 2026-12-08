@@ -58,6 +58,7 @@
         ? (status?.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨')
         : 'D200X 미연결 — ' + (status?.message || 'USB 장치를 찾을 수 없습니다.');
     }
+    try{void bridge.labLog({event:'usb-sleep-trace',stage:'renderer-status',connected:online,enabled:!!status?.enabled,paused:!!status?.paused,inputSuspended:!!status?.inputSuspended,inputPaused,tooltip:statusNode?.title||'',message:String(status?.message||'')}).catch(()=>{});}catch{}
     text(online
       ? (status?.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨 · 화면 동기화')
       : 'D200X 미연결 · ' + (status?.message || '장치 확인 중'));

@@ -2,6 +2,7 @@
 const {execFile}=require('node:child_process');
 const {D200XTransport}=require('./editor/transport.cjs');
 const {Deck}=require('./lib/deck.js');
+const {installSleepTrace}=require('./sleep-trace-ii.cjs');
 const {EventEmitter}=require('node:events');
 const {buildPage,buildKeyUpdate}=require('./page-ii.cjs');
 // Exempt only the known non-USB color helper.
@@ -21,11 +22,11 @@ function validateDisplayPolicy(v){
  return {idleSeconds:v.idleSeconds,detachSeconds:v.detachSeconds};
 }
 function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSeconds:0,detachSeconds:0}}){
- let policy=validateDisplayPolicy(displayPolicy),idleTimer=null;
+ let policy=validateDisplayPolicy(displayPolicy),idleTimer=null,trace=null;
  function clearIdle(){clearTimeout(idleTimer);idleTimer=null;}
  function armIdle(t){
   clearIdle();if(transport!==t||!t.deck.connected||t.sleeping||!policy.idleSeconds)return;
-  idleTimer=setTimeout(()=>{idleTimer=null;if(transport!==t||!t.deck.connected)return;try{t.sleepDisplay();}catch(e){log('usb-sleep-error',{message:String(e.message||e)});}},policy.idleSeconds*1000);
+  idleTimer=setTimeout(()=>{idleTimer=null;if(transport!==t||!t.deck.connected)return;try{trace?.('idle-fired',{idleSeconds:policy.idleSeconds});t.sleepDisplay();}catch(e){log('usb-sleep-error',{message:String(e.message||e)});}},policy.idleSeconds*1000);
  }
  function applyConnectedPolicy(t){
   if(!t.deck.connected)return;
@@ -34,18 +35,20 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
  }
  function setDisplayPolicy(v){
   const next=validateDisplayPolicy(v);policy=next;
+  trace?.('display-policy',{...next});
   clearIdle();if(transport?.deck.connected)applyConnectedPolicy(transport);return {...policy};
  }
  let transport=null,monitor=null,generation=0,checking=false,paused=false,attaching=false;
  const status=()=>transport?{...transport.deck.status(),enabled:true,paused,inputSuspended:transport.inputSuspended,brightness:transport.brightness}:{connected:false,message:attaching?'연결 준비 중':'연결 버튼을 누르세요.',enabled:attaching,paused:false};
  function detach(message='연결 해제'){
   ++generation;attaching=false;paused=false;clearInterval(monitor);monitor=null;clearIdle();
-  const old=transport;transport=null;
+  const old=transport,oldTrace=trace;transport=null;trace=null;
+  oldTrace?.('detach-before',{detachSeconds:policy.detachSeconds,normal:message==='연결 해제'});
   // Only a requested normal stop may set firmware sleep before releasing HID.
   if(old?.deck.connected&&message==='연결 해제'){
    try{old.deck.setSleepTime(policy.detachSeconds);log('usb-detach-sleep',{seconds:policy.detachSeconds});}catch(e){log('usb-detach-sleep-error',{message:String(e.message||e)});}
   }
-  old?.stop();log('usb-detach',{message});send('status',{connected:false,message,enabled:false});
+  old?.stop();oldTrace?.('detach-after');log('usb-detach',{message});send('status',{connected:false,message,enabled:false});
  }
  async function attach(fakeDeck=null){
   if(transport||attaching)return status();
@@ -55,6 +58,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   const deck=fakeDeck||new Deck();
   if(!fakeDeck){deck._wideMode='blank';deck._clockMs=0;const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
   const t=new D200XTransport({deck,directImages:true,guardWakeInput:true,buildPage,buildKeyUpdate});transport=t;
+  if(!fakeDeck)trace=installSleepTrace(t,log,mine);
   for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;log('usb-'+event,typeof value==='object'?value:{message:value});send(event,event==='status'?{...value,enabled:true,paused,inputSuspended:t.inputSuspended}:value);});
   t.on('input-suspended',()=>{if(transport===t)send('status',status());});
   let wasOnline=false;
