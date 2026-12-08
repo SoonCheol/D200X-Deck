@@ -449,3 +449,9 @@ body{overflow:hidden}
 #app{height:calc(100dvh - var(--ii-titlebar-height));min-height:0}
 body::after{content:"";position:fixed;inset:0;border:3px solid #776587;border-radius:9px;pointer-events:none;z-index:2147483647}
 body[data-ii-maximized]::after{border-radius:0}
+
+/* Unsaved warning review only. */
+#inspector-unsaved-dialog .ii-unsaved-details{margin:8px 0 12px;padding:8px 10px;border:1px solid #59534b;border-radius:6px;text-align:left;max-height:32vh;overflow:auto;overflow-wrap:anywhere}
+#inspector-unsaved-dialog .ii-unsaved-details p{margin:4px 0;line-height:1.45}
+#inspector-unsaved-dialog .ii-unsaved-details strong{display:inline;font-size:inherit}
+#inspector-unsaved-dialog .inspector-unsaved-actions{flex-wrap:wrap}
