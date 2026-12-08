@@ -1339,7 +1339,7 @@ app.whenReady().then(async()=>{
   assert.equal(await run("document.querySelector('#inspector .inspector-save')?.disabled"),false,'Program path must be an unsaved inspector change');
   const warningBefore=await run("JSON.stringify(state)");
   const warningSnapshot=await run("inspectorSession.snapshot");
-  await run("document.querySelector('#key-grid [data-index=13]').click()");
+  await run("document.querySelector('#key-grid [data-index=\"13\"]').click()");
   await until("!!document.querySelector('#inspector-unsaved-dialog[open] .ii-unsaved-details')");
   const review=await run("(()=>{const d=document.querySelector('#inspector-unsaved-dialog');return {text:d.querySelector('.ii-unsaved-details').textContent,buttons:[...d.querySelectorAll('button')].map(b=>b.textContent)}})()");
   assert(review.text.includes('대상:')&&review.text.includes('변경 항목:')&&review.text.includes('프로그램'),'Missing actual program draft details: '+JSON.stringify(review));
