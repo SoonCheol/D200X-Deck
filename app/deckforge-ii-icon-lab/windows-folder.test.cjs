@@ -28,23 +28,17 @@ test('helper resolves physical packaged location',()=>{
  for(const [directory,expected] of [['app','app'],['app.asar','app.asar.unpacked'],[path.join('app.asar','editor'),path.join('app.asar.unpacked','editor')]])assert.equal(helperPath(directory),path.join(expected,'ii-folder-helper.exe'));
 });
 if(process.env.DF_II_FOLDER_STAGE){
- const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
- const stage=path.resolve(process.env.DF_II_FOLDER_STAGE),generated=fs.readFileSync(path.join(stage,'editor','lab-windows-actions.cjs'),'utf8');
+ const fs=require('node:fs'),path=require('node:path'),stage=path.resolve(process.env.DF_II_FOLDER_STAGE);
  const staged=require(path.join(stage,'windows-folder.cjs'));
+ const {createActionAdapter}=require(path.join(stage,'windows-action-adapter-ii.cjs'));
  test('staged folder runtime replaces legacy helper only',async()=>{
   for(const name of ['folder-helper.cjs','folder-control-helper.cs','build-folder-helper.cjs','folder-control-helper.exe'])assert.equal(fs.existsSync(path.join(stage,'editor',name)),false,name);
-  assert.ok(generated.includes("require('../windows-folder.cjs').createFolderActions("));
-  assert.doesNotMatch(generated,/runFolderHelper|folder-control-helper|build-folder-helper/);
-  const a=generated.indexOf('async function queueFolderControl('),b=generated.indexOf('async function openLocalPath(',a),c=generated.indexOf("\nipcMain.handle('d200x:open-local-path'",b);
-  assert.ok(a>=0&&b>a&&c>b);
-  const calls=[];
+  const calls=[],logs=[];
   const iiFolder=staged.createFolderActions({validatePath,platform:'win32',stat:async()=>({isDirectory:()=>true}),request:async p=>{calls.push(p);return p.newWindow?'OPENED_NEW':p.foreground?'FOCUSED':'PRESENT';}});
-  const open=vm.runInNewContext('(function(){'+generated.slice(a,c)+';return openLocalPath;})()',{
-   iiFolder,process:{platform:'win32',pid:1},path,fs:{promises:{stat:async()=>({isDirectory:()=>true,isFile:()=>false})}},
-   shell:{openPath:async()=>{throw Error('Unexpected shell fallback');}},linkInput:x=>x,randomUUID:()=> 'trace',app:{getVersion:()=> 'test'},writeFolderControlLog:async()=>{}
-  });
-  for(const alwaysNewWindow of [false,true])for(const foreground of [false,true])await open(args({alwaysNewWindow,foreground}),true);
+  const {openLocal}=createActionAdapter({folder:iiFolder,platform:'win32',stat:async()=>({isDirectory:()=>true,isFile:()=>false}),shell:{openPath:async()=>{throw Error('Unexpected shell fallback');}},uuid:()=> 'trace',app:{getVersion:()=> 'test',getPath:()=>stage},mkdir:async()=>{},appendFile:async()=>{},diagnostic:(kind,record)=>logs.push([kind,record.stage])});
+  for(const alwaysNewWindow of [false,true])for(const foreground of [false,true])await openLocal(args({alwaysNewWindow,foreground}));
   assert.deepEqual(calls,[{folder,newWindow:false,foreground:false},{folder,newWindow:false,foreground:true},{folder,newWindow:true,foreground:false},{folder,newWindow:true,foreground:true}]);
+  assert.deepEqual(logs,Array.from({length:4},()=>[['folder-control','request'],['folder-control','helper-result']]).flat());
  });
 }
 

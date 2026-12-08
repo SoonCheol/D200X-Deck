@@ -18,15 +18,14 @@ test('audio directories and missing files rejected',async()=>{for(const stat of 
 test('non-Windows rejected',async()=>{await assert.rejects(fixture({platform:'linux'}).api.inspect(exe),/Windows/);});
 test('OS query uses literal environment path and preserves requested resource index',async()=>{const calls=[];const api=createWindowsResourceProviders({execFileAsync:async(...args)=>{calls.push(args);return {stdout:'AA=='};},nativeImage:{createFromBuffer:()=>image}});await api.describeExecutable(exe);assert.equal(await api.extractIcon(exe,5),image);assert.equal(calls.length,2);assert.equal(calls[0][2].env.II_RESOURCE_PATH,exe);assert.equal(calls[1][2].env.II_RESOURCE_INDEX,'5');assert.match(calls[1][1].at(-1),/SHDefExtractIconW/);});
 if(process.env.DF_II_RESOURCES_STAGE){
- const stage=process.env.DF_II_RESOURCES_STAGE,path=require('node:path'),fs=require('node:fs');
- test('production staging uses independent resources; old extraction is absent',()=>{
-  const mod=require(path.join(stage,'windows-resources.cjs'));assert.equal(typeof mod.createResources,'function');
-  const src=fs.readFileSync(path.join(stage,'editor','lab-windows-actions.cjs'),'utf8');
-  assert.ok(src.includes("require('../windows-resources.cjs')"));
-  assert.ok(src.includes('return iiResources.inspect(filePath);'));
-  assert.ok(src.includes('return iiResources.audioUrl(args);'));
-  assert.ok(!src.includes('async function extractLargeApplicationIcon('));
-  assert.ok(src.includes('return inspectStartApplication(filePath);'));
-  assert.ok(src.includes('createIIFileOpener'));
+ const stage=process.env.DF_II_RESOURCES_STAGE,path=require('node:path');
+ test('production staging calls independent resources via the actual entry point',async()=>{
+  const calls=[],input={warm:async()=>true,close(){},probe:async()=>true};
+  const create=require(path.join(stage,'editor','lab-windows-actions.cjs'));
+  const run=create({webContents:{}},()=>{},{platform:'win32',electron:{app:{},shell:{}},input,apps:{},folder:{},resources:{inspect:async a=>{calls.push(['inspect',a]);return 'icon';},audioUrl:async a=>{calls.push(['audio',a]);return 'audio';}}});
+  assert.equal(await run('inspect-app-file','C:\\App.exe'),'icon');
+  const a={filePath:'C:\\song.wav'};assert.equal(await run('audio-file-url',a),'audio');
+  assert.deepEqual(calls,[['inspect','C:\\App.exe'],['audio',a]]);
+  run.close();
  });
 }

@@ -113,18 +113,16 @@ test('native protocol is shell-free and preserves Unicode ID', async () => {
 
 test('foreground launch must be verified, not merely requested', async()=>{const {run}=fixture(async()=> 'LAUNCH_REQUESTED');await assert.rejects(run('open-application',open),/LAUNCH_REQUESTED/);});
 if(process.env.DF_II_REGISTERED_STAGE){
- const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
- const stage=process.env.DF_II_REGISTERED_STAGE,generated=fs.readFileSync(path.join(stage,'editor','lab-windows-actions.cjs'),'utf8');
+ const fs=require('node:fs'),path=require('node:path'),stage=process.env.DF_II_REGISTERED_STAGE;
  test('staged terminal handler uses independent registered router',async()=>{
-  const start=generated.indexOf("ipcMain.handle('d200x:open-terminal'"),end=generated.indexOf("\n});",start)+4;
-  assert.ok(start>=0&&end>start);
-  const calls=[],window={webContents:{}};let handler;
-  vm.runInNewContext(generated.slice(start,end),{window,ipcMain:{handle:(_n,f)=>handler=f},iiApp:{run:async(n,a)=>{calls.push([n,a]);return true;}}});
-  for(const admin of [false,true])await handler({sender:window.webContents},{admin});
+  const {createActionAdapter}=require(path.join(stage,'windows-action-adapter-ii.cjs')),calls=[];
+  const {runApp}=createActionAdapter({apps:{run:async(n,a)=>{calls.push([n,a]);return true;}}});
+  for(const admin of [false,true])await runApp('open-terminal',{admin});
   assert.deepEqual(calls,[['open-terminal',{admin:false}],['open-terminal',{admin:true}]]);
  });
  test('no legacy program runtime in staged actions',()=>{
-  assert.ok(!/runAppFocus|runCloseControl|appFocusSpec|focusOrLaunch|queueAppLaunch|app-focus\.cjs|app-control\.ps1/.test(generated));
+  const source=fs.readFileSync(path.join(stage,'windows-action-adapter-ii.cjs'),'utf8');
+  assert.ok(!/runAppFocus|runCloseControl|appFocusSpec|focusOrLaunch|queueAppLaunch|app-focus\.cjs|app-control\.ps1/.test(source));
   for(const f of ['app-focus.cjs','app-focus-helper.cs','app-control.ps1','build-app-focus-helper.cjs'])assert.equal(fs.existsSync(path.join(stage,'editor',f)),false,f);
   assert.equal(require(path.join(stage,'windows-registered-app.cjs')).helperPath(),path.join(stage,'ii-registered-helper.exe'));
  });

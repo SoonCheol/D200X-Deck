@@ -22,57 +22,45 @@ test('folder and application requests stay separate',async()=>{const {calls,open
 test('non-Windows refuses',async()=>{const {calls,open}=fixture({platform:'linux'});await assert.rejects(open(request('C:\\file')),/Windows/);assert.equal(calls.length,0);});
 
  
-// Test the actual generated production route when invoked by prepare.cjs.
+// Exercise the actual staged adapter (not extracted function text).
 if(process.env.DF_II_FILE_OPEN_STAGE){
- const path=require('node:path'),fs=require('node:fs'),vm=require('node:vm');
+ const path=require('node:path'),{EventEmitter}=require('node:events');
  const stage=process.env.DF_II_FILE_OPEN_STAGE;
  const staged=require(path.join(stage,'windows-file-open.cjs'));
- const generated=fs.readFileSync(path.join(stage,'editor','lab-windows-actions.cjs'),'utf8');
- const start=generated.indexOf('async function openLocalPath('),end=generated.indexOf("\nipcMain.handle('d200x:open-local-path'",start);
- assert.ok(start>=0&&end>start);
- assert.ok(generated.includes("require('../windows-file-open.cjs')"));
- assert.ok(generated.includes('return openLocalPath(args,true);'));
- assert.ok(generated.includes('await openLocalPath(args);'));
+ const {createActionAdapter}=require(path.join(stage,'windows-action-adapter-ii.cjs'));
  function routes({directory=false,failShell=''}={}){
-  const calls=[];
-  const shell={openPath:async p=>{calls.push(['legacy-shell',p]);return failShell;},readShortcutLink:()=>({target:'C:\\test\\app.exe',args:'--link'})};
-  const fileStat={isFile:()=>!directory,isDirectory:()=>directory};
-  const scope={process:{platform:'win32',env:{SystemRoot:'C:\\Windows'}},path,
-   fs:{promises:{stat:async p=>{calls.push(['stat',p]);return fileStat;}}},
-   shell,APP_ID_PREFIX:'shell:AppsFolder\\',requireStartAppId:x=>x,requireLocalWindowsPath:x=>x,
-   parseWindowsArgs:x=>x.trim()?x.trim().split(/\s+/):[],
-   queueFolderControl:async(...args)=>{calls.push(['folder',...args]);return true;},
-   spawn:(exe,args,opts)=>{calls.push(['spawn',exe,Array.from(args),opts.cwd]);return {once:(event,fn)=>{if(event==='spawn')fn();},unref:()=>{}};},
-   createIIFileOpener:opts=>staged.createFileOpener({...opts,platform:'win32',shell:{openPath:async p=>{calls.push(['ii-shell',p]);return failShell;}}})
-  };
-  return {calls,open:vm.runInNewContext('('+generated.slice(start,end)+')',scope)};
+  const calls=[],shell={openPath:async p=>{calls.push(['shell',p]);return failShell;},readShortcutLink:()=>({target:'C:\\test\\app.exe',args:'--link'})};
+  const info={isFile:()=>!directory,isDirectory:()=>directory};
+  const adapter=createActionAdapter({platform:'win32',env:{SystemRoot:'C:\\Windows'},stat:async p=>{calls.push(['stat',p]);return info;},shell,
+   folder:{run:async a=>{calls.push(['folder',a.filePath,a.alwaysNewWindow,a.foreground]);return true;}},app:{getVersion:()=> 'test',getPath:()=>stage},mkdir:async()=>{},appendFile:async()=>{},
+   execute:(exe,args,opts)=>{calls.push(['spawn',exe,args,opts.cwd]);const child=new EventEmitter();child.unref=()=>{};queueMicrotask(()=>child.emit('spawn'));return child;},
+   fileOpener:opts=>staged.createFileOpener({...opts,shell:{openPath:async p=>{calls.push(['ii-shell',p]);return failShell;}}})
+  });
+  return {calls,open:adapter.openLocalPath};
  }
  test('staged ordinary file uses independent module and one stat',async()=>{
   for(const target of ['file','auto']){
    const {calls,open}=routes(),filePath='C:\\Test Folder\\한글 문서.unknown';
-   assert.equal(await open({filePath,target},true),true);
-   assert.deepEqual(calls,[['stat',filePath],['ii-shell',filePath]]);
+   assert.equal(await open({filePath,target},true),true);assert.deepEqual(calls,[['stat',filePath],['ii-shell',filePath]]);
   }
  });
- test('staged EXE launch and auto EXE retain old dispatch',async()=>{
-  const filePath='C:\\test\\app.exe';
-  let {calls,open}=routes();assert.equal(await open({filePath,target:'file'},true),true);
-  assert.deepEqual(calls,[['stat',filePath],['spawn',filePath,[],'C:\\test']]);
-  ({calls,open}=routes());await open({filePath,target:'auto'},true);
-  assert.deepEqual(calls,[['stat',filePath],['legacy-shell',filePath]]);
+ test('staged EXE launch and auto EXE preserve dispatch',async()=>{
+  const filePath='C:\\test\\app.exe';let {calls,open}=routes();
+  assert.equal(await open({filePath,target:'file'},true),true);assert.deepEqual(calls,[['stat',filePath],['spawn',filePath,[],'C:\\test']]);
+  ({calls,open}=routes());await open({filePath,target:'auto'},true);assert.deepEqual(calls,[['stat',filePath],['shell',filePath]]);
  });
- test('staged argument, shortcut, app and folder paths stay legacy',async()=>{
+ test('staged argument, shortcut, app and folder paths preserve policy',async()=>{
   const exe='C:\\test\\app.exe',lnk='C:\\test\\app.lnk',file='C:\\test\\doc.pdf',folder='C:\\test';
-  let {calls,open}=routes();await open({filePath:exe,target:'file',args:'--one'},true);assert.equal(calls[1][0],'spawn');
-  ({calls,open}=routes());await open({filePath:lnk,target:'file'},true);assert.deepEqual(calls,[['stat',lnk],['legacy-shell',lnk]]);
-  ({calls,open}=routes());await open({filePath:file,target:'file'});assert.deepEqual(calls,[['stat',file],['legacy-shell',file]]);
-  ({calls,open}=routes());await open({filePath:'shell:AppsFolder\\test',target:'appid'},true);assert.equal(calls[0][0],'spawn');
-  ({calls,open}=routes({directory:true}));await open({filePath:folder,target:'folder'},true);assert.equal(calls[1][0],'folder');
-  ({calls,open}=routes({directory:true}));await open({filePath:folder,target:'auto'},true);assert.deepEqual(calls,[['stat',folder],['legacy-shell',folder]]);
+  let {calls,open}=routes();await open({filePath:exe,target:'file',args:'--one'},true);assert.deepEqual(calls[1],['spawn',exe,['--one'],'C:\\test']);
+  ({calls,open}=routes());await open({filePath:lnk,target:'file',args:'"two words"'},true);assert.deepEqual(calls[1],['spawn',exe,['--link','two words'],'C:\\test']);
+  ({calls,open}=routes());await open({filePath:lnk,target:'file'},true);assert.deepEqual(calls,[['stat',lnk],['shell',lnk]]);
+  ({calls,open}=routes());await open({filePath:file,target:'file'});assert.deepEqual(calls,[['stat',file],['shell',file]]);
+  ({calls,open}=routes());await open({filePath:'shell:AppsFolder\\test',target:'appid'},true);assert.deepEqual(calls[0],['spawn','C:\\Windows\\explorer.exe',['shell:AppsFolder\\test'],undefined]);
+  ({calls,open}=routes({directory:true}));await open({filePath:folder,target:'folder'},true);assert.deepEqual(calls[1],['folder',folder,false,true]);
+  ({calls,open}=routes({directory:true}));await open({filePath:folder,target:'auto'},true);assert.deepEqual(calls,[['stat',folder],['shell',folder]]);
  });
- test('staged association failure does not retry through legacy route',async()=>{
+ test('staged association failure does not retry through shell route',async()=>{
   const {calls,open}=routes({failShell:'No association'}),filePath='C:\\test\\doc.unknown';
-  await assert.rejects(open({filePath,target:'file'},true),/No association/);
-  assert.deepEqual(calls,[['stat',filePath],['ii-shell',filePath]]);
+  await assert.rejects(open({filePath,target:'file'},true),/No association/);assert.deepEqual(calls,[['stat',filePath],['ii-shell',filePath]]);
  });
 }
