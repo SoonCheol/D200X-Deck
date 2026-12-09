@@ -12,7 +12,7 @@
 - 별도 사용자 승인 및 재현 로그 없이 이 계약과 관련 코드를 변경하지 않는다. 다른 작업이 공통 경로에 영향을 줄 경우 변경 전 영향 검토 및 기존 회귀 시험을 필수 통과하고 사용자 승인 절차를 따른다. 세부 근거: docs/II-FOLDER-NAVIGATION-ACCEPTANCE-20261209.md. 보호는 개발 규칙이며 파일 전체의 기술적 쓰기 잠금을 뜻하지 않는다.
 
 ## 보호 기준 — 12번 드래그 독립화 및 패키지 앱 중복 방지 (2026-12-09)
-- 0.3.129 / 47cd92c36f6564fb8a22a0a60d4fb0673b646598 / Windows #211 성공, 11개 드래그·회귀 항목 중 메모장 실행 옵션 오류만 별도 확인. 0.3.130 / f04ca6a84a97141d8e19213365be0c30614f7ecb / #212 성공, 사용자 수정 후 정상 보고. 사용자 실기 합격, Gemini 최종 교차검증 미실시.
+- 0.3.129 / 47cd92c36f6564fb8a22a0a60d4fb0673b646598 / Windows #211 성공, 11개 드래그·회귀 항목 중 메모장 실행 옵션 오류만 별도 확인. 0.3.130 / f04ca6a84a97141d8e19213365be0c30614f7ecb / #212 성공, 사용자 수정 후 정상 보고. 사용자 실기 합격, 2026-12-10 Gemini 조건부 최종 합격(등록 앱 경계 미검증 유지).
 - II 전용 native-drop-ii.cs, native-drop-host-ii.cjs, native-drop-verify-ii.cjs, native-drop-ii.test.cjs, 관련 prepare/main/CI 연결과 기존 IPC·DPI·virtualSource·취소·COM 수명 계약을 보존. I 드래그 원본/NativeDropProbe.cs 공동 컴파일 재유입 금지. windows-registered-native.cs의 패키지 AppID 중복 방지 창 존재 판정 및 자체 시험 보존. 별도 사용자 승인 및 재현 근거 없이 임의 변경 금지. 전체 I 편집기 독립화 완료를 의미하지 않음. [실기 기록](docs/II-NATIVE-DROP-ACCEPTANCE-20261209.md).
 
 ## 최우선 단계별 교체 규칙 (2026-12-03 사용자 재승인)

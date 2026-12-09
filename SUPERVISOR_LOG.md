@@ -13,6 +13,10 @@
 근거: [최초 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/AGENTS.md), [최초 개발 계획](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/docs/DECKFORGE-II-PLAN.md), [현재 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/e3ea3c20a62d60483e1c3bd1b69f93669c83a197/AGENTS.md). 후속 승인과 충돌 시 현재 규칙 및 최신 사용자 지시가 우선한다.
 
 ## 2. 현재 원격 상태
+### 2026-12-10 — 12번 최종 검수 및 4-A 조사
+- Gemini 보고서 조건부 최종 합격(9/10 합격, 등록 앱 경계 부분 합격). 최소화+전면화+중복방지 조합의 잠재 문제, 가상 데스크톱/전수 및 정량 실기 미검증으로 별도 추적. 재현 전 수정 금지. [최종 검수 기록](docs/II-NATIVE-DROP-ACCEPTANCE-20261209.md).
+- 사용자 4-A 조사 승인. [잔존 의존성 조사 및 후보](docs/II-RESIDUAL-DEPENDENCY-AUDIT-20261210.md). 2-A/2-B/3-A 보류 유지. 다음 후보 4-A-1 Fusion 상태 발견 독립화는 사전 검수·개별 구현 승인 필요. 소스/빌드 변경 없음.
+
 ### 2026-12-09 갱신 — 12번 드래그 / 0.3.130 실기 합격
 - 0.3.129 #211 성공, II 전용 OLE/Shell 드래그 4파일 독립화. 기존 I 드래그 파일 복사/치환 및 Probe 공동 컴파일 제거. 11개 시험 중 시작 메뉴 메모장 중복 방지 실행만 오류; 나머지 정상. 0.3.130 #212 성공, 등록 앱 창 존재 판정 수정 후 사용자 정상 보고. [실기 기록 및 최종 교차검수 자료](docs/II-NATIVE-DROP-ACCEPTANCE-20261209.md).
 - 최신 프로그램 f04ca6a84a97141d8e19213365be0c30614f7ecb. 사용자 실기 합격, 감독관 최종 직접 검수 미완료. 드래그와 수정된 등록 앱 계약 보호. 2-A HID 자동 복구, 2-B Electron 격리 CI, 3-A 절전·복귀 사용자 보류. 아래 기존 12번 중단 표는 과거 기록이다. 다음 모듈 승인 없음.
