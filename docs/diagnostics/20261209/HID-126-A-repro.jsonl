@@ -1,0 +1,127 @@
+{"at":"2026-12-09T09:04:20.147Z","kind":1,"index":2,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:20.150Z","kind":"sdk-key","slot":"2","pressed":true}
+{"at":"2026-12-09T09:04:20.151Z","kind":"edit-output","slot":2,"function":"setBaseDataIcon","font":{"Align":"bottom","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"background":{"enabled":false,"color":"#08090c"},"marquee":false,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"폴더","bytes":48630}
+{"at":"2026-12-09T09:04:20.153Z","kind":"sdk-state","slot":"2","type":1,"ms":1.4713999999221414,"text":"폴더","bytes":48630}
+{"at":"2026-12-09T09:04:20.154Z","kind":"renderer","event":"image-loaded","slot":2,"type":1,"ms":3.5,"width":196,"height":196}
+{"at":"2026-12-09T09:04:20.173Z","kind":"usb-diagnostic","type":"key-sent","detail":"slot 3 · 35877 ZIP bytes","session":1,"slot":2,"slots":1,"zipBytes":35877,"format":"png","imageBytes":35301,"wideMode":"blank","incremental":true}
+{"at":"2026-12-09T09:04:20.173Z","kind":"key","slots":1,"pageToken":"mxfvwlsg-naxtjyouf59-31"}
+{"at":"2026-12-09T09:04:20.358Z","kind":1,"index":2,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:20.362Z","kind":"sdk-key","slot":"2","pressed":false}
+{"at":"2026-12-09T09:04:20.362Z","kind":"edit-output","slot":2,"function":"setBaseDataIcon","font":{"Align":"bottom","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"background":{"enabled":false,"color":"#08090c"},"marquee":false,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"스마트싱스","bytes":53950}
+{"at":"2026-12-09T09:04:20.365Z","kind":"sdk-state","slot":"2","type":1,"ms":2.2907000000122935,"text":"스마트싱스","bytes":53950}
+{"at":"2026-12-09T09:04:20.366Z","kind":"renderer","event":"image-loaded","slot":2,"type":1,"ms":4.900000000372529,"width":196,"height":196}
+{"at":"2026-12-09T09:04:20.378Z","kind":"usb-diagnostic","type":"key-sent","detail":"slot 3 · 42227 ZIP bytes","session":1,"slot":2,"slots":1,"zipBytes":42227,"format":"png","imageBytes":41649,"wideMode":"blank","incremental":true}
+{"at":"2026-12-09T09:04:20.378Z","kind":"key","slots":1,"pageToken":"mxfvwlsg-naxtjyouf59-31"}
+{"at":"2026-12-09T09:04:20.948Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.507341,"percentCPUUsage":0.09828341206526973,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":178716,"peakWorkingSetSize":277372,"privateBytes":138844}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.585542,"percentCPUUsage":0.0013666911172868015,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":128320,"peakWorkingSetSize":136944,"privateBytes":114832}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.060292,"percentCPUUsage":0.00015148476376234085,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.45791,"percentCPUUsage":0.07034387847283884,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":160772,"peakWorkingSetSize":238240,"privateBytes":106060}},{"type":"Utility","cpu":{"cumulativeCPUUsage":59.044526,"percentCPUUsage":0.5758770505218869,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":108528,"peakWorkingSetSize":117696,"privateBytes":67940}}]}
+{"at":"2026-12-09T09:04:22.517Z","kind":1,"index":2,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:22.520Z","kind":"sdk-key","slot":"2","pressed":true}
+{"at":"2026-12-09T09:04:22.520Z","kind":"edit-output","slot":2,"function":"setBaseDataIcon","font":{"Align":"bottom","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"background":{"enabled":false,"color":"#08090c"},"marquee":false,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"폴더","bytes":48630}
+{"at":"2026-12-09T09:04:22.522Z","kind":"sdk-state","slot":"2","type":1,"ms":1.2282000000122935,"text":"폴더","bytes":48630}
+{"at":"2026-12-09T09:04:22.523Z","kind":"renderer","event":"press-gesture","slot":2,"gesture":"single"}
+{"at":"2026-12-09T09:04:22.523Z","kind":"renderer","event":"device-status","message":"D200X 동작 · SDK 실행 요청 중…"}
+{"at":"2026-12-09T09:04:22.524Z","kind":"renderer","event":"action-test-request","slot":2,"gesture":"single","type":"folder","actionKind":"folder-enter"}
+{"at":"2026-12-09T09:04:22.525Z","kind":"renderer","event":"image-loaded","slot":2,"type":1,"ms":3.400000000372529,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.528Z","kind":"sdk-run","slot":"2","actionid":"com.deckforge.ii.iconlab.folder"}
+{"at":"2026-12-09T09:04:22.536Z","kind":"usb-diagnostic","type":"key-sent","detail":"slot 3 · 35878 ZIP bytes","session":1,"slot":2,"slots":1,"zipBytes":35878,"format":"png","imageBytes":35301,"wideMode":"blank","incremental":true}
+{"at":"2026-12-09T09:04:22.547Z","kind":"renderer","event":"device-status","message":"D200X 동작 · 탐색 동작 실행 완료"}
+{"at":"2026-12-09T09:04:22.547Z","kind":"renderer","event":"action-test-result","slot":2,"gesture":"single","type":"folder","actionKind":"folder-enter","ms":15.600000000558794,"ok":true}
+{"at":"2026-12-09T09:04:22.547Z","kind":"sdk-visual-reused","slot":"5","type":1}
+{"at":"2026-12-09T09:04:22.548Z","kind":"sdk-visual-reused","slot":"6","type":1}
+{"at":"2026-12-09T09:04:22.548Z","kind":"sdk-visual-reused","slot":"7","type":1}
+{"at":"2026-12-09T09:04:22.548Z","kind":"sdk-visual-reused","slot":"8","type":1}
+{"at":"2026-12-09T09:04:22.548Z","kind":"sdk-visual-reused","slot":"9","type":1}
+{"at":"2026-12-09T09:04:22.549Z","kind":"edit-output","slot":10,"function":"setBaseDataIcon","font":{"Align":"bottom","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"background":{"enabled":false,"color":"#08090c"},"marquee":false,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"[local device label]","bytes":27338}
+{"at":"2026-12-09T09:04:22.550Z","kind":"key","slots":1,"pageToken":"mxfvwlsg-naxtjyouf59-31"}
+{"at":"2026-12-09T09:04:22.550Z","kind":"sdk-visual-reused","slot":"11","type":1}
+{"at":"2026-12-09T09:04:22.550Z","kind":"edit-output","slot":12,"function":"setBaseDataIcon","font":{"Align":"top","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"marquee":true,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"D200X-DeckForge II","bytes":2150}
+{"at":"2026-12-09T09:04:22.551Z","kind":"sdk-state","slot":"10","type":1,"ms":1.554099999833852,"text":"[local device label]","bytes":27338}
+{"at":"2026-12-09T09:04:22.551Z","kind":"sdk-state","slot":"12","type":1,"ms":0.8299000000115484,"text":"D200X-DeckForge II","bytes":2150}
+{"at":"2026-12-09T09:04:22.553Z","kind":"renderer","event":"image-loaded","slot":5,"type":1,"ms":10.299999999813735,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.554Z","kind":"renderer","event":"image-loaded","slot":6,"type":1,"ms":10.700000000186265,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.554Z","kind":"renderer","event":"image-loaded","slot":7,"type":1,"ms":10.700000000186265,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.554Z","kind":"renderer","event":"image-loaded","slot":8,"type":1,"ms":10.599999999627471,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.554Z","kind":"renderer","event":"image-loaded","slot":9,"type":1,"ms":10.599999999627471,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.555Z","kind":"renderer","event":"image-loaded","slot":11,"type":1,"ms":10.399999999441206,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.555Z","kind":"renderer","event":"image-loaded","slot":10,"type":1,"ms":10.5,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.555Z","kind":"renderer","event":"image-loaded","slot":12,"type":1,"ms":10.399999999441206,"width":196,"height":196}
+{"at":"2026-12-09T09:04:22.743Z","kind":1,"index":2,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:22.772Z","kind":"ha-ws-event","entity":"entity-01","changed":true}
+{"at":"2026-12-09T09:04:22.772Z","kind":"ha-ws-event","entity":"entity-02","changed":true}
+{"at":"2026-12-09T09:04:22.773Z","kind":"ha-ws-event","entity":"entity-03","changed":true}
+{"at":"2026-12-09T09:04:22.773Z","kind":"ha-ws-event","entity":"entity-04","changed":true}
+{"at":"2026-12-09T09:04:22.774Z","kind":"ha-ws-event","entity":"entity-05","changed":true}
+{"at":"2026-12-09T09:04:22.774Z","kind":"ha-ws-event","entity":"entity-06","changed":true}
+{"at":"2026-12-09T09:04:23.258Z","kind":"usb-diagnostic","type":"page-sent","detail":"14 slots · 400811 ZIP bytes","session":1,"slots":14,"zipBytes":400811,"wideMode":"blank","cached":false,"incremental":false,"gifImages":[{"slot":13,"imageBytes":272199}]}
+{"at":"2026-12-09T09:04:23.258Z","kind":"usb-synced","slots":14,"pageToken":"mxfvwlsg-naxtjyouf59-32"}
+{"at":"2026-12-09T09:04:24.675Z","kind":100,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:24.692Z","kind":"renderer","event":"device-status","message":"D200X 버튼 #13 · 상위 폴더로 이동"}
+{"at":"2026-12-09T09:04:24.693Z","kind":"sdk-visual-reused","slot":"1","type":1}
+{"at":"2026-12-09T09:04:24.693Z","kind":"edit-output","slot":2,"function":"setBaseDataIcon","font":{"Align":"bottom","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"background":{"enabled":false,"color":"#08090c"},"marquee":false,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"스마트싱스","bytes":53950}
+{"at":"2026-12-09T09:04:24.695Z","kind":"edit-output","slot":10,"function":"setBaseDataIcon","font":{"Align":"bottom","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"background":{"enabled":false,"color":"#08090c"},"marquee":false,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"디토 클립보드","bytes":38338}
+{"at":"2026-12-09T09:04:24.696Z","kind":"edit-output","slot":12,"function":"setBaseDataIcon","font":{"Align":"top","Color":16777215,"FontName":"default","ShowTitle":true,"Size":12,"Weight":50},"marquee":true,"screenStyle":{"italic":false,"underline":false,"outlineWidth":"thin","outlineColor":"#000000","backgroundEnabled":false,"backgroundOpacity":65},"text":"DeckForge II","bytes":2150}
+{"at":"2026-12-09T09:04:24.697Z","kind":"sdk-state","slot":"2","type":1,"ms":3.5404999998863786,"text":"스마트싱스","bytes":53950}
+{"at":"2026-12-09T09:04:24.698Z","kind":"sdk-state","slot":"10","type":1,"ms":2.716600000159815,"text":"디토 클립보드","bytes":38338}
+{"at":"2026-12-09T09:04:24.699Z","kind":"sdk-state","slot":"12","type":1,"ms":2.482499999925494,"text":"DeckForge II","bytes":2150}
+{"at":"2026-12-09T09:04:24.699Z","kind":"renderer","event":"image-loaded","slot":1,"type":1,"ms":11.800000000745058,"width":196,"height":196}
+{"at":"2026-12-09T09:04:24.699Z","kind":"renderer","event":"image-loaded","slot":2,"type":1,"ms":12,"width":196,"height":196}
+{"at":"2026-12-09T09:04:24.700Z","kind":"renderer","event":"image-loaded","slot":10,"type":1,"ms":12.5,"width":196,"height":196}
+{"at":"2026-12-09T09:04:24.701Z","kind":"renderer","event":"image-loaded","slot":12,"type":1,"ms":13.199999999254942,"width":196,"height":196}
+{"at":"2026-12-09T09:04:24.978Z","kind":100,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:25.960Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.57896,"percentCPUUsage":0.11909600975237329,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":179424,"peakWorkingSetSize":277372,"privateBytes":139688}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.589661,"percentCPUUsage":0.006849528285508693,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":128328,"peakWorkingSetSize":136944,"privateBytes":119704}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.06033,"percentCPUUsage":0.00006319057319038162,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.532085,"percentCPUUsage":0.12334636057146904,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":154852,"peakWorkingSetSize":238240,"privateBytes":98204}},{"type":"Utility","cpu":{"cumulativeCPUUsage":59.386038,"percentCPUUsage":0.5679035453961985,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":107788,"peakWorkingSetSize":117696,"privateBytes":66436}}]}
+{"at":"2026-12-09T09:04:28.305Z","kind":"usb-diagnostic","type":"keepalive","detail":"image-mode packet","session":1}
+{"at":"2026-12-09T09:04:28.342Z","kind":100,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:28.660Z","kind":100,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:29.717Z","kind":1,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:29.991Z","kind":1,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:30.972Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.591156,"percentCPUUsage":0.020278452617722768,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":175788,"peakWorkingSetSize":277372,"privateBytes":133028}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.589781,"percentCPUUsage":0.0001995252098107344,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":128328,"peakWorkingSetSize":136944,"privateBytes":114840}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.060368,"percentCPUUsage":0.00006318300831993854,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.542257,"percentCPUUsage":0.016913097075390977,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":150680,"peakWorkingSetSize":238240,"privateBytes":93280}},{"type":"Utility","cpu":{"cumulativeCPUUsage":59.529755,"percentCPUUsage":0.2389598478552856,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":108028,"peakWorkingSetSize":117696,"privateBytes":66692}}]}
+{"at":"2026-12-09T09:04:31.755Z","kind":200,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:32.058Z","kind":200,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:32.255Z","kind":201,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:32.452Z","kind":201,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:32.634Z","kind":202,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:32.785Z","kind":202,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:32.982Z","kind":203,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:33.149Z","kind":203,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:33.331Z","kind":0,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:33.348Z","kind":"usb-diagnostic","type":"keepalive","detail":"image-mode packet","session":1}
+{"at":"2026-12-09T09:04:33.498Z","kind":2,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:33.665Z","kind":100,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:33.817Z","kind":100,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:33.984Z","kind":1,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:34.151Z","kind":1,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:34.318Z","kind":200,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:34.454Z","kind":200,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:34.606Z","kind":201,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:34.743Z","kind":201,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:34.910Z","kind":202,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:35.046Z","kind":202,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:35.244Z","kind":203,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:35.410Z","kind":203,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:35.562Z","kind":0,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:35.714Z","kind":0,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:35.866Z","kind":2,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:35.984Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.609957,"percentCPUUsage":0.0312585540801416,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":170628,"peakWorkingSetSize":277372,"privateBytes":126748}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.590088,"percentCPUUsage":0.0005104192021366447,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":128328,"peakWorkingSetSize":136944,"privateBytes":114840}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.06041,"percentCPUUsage":0.00006982930923650229,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.555107,"percentCPUUsage":0.021364434896232357,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":148712,"peakWorkingSetSize":238240,"privateBytes":91704}},{"type":"Utility","cpu":{"cumulativeCPUUsage":59.831433,"percentCPUUsage":0.501570327216622,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":106416,"peakWorkingSetSize":117696,"privateBytes":64344}}]}
+{"at":"2026-12-09T09:04:36.033Z","kind":2,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:36.155Z","kind":100,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:36.291Z","kind":100,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:36.428Z","kind":1,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:36.550Z","kind":1,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:38.364Z","kind":"usb-diagnostic","type":"keepalive","detail":"image-mode packet","session":1}
+{"at":"2026-12-09T09:04:40.998Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.621286,"percentCPUUsage":0.018829576526164685,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":171016,"peakWorkingSetSize":277372,"privateBytes":127164}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.59016,"percentCPUUsage":0.00011966875688095351,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":128328,"peakWorkingSetSize":136944,"privateBytes":114840}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.06049,"percentCPUUsage":0.00013296515282516046,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.555911,"percentCPUUsage":0.0013362987198058819,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":148716,"peakWorkingSetSize":238240,"privateBytes":91704}},{"type":"Utility","cpu":{"cumulativeCPUUsage":60.158341,"percentCPUUsage":0.543341176933619,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":104336,"peakWorkingSetSize":117696,"privateBytes":62480}}]}
+{"at":"2026-12-09T09:04:43.394Z","kind":"usb-diagnostic","type":"keepalive","detail":"image-mode packet","session":1}
+{"at":"2026-12-09T09:04:45.208Z","kind":100,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:45.480Z","kind":100,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:45.692Z","kind":1,"index":13,"flags":1,"state":1,"pressed":true}
+{"at":"2026-12-09T09:04:45.935Z","kind":1,"index":13,"flags":1,"state":0,"pressed":false}
+{"at":"2026-12-09T09:04:46.005Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.632443,"percentCPUUsage":0.01856539562014412,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":165652,"peakWorkingSetSize":277372,"privateBytes":121400}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.590925,"percentCPUUsage":0.001272972409546075,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":127384,"peakWorkingSetSize":136944,"privateBytes":114840}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.060525,"percentCPUUsage":0.00005824063753463322,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.556797,"percentCPUUsage":0.00147432131631667,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":147776,"peakWorkingSetSize":238240,"privateBytes":91704}},{"type":"Utility","cpu":{"cumulativeCPUUsage":60.316201,"percentCPUUsage":0.2626824924465055,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":104452,"peakWorkingSetSize":117696,"privateBytes":62656}}]}
+{"at":"2026-12-09T09:04:48.419Z","kind":"usb-diagnostic","type":"keepalive","detail":"image-mode packet","session":1}
+{"at":"2026-12-09T09:04:49.718Z","kind":"renderer","event":"screen-commit","slot":1,"type":1,"ms":25030.60000000056}
+{"at":"2026-12-09T09:04:49.718Z","kind":"renderer","event":"screen-commit","slot":2,"type":1,"ms":25030.400000000373}
+{"at":"2026-12-09T09:04:49.718Z","kind":"renderer","event":"screen-commit","slot":10,"type":1,"ms":25030.400000000373}
+{"at":"2026-12-09T09:04:49.719Z","kind":"renderer","event":"screen-commit","slot":12,"type":1,"ms":25030.39999999944}
+{"at":"2026-12-09T09:04:49.924Z","kind":"usb-diagnostic","type":"page-sent","detail":"14 slots · 329594 ZIP bytes","session":1,"slots":14,"zipBytes":329594,"wideMode":"blank","cached":false,"incremental":false,"gifImages":[{"slot":13,"imageBytes":208775}]}
+{"at":"2026-12-09T09:04:49.924Z","kind":"usb-synced","slots":14,"pageToken":"mxfvwlsg-naxtjyouf59-33"}
+{"at":"2026-12-09T09:04:51.010Z","kind":"process-metrics","processes":[{"type":"Browser","cpu":{"cumulativeCPUUsage":6.691085,"percentCPUUsage":0.09764612917569497,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":168824,"peakWorkingSetSize":277372,"privateBytes":125164}},{"type":"GPU","cpu":{"cumulativeCPUUsage":6.670508,"percentCPUUsage":0.13251554442986463,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":136476,"peakWorkingSetSize":136944,"privateBytes":166884}},{"type":"Utility","cpu":{"cumulativeCPUUsage":0.060687,"percentCPUUsage":0.00026975015740421225,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":52296,"peakWorkingSetSize":52344,"privateBytes":11524}},{"type":"Tab","cpu":{"cumulativeCPUUsage":6.620025,"percentCPUUsage":0.10528250839722418,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":148700,"peakWorkingSetSize":238240,"privateBytes":91308}},{"type":"Utility","cpu":{"cumulativeCPUUsage":60.670246,"percentCPUUsage":0.5895292138538141,"idleWakeupsPerSecond":0},"memory":{"workingSetSize":109892,"peakWorkingSetSize":117696,"privateBytes":71472}}]}
+{"at":"2026-12-09T09:04:52.876Z","kind":"ha-ws-event","entity":"entity-01","changed":true}
+{"at":"2026-12-09T09:04:52.877Z","kind":"ha-ws-event","entity":"entity-02","changed":true}
+{"at":"2026-12-09T09:04:52.877Z","kind":"ha-ws-event","entity":"entity-06","changed":true}
