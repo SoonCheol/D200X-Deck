@@ -149,9 +149,17 @@ internal static class RegisteredAppControl {
         // tolerate shell cloak. Never allow inherited/combined cloak flags.
         return minimized&&currentDesktop&&(cloaked==0||cloaked==1||cloaked==2);
     }
-    static bool Eligible(IntPtr hwnd, bool forFocus = false,bool terminal = false) {
+    // Presence is not permission to focus. A minimized or cloaked top-level
+    // window can still be a real existing app window; hidden auxiliary windows
+    // and background processes are not sufficient to suppress activation.
+    static bool PackagedWindowPresence(long flags,bool visible,bool minimized) {
+        return !(((flags & 0x80)!=0&&(flags & 0x40000)==0)||(flags & 0x08000000)!=0)
+            && (visible||minimized);
+    }
+    static bool Eligible(IntPtr hwnd, bool forFocus = false,bool terminal = false,bool forPresence = false) {
         if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
         long flags = GetWindowLongPtr(hwnd, -20).ToInt64(); int cloaked;
+        if(forPresence && !terminal)return PackagedWindowPresence(flags,IsWindowVisible(hwnd),IsIconic(hwnd));
         if(((flags & 0x80)!=0&&(flags & 0x40000)==0)||(flags & 0x08000000)!=0||DwmGetWindowAttribute(hwnd,14,out cloaked,4)!=0)return false;
         if(IsWindowVisible(hwnd)&&AllowedCloak(cloaked,forFocus))return true;
         return terminal&&forFocus&&IsIconic(hwnd)&&AllowedTerminalRestore(cloaked,true,CurrentDesktop(hwnd));
@@ -243,14 +251,14 @@ internal static class RegisteredAppControl {
         return count;
     }
     static bool MayLaunchTerminal(bool uncertain,int count){return !uncertain&&count==0;}
-    static bool Fresh(Match match, IntPtr hwnd, bool forFocus = false) {
-        if (!Eligible(hwnd, forFocus,match.Terminal)) return false;
+    static bool Fresh(Match match, IntPtr hwnd, bool forFocus = false,bool forPresence = false) {
+        if (!Eligible(hwnd, forFocus,match.Terminal,forPresence)) return false;
         bool owns = Owns(match, hwnd);
         if (match.Terminal) return TerminalWindowIdentity(match,hwnd);
         string windowId = WindowId(hwnd);
         if (windowId != null && !Equal(windowId, match.Id)) return false;
         if (owns) return windowId != null || ProcessMatches(match.Handle, match.Id);
-        return forFocus && FrameOwns(match, hwnd);
+        return (forFocus||forPresence) && FrameOwns(match, hwnd);
     }
     static bool IsForeground(Match match, IntPtr hwnd) {
         return GetForegroundWindow() == hwnd && !IsIconic(hwnd) && Fresh(match, hwnd, true) && Eligible(hwnd);
@@ -364,20 +372,20 @@ internal static class RegisteredAppControl {
         }
     }
 
-    static List<KeyValuePair<IntPtr, Match>> Windows(string id, List<Match> known, int parent, bool terminal, bool forFocus = false) {
+    static List<KeyValuePair<IntPtr, Match>> Windows(string id, List<Match> known, int parent, bool terminal, bool forFocus = false,bool forPresence = false) {
         var list = new List<KeyValuePair<IntPtr, Match>>();
         int ownPid, session; using (Process own = Process.GetCurrentProcess()) { ownPid = own.Id; session = own.SessionId; }
         if (!EnumWindows(delegate (IntPtr hwnd, IntPtr state) {
             try {
-                if (!Eligible(hwnd, forFocus,terminal)) return true;
+                if (!Eligible(hwnd, forFocus,terminal,forPresence)) return true;
                 uint pid; GetWindowThreadProcessId(hwnd, out pid);
                 if (pid == 0 || pid == (uint)parent || pid == (uint)ownPid) return true;
                 string explicitId = terminal ? null : WindowId(hwnd);
                 Match m = known.Find(x => x.Pid == (int)pid);
                 if (!terminal && explicitId != null && !Equal(explicitId, id)) return true;
-                // Only the opening/focus path maps a verified app's child to its host frame.
+                // Only the opening/focus/presence paths map a verified app's child to its host frame.
                 // Do not add the host to the process list used for termination.
-                if (forFocus && !terminal && m == null && explicitId == null && ClassIs(hwnd, "ApplicationFrameWindow"))
+                if ((forFocus||forPresence) && !terminal && m == null && explicitId == null && ClassIs(hwnd, "ApplicationFrameWindow"))
                     m = known.Find(x => FrameOwns(x, hwnd));
                 if (m == null && !terminal && Equal(explicitId, id)) {
                     using (Process p = Process.GetProcessById((int)pid)) { if (p.SessionId != session) return true; }
@@ -385,7 +393,7 @@ internal static class RegisteredAppControl {
                     if (h == IntPtr.Zero) return true;
                     m = new Match { Pid = (int)pid, Handle = h, Id = id }; known.Add(m);
                 }
-                if (m != null && Fresh(m, hwnd, forFocus))
+                if (m != null && Fresh(m, hwnd, forFocus,forPresence))
                     list.Add(new KeyValuePair<IntPtr, Match>(hwnd, m));
             } catch (InvalidOperationException) { } catch (ArgumentException) { } catch (COMException) { } catch (Win32Exception) { }
             return true;
@@ -510,6 +518,10 @@ internal static class RegisteredAppControl {
         return uncertainSeen ? "IDENTITY_UNCONFIRMED" : "FOCUS_DENIED";
     }
 
+    static bool NeedsPackagedWindowCheck(bool opening,bool duplicate,bool terminal,string id,int windows) {
+        return opening&&duplicate&&!terminal&&id.IndexOf('!')>=0&&windows==0;
+    }
+
     static string Control(string mode, string id, bool foreground, bool duplicate, bool admin, int parent) {
         bool terminal = mode == "terminal", opening = terminal || mode == "open";
         if (terminal) id = TerminalId;
@@ -551,6 +563,22 @@ internal static class RegisteredAppControl {
                         if(actual>0&&!foreground)return "PRESENT";
                         return foreground?FocusExisting(id,true,admin,parent):"IDENTITY_UNCONFIRMED";
                     }
+                }
+                if (NeedsPackagedWindowCheck(opening,duplicate,terminal,id,windows.Count)) {
+                    // Package identity alone is not a user-facing window. Keep the
+                    // existing identity rules; presence includes minimized/cloaked
+                    // windows without authorizing activation on another desktop.
+                    if (Windows(id,known,parent,false,false,true).Count>0)
+                        return foreground?FocusExisting(id,false,admin,parent):"PRESENT";
+                    // Recheck after a brief handoff for an activation in progress.
+                    Thread.Sleep(100);
+                    bool secondUncertain;var latest=Processes(id,parent,false,false,admin,out secondUncertain);
+                    try {
+                        if (Windows(id,latest,parent,false,false,true).Count>0)
+                            return foreground?FocusExisting(id,false,admin,parent):"PRESENT";
+                        if (uncertain||secondUncertain)return "IDENTITY_UNCONFIRMED";
+                        return Launch(id,false,admin,foreground,parent);
+                    } finally {foreach(Match m in latest)m.Dispose();}
                 }
                 if (windows.Count == 0) {
                     if (known.Count == 0) {
@@ -595,6 +623,17 @@ internal static class RegisteredAppControl {
                 if(!AllowedTerminalRestore(2,true,true)||AllowedTerminalRestore(2,true,false)||AllowedTerminalRestore(2,false,true)||AllowedTerminalRestore(4,true,true)||AllowedTerminalRestore(3,true,true))throw new Exception("Terminal minimized cloak validation failed");
                 if(Marshal.SizeOf(typeof(WindowPlacement))!=44||RestoreShowCommand(2)!=3||RestoreShowCommand(0)!=9||
                     !MayLaunchTerminal(false,0)||MayLaunchTerminal(true,0)||MayLaunchTerminal(false,1))throw new Exception("Terminal restore/launch policy validation failed");
+                if(!PackagedWindowPresence(0,true,false)||!PackagedWindowPresence(0,false,true)||
+                    PackagedWindowPresence(0,false,false)||PackagedWindowPresence(0x80,true,false)||
+                    PackagedWindowPresence(0x08000000,true,false)||!PackagedWindowPresence(0x40080,true,false))
+                    throw new Exception("Packaged window presence policy failed");
+                if(!NeedsPackagedWindowCheck(true,true,false,"Example_abc!App",0)||
+                    NeedsPackagedWindowCheck(true,false,false,"Example_abc!App",0)||
+                    NeedsPackagedWindowCheck(true,true,false,"Example_abc!App",1)||
+                    NeedsPackagedWindowCheck(true,true,true,TerminalId,0)||
+                    NeedsPackagedWindowCheck(true,true,false,"Example.Classic",0)||
+                    NeedsPackagedWindowCheck(false,true,false,"Example_abc!App",0))
+                    throw new Exception("Packaged duplicate scope failed");
                 Console.WriteLine("II_REGISTERED_HELPER_SELFTEST_OK"); return 0;
             }
             int parent;
