@@ -40,37 +40,8 @@ fs.writeFileSync(iiDeckPath,iiDeckSource);
 
 fs.cpSync(path.join(src,'transport.cjs'),path.join(ed,'transport.cjs'));
 fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'));
-// Restore the existing native OLE drop bridge only in the II staging tree.
-for(const n of ['native-drop-host.cjs','native-drop-helper.cs','build-native-drop-helper.cjs'])fs.copyFileSync(path.join(src,n),path.join(ed,n));
-const dropHostPath=path.join(ed,'native-drop-host.cjs');
-let dropHost=fs.readFileSync(dropHostPath,'utf8').replace(/\r\n/g,'\n');
-dropHost=replace(dropHost,"constructor(directory,notify){this.directory=directory;this.notify=notify;","constructor(directory,notify,diagnostic=()=>{}){this.directory=directory;this.notify=notify;this.diagnostic=diagnostic;");
-dropHost=replace(dropHost,"   if(msg.type==='ready'){this.ready=true;return;}","   this.diagnostic('event',{type:msg.type,id:msg.id||null,active:this.active,reason:msg.reason||null,detail:msg.detail||null,index:msg.result?.index,candidateKind:msg.result?.candidate?.kind||null,error:msg.error||msg.result?.error||null,formats:msg.result?.formats||null});\n   if(msg.type==='ready'){this.ready=true;return;}");
-dropHost=replace(dropHost,"  child.stderr.on('data',data=>console.warn('Native drop helper:',String(data).slice(0,1000)));","  child.stderr.on('data',data=>{const message=String(data).slice(0,1000);this.diagnostic('stderr',{message});console.warn('Native drop helper:',message);});");
-dropHost=replace(dropHost,"  const gone=()=>{","  const gone=(code)=>{\n   this.diagnostic('exit',{code:typeof code==='number'?code:null,error:code instanceof Error?code.message:null,active:this.active});");
-dropHost=replace(dropHost," start(id,owner,rects){"," start(id,owner,rects,virtualSource=false){");
-dropHost=replace(dropHost,"this.write({type:'show',id,owner,rects})","this.write({type:'show',id,owner,rects,virtualSource:virtualSource===true})");
-dropHost=replace(dropHost,"  const current=this.active;this.active=null;this.write({type:'hide',id:current});","  const current=this.active;this.active=null;this.diagnostic('cancel',{id:current});this.write({type:'hide',id:current});");
-fs.writeFileSync(dropHostPath,dropHost);
-const dropHelper=path.join(ed,'native-drop-helper.cs');
-let dropSource=fs.readFileSync(dropHelper,'utf8').replace(/\r\n/g,'\n');
-dropSource=replace(dropSource,'      string ext=Path.GetExtension(path).ToLowerInvariant();\n      return ext==".exe"||ext==".lnk"||ext==".bat"||ext==".cmd" ? new {kind="path",value=path,name=name}:null;','      return new {kind="path",value=path,name=name};');
-dropSource=replace(dropSource,'      Inspect.SelfTest();','      Inspect.SelfTest();\n      string ordinary=Path.GetTempFileName();\n      try {if(FromValues(ordinary,null,null,null,null)==null)throw new Exception("Ordinary file drop rejected");} finally {File.Delete(ordinary);}');
-dropSource=replace(dropSource,"    public string type {get;set;} public string id {get;set;} public string owner {get;set;} public SlotRect[] rects {get;set;}","    public string type {get;set;} public string id {get;set;} public string owner {get;set;} public SlotRect[] rects {get;set;} public bool virtualSource {get;set;}");
-dropSource=replace(dropSource,"handoff.Tick+=delegate {handoff.Stop();Finish(\"end\",null);};","handoff.Tick+=delegate {handoff.Stop();Finish(\"end\",null,\"handoff-timeout\");};");
-dropSource=replace(dropSource,"      if(!Int64.TryParse(cmd.owner,out ownerValue)){Emit(new {type=\"end\",id=cmd.id});return;}","      if(!Int64.TryParse(cmd.owner,out ownerValue)){Emit(new {type=\"end\",id=cmd.id,reason=\"invalid-owner\"});return;}");
-dropSource=replace(dropSource,"      if(!OverlayNative.IsWindow(owner)||!OverlayNative.IsWindowVisible(owner)){Emit(new {type=\"end\",id=cmd.id});return;}","      if(!OverlayNative.IsWindow(owner)||!OverlayNative.IsWindowVisible(owner)){Emit(new {type=\"end\",id=cmd.id,reason=\"owner-hidden\"});return;}");
-dropSource=replace(dropSource,"        Emit(new {type=\"end\",id=cmd.id});return;\n      }\n      active=cmd.id;slots=cmd.rects;","        Emit(new {type=\"end\",id=cmd.id,reason=\"pointer-outside-or-button-up\"});return;\n      }\n      active=cmd.id;slots=cmd.rects;");
-dropSource=replace(dropSource,"      Bounds=bounds;handoff.Start();\n      Show();\n      if(!OverlayNative.SetWindowPos(Handle,IntPtr.Zero,bounds.X,bounds.Y,bounds.Width,bounds.Height,0x0010|0x0040)){\n        Finish(\"end\",null);return;\n      }","      Bounds=bounds;handoff.Interval=cmd.virtualSource?2500:1200;handoff.Start();\n      Show();\n      if(!OverlayNative.SetWindowPos(Handle,cmd.virtualSource?new IntPtr(-1):IntPtr.Zero,bounds.X,bounds.Y,bounds.Width,bounds.Height,0x0010|0x0040)){\n        Finish(\"end\",null,\"set-window-pos-failed\");return;\n      }\n      Emit(new {type=\"shown\",id=active,detail=new {virtualSource=cmd.virtualSource,x=bounds.X,y=bounds.Y,width=bounds.Width,height=bounds.Height}});");
-dropSource=replace(dropSource,"      try {if(index>=0)candidate=ResolveDrop.FromReport(Inspect.Drop(data,pt,allowed));}","      object formats=null;\n      try {if(index>=0){var report=Inspect.Drop(data,pt,allowed);report.TryGetValue(\"formats\",out formats);candidate=ResolveDrop.FromReport(report);}}");
-dropSource=replace(dropSource,"new {index=chosen,candidate=value,error=failure}","new {index=chosen,candidate=value,error=failure,formats=formats}");
-dropSource=replace(dropSource,"    void Finish(string type,object result){\n      handoff.Stop();string id=active;active=null;slots=null;Hide();\n      if(id!=null)Emit(new {type=type,id=id,result=result});","    void Finish(string type,object result,string reason=null){\n      handoff.Stop();string id=active;active=null;slots=null;Hide();\n      OverlayNative.SetWindowPos(Handle,new IntPtr(-2),0,0,0,0,0x0010|0x0001|0x0002);\n      if(id!=null)Emit(new {type=type,id=id,result=result,reason=reason});");
-dropSource=replace(dropSource,"catch(Exception ex){form.Cancel(null);form.Emit(new {type=\"error\",id=cmd.id,error=ex.Message});}","catch(Exception ex){form.Emit(new {type=\"error\",id=cmd.id,error=ex.Message});form.Cancel(null);}");
-dropSource=replace(dropSource,"      if(!String.IsNullOrWhiteSpace(appId)&&appId.Length<=512","      if(String.IsNullOrWhiteSpace(appId)&&!String.IsNullOrEmpty(parsing)){\n        const string prefix=@\"shell:AppsFolder\\\";\n        if(parsing.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))appId=parsing.Substring(prefix.Length);\n        else if(Regex.IsMatch(parsing,@\"^[A-Za-z0-9._-]+![A-Za-z0-9._-]+$\"))appId=parsing;\n      }\n      if(!String.IsNullOrWhiteSpace(appId)&&appId.Length<=512");
-dropSource=replace(dropSource,"      Inspect.SelfTest();","      Inspect.SelfTest();\n      if(FromValues(null,@\"shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App\",null,null,null)==null)throw new Exception(\"Virtual app parsing name rejected\");");
-fs.writeFileSync(dropHelper,dropSource);
-const dropBuild=path.join(ed,'build-native-drop-helper.cjs');
-fs.writeFileSync(dropBuild,replace(fs.readFileSync(dropBuild,'utf8'),'../../tools/native-drop-probe/NativeDropProbe.cs','../../../tools/native-drop-probe/NativeDropProbe.cs'));
+// II-owned OLE helper host; compile the independent native source in Windows CI.
+fs.copyFileSync(path.join(__dirname,'native-drop-host-ii.cjs'),path.join(ed,'native-drop-host-ii.cjs'));
 for(const n of ['index.html','style.css','deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','action-panel-icons.js','deckforge-dialog.js','fusion-press.js','fonts','ai','assets','bundled']){
  const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
 }

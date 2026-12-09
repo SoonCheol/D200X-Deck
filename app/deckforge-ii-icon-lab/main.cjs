@@ -26,7 +26,7 @@ let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,quitCleanupStarted=false,selfTestPluginPackage=null;
 let frontendApi=null;
-const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host.cjs');
+const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host-ii.cjs');
 const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);},(event,fields)=>{if(logFile)log('native-drop-'+event,fields);});
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
 let startupOptions={autoConnect:true};

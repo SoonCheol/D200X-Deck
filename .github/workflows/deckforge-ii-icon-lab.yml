@@ -129,8 +129,12 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/windows-folder.test.cjs
       - name: Verify and stage independent II folder helper
         run: node app/deckforge-ii-icon-lab/windows-folder-verify.cjs app/deckforge-ii-lab-build
-      - name: Build existing native drop helper
-        run: node app/deckforge-ii-lab-build/editor/build-native-drop-helper.cjs
+      - name: Verify independent II native drop host
+        env:
+          DF_II_DROP_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/native-drop-ii.test.cjs
+      - name: Compile and verify independent II native drop helper
+        run: node app/deckforge-ii-icon-lab/native-drop-verify-ii.cjs app/deckforge-ii-lab-build
       - name: Compile and verify on-demand II GPU worker
         run: node app/deckforge-ii-icon-lab/build-gpu-stats-ii.cjs app/deckforge-ii-icon-lab/gpu-stats-ii.cs app/deckforge-ii-lab-build
       - name: Verify staged II system statistics
