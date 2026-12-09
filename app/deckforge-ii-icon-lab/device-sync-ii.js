@@ -95,7 +95,8 @@
     clearTimeout(folderErrorTimer);folderErrorTimer=setTimeout(()=>{alert.hidden=true;},12000);
   };
   bridge.onKey(event => {
-    if(inputPaused)return;
+    const traceDrop=stage=>{if(event?.pressed===true&&Number(event?.kind)===1&&Number(event.index)>=0&&Number(event.index)<13)void bridge.labLog({event:'physical-input-drop-ii',slot:Number(event.index),stage}).catch(()=>{});};
+    if(inputPaused){traceDrop('paused');return;}
     // A brief visual press acknowledgement, independent of action/HA state.
     const keyIndex=Number(event?.index);
     if(Number(event?.kind)===1&&Number.isInteger(keyIndex)&&keyIndex>=0&&keyIndex<13){
@@ -103,8 +104,9 @@
       const token=pageEntry?.token;
       if(event.pressed){
         if(displayedPageToken!==token||physicalDownTokens.has(keyIndex)&&physicalDownTokens.get(keyIndex)!==token){
-          physicalDownTokens.set(keyIndex,null);text('페이지 전환 중 · 버튼 입력 보류');return;
+          physicalDownTokens.set(keyIndex,null);traceDrop('page-token');text('페이지 전환 중 · 버튼 입력 보류');return;
         }
+        if(physicalDownTokens.has(keyIndex)&&physicalDownTokens.get(keyIndex)===token&&DeckCore.visibleActions(state)[keyIndex]?.type==='folder'){traceDrop('duplicate-folder-down');return;}
         physicalDownTokens.set(keyIndex,token);
       }else{
         const down=physicalDownTokens.get(keyIndex);physicalDownTokens.delete(keyIndex);
@@ -147,7 +149,7 @@
         return;
       }
     }
-    if(displayedPageToken!==pageEntry?.token||inspectorSession?.dirty)return;
+    if(displayedPageToken!==pageEntry?.token||inspectorSession?.dirty){traceDrop(inspectorSession?.dirty?'dirty':'page-token');return;}
     if(keyIndex>=0&&keyIndex<13&&Number(event?.kind)===1){void window.iconLabPhysicalInput(keyIndex,Boolean(event.pressed));return;}
     const result = window.executeD200XKey?.(event);
     if (result) { text('D200X 버튼 #' + event.index + ' · ' + result); return; }

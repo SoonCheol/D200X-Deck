@@ -721,17 +721,36 @@ const makeRecognizer=()=>window.IIKeyPress.create({
  }
 });
 const recognizer=makeRecognizer(),physicalRecognizer=makeRecognizer();let physicalGeneration=0,physicalQueue=Promise.resolve();
-window.iconLabCancelPhysical=()=>{physicalGeneration++;physicalRecognizer.cancelAll();for(const record of activeRuns.values())if(record.physical)record.controller.abort();};
+const physicalFolderDown=new Set();
+window.iconLabCancelPhysical=()=>{physicalGeneration++;physicalFolderDown.clear();physicalRecognizer.cancelAll();for(const record of activeRuns.values())if(record.physical)record.controller.abort();};
 window.iconLabPhysicalInput=(index,pressed)=>{
- const generation=physicalGeneration,s=pressed?snapshot(index,true):null;
+ const generation=physicalGeneration,root=pressed?DeckCore.visibleActions(state)[index]:null;
+ const folder=root?.type==='folder',folderScope=folder?scope():null;
+ const s=pressed&&!folder?snapshot(index,true):null;
+ const trace=stage=>{if(folder)void log({event:'folder-input-ii',slot:index,stage});};
  physicalQueue=physicalQueue.then(async()=>{
-  if(generation!==physicalGeneration)return;
+  if(generation!==physicalGeneration){trace('generation-before-sdk');return;}
+  if(folder){
+   if(physicalFolderDown.has(index)){trace('duplicate-down');return;}
+   if(inspectorSession?.dirty){trace('dirty-before-sdk');return;}
+   if(scope()!==folderScope||DeckCore.visibleActions(state)[index]!==root){trace('target-before-sdk');return;}
+   physicalFolderDown.add(index);
+  }
+  if(!pressed)physicalFolderDown.delete(index);
+  trace('sdk-press');
   const event=await window.deckBridge.labPress(index,pressed);
-  if(generation!==physicalGeneration)return;
+  if(generation!==physicalGeneration){trace('generation-after-sdk');return;}
   if(event.slot!==index||event.pressed!==pressed)throw Error('SDK 입력 불일치');
+  if(folder){
+   if(inspectorSession?.dirty){trace('dirty-after-sdk');return;}
+   if(window.D200XPageEntryPending?.()||scope()!==folderScope||DeckCore.visibleActions(state)[index]!==root){trace('target-after-sdk');return;}
+   trace('single-dispatch');
+   window.iconLabRunAction(index,'single','physical');
+   return;
+  }
   if(DeckCore.visibleActions(state)[index]?.type==='indicator'){window.executeD200XKey?.({kind:1,index,state:pressed?1:0,pressed});return;}
   physicalRecognizer.input(index,pressed,s,times);
- }).catch(e=>{window.iconLabCancelPhysical();status('실기 입력 오류: '+String(e.message||e));});return physicalQueue;
+ }).catch(e=>{trace('sdk-or-dispatch-error');window.iconLabCancelPhysical();status('실기 입력 오류: '+String(e.message||e));});return physicalQueue;
 };
 let pressQueue=Promise.resolve();
 window.iconLabPressInput=(index,pressed)=>{

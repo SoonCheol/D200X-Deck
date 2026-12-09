@@ -436,11 +436,23 @@ change('editor.js',s=>{
   s=replace(s,'const ACTIONS = new Map(CATALOG.flatMap','const ACTIONS = new Map(II_ALL_CATALOG.flatMap');
   return s;
  });
+// II folder navigation: preserve shared source and keep edit snapshots separate from navigation.
+change('editor.js',s=>{
+ s=replace(s,"const persist=(scheduleSync=true)=>{","// Compare edits only; retain the complete snapshot for saving and discarding.\nfunction iiInspectorComparable(source){\n  const root=typeof source==='string'?JSON.parse(source):source;\n  const folders=new Set();\n  const visit=page=>{for(const item of page||[]){\n    if(item?.type!=='folder'||folders.has(item))continue;\n    folders.add(item);visit(item.children);\n    for(const child of item.pages||[])visit(child);\n  }};\n  for(const page of root.pages||[])visit(page);\n  visit(root.pinned);\n  return JSON.stringify(root,function(key,value){\n    if(this===root&&['page','folderPath','selected'].includes(key))return undefined;\n    if(key==='pageIndex'&&folders.has(this))return undefined;\n    return value;\n  });\n}\nfunction iiInspectorChanged(previous){\n  return iiInspectorComparable(state)!==iiInspectorComparable(previous);\n}\nfunction iiPreserveInspectorNavigation(saved,live){\n  if(saved.profileId!==live.profileId)return saved;\n  saved.page=live.page;\n  saved.folderPath=[...(live.folderPath||[])];\n  saved.selected=live.selected;\n  const positions=(before,after)=>{\n    for(let i=0;i<(before||[]).length;i++){\n      const a=before[i],b=after?.[i];\n      if(a?.type!=='folder'||b?.type!=='folder'||a.instanceId!==b.instanceId)continue;\n      a.pageIndex=Math.max(0,Math.min((a.pages||[]).length,Number.isInteger(b.pageIndex)?b.pageIndex:0));\n      positions(a.children,b.children);\n      for(let j=0;j<(a.pages||[]).length;j++)positions(a.pages[j],b.pages?.[j]);\n    }\n  };\n  for(let i=0;i<(saved.pages||[]).length;i++)positions(saved.pages[i],live.pages?.[i]);\n  positions(saved.pinned,live.pinned);\n  return saved;\n}\nconst persist=(scheduleSync=true)=>{");
+ s=replace(s,"inspectorSession.dirty=JSON.stringify(state)!==inspectorSession.snapshot;","inspectorSession.dirty=iiInspectorChanged(inspectorSession.snapshot);");
+ s=replace(s,"inspectorSession.dirty=JSON.stringify(state)!==inspectorSession.snapshot;","inspectorSession.dirty=iiInspectorChanged(inspectorSession.snapshot);");
+ s=replace(s,"inspectorSession.dirty=JSON.stringify(state)!==next;","inspectorSession.dirty=iiInspectorChanged(next);");
+ s=replace(s,"const snapshot=JSON.parse(inspectorSession.snapshot);","const snapshot=iiPreserveInspectorNavigation(JSON.parse(inspectorSession.snapshot),state);");
+ s=replace(s,"if(isInspectorEditTarget(event.target)){","if(isInspectorEditTarget(event.target)&&!event.target?.closest?.('.folder-editor-actions button, .action-preview-test')){");
+ s=replace(s,"    if(index<14&&DeckCore.enterFolder(state,index)){persist();render();}","    const enter=()=>{if(Number.isInteger(index)&&index>=0&&index<14&&DeckCore.enterFolder(state,index)){persist();render();}};\n    if(inspectorSession?.dirty)showInspectorLeaveDialog(enter);else enter();");
+ return s;
+});
 require('./frontend-api/connect.cjs')(out);
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'frontend-api','server.test.cjs')],{stdio:'inherit'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 require('./prepare-actions.cjs')(out);
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'folder-navigation-ii.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_FOLDER_STAGE:out}});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'text-edit-menu.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_TEXT_MENU_STAGE:out}});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'windows-action-adapter-ii.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_ACTION_ADAPTER_STAGE:out}});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'device-isolation-ii.test.cjs')],{stdio:'inherit'});
