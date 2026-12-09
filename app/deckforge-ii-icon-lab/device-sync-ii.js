@@ -971,6 +971,10 @@
     clearFolderNotice(false);
     const initial=window.D200XInitialNativeImagesReady?.()||{count:0,ready:true};
     pageEntry={scope,token:pageSession+'-'+(++pageGeneration),deadline:Date.now()+PAGE_ENTRY_MAX_MS,collecting:initial.count>0&&!initial.ready};
+    // Every observed scope change invalidates the previous physical gesture, even
+    // when persist()->schedule() observes it before render(). Keep the device's
+    // physicalDownTokens guard intact until the actual release arrives.
+    window.iconLabCancelPhysical?.();
     if(entries.length||externalUsed){externalUsed=true;pageEntry.externalTask=external.enter(pageEntry.token,entries);}
     dirtyNativeSlots.clear();++renderSerial;fullPending=true;renderRetryCount=0;
     pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();
@@ -983,7 +987,7 @@
   }
   window.D200XPageEntryToken=()=>pageEntry?.token;
   window.D200XPageEntryPending=()=>displayedPageToken!==pageEntry?.token;
-  window.D200XObservePageEntry=()=>{if(observePageEntry()){window.iconLabCancelPhysical?.();ensureRenderTimer(250,true);}};
+  window.D200XObservePageEntry=()=>{if(observePageEntry())ensureRenderTimer(250,true);};
   function runScheduledRender(){
     timeout=null;
     if(rendering||warningSending||!online||inspectorSession?.dirty)return; // retain pending work until save/cancel or reconnect

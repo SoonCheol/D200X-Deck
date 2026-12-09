@@ -63,3 +63,27 @@ test('device page-token and dirty safety gates remain before dispatch',()=>{
  assert.ok(handler.includes("traceDrop('duplicate-folder-down')"));
  assert.ok(handler.indexOf('if(displayedPageToken!==pageEntry?.token||inspectorSession?.dirty)')<handler.indexOf('window.iconLabPhysicalInput(keyIndex,Boolean(event.pressed))'));
 });
+
+// Regression: persist schedules the new scope before render observes it.
+// Use the actual staged page-entry and schedule functions together with the
+// actual physical input queue. A dropped old-page up must not latch the folder.
+test('schedule-before-render cancels folder down once per page transition',async()=>{
+ const f=physical(),w=f.window,c=f.ctx;
+ let cancellations=0;const cancel=w.iconLabCancelPhysical;
+ w.iconLabCancelPhysical=()=>{cancellations++;cancel();};
+ Object.assign(c,{sdkCommittedSource:()=>({}),pageStamp:()=>c.state.scope||'p',pageEntry:null,pageSession:'test',pageGeneration:0,PAGE_ENTRY_MAX_MS:500,externalUsed:false,stopMarqueeCycles:()=>{},cycleFault:false,clearFolderNotice:()=>{},dirtyNativeSlots:new Map(),renderSerial:0,fullPending:false,renderRetryCount:0,pressedKeys:new Map(),releaseTimers:new Map(),ensureRenderTimer:()=>{},displayedPageToken:null});
+ vm.runInContext(slice(device,'  function observePageEntry(){','  function runScheduledRender(){')+'\n'+slice(device,'  function schedule(delay=250){','  function requestSlots(slots){')+'\nwindow.scheduleDeckSync=schedule;',c);
+ w.D200XObservePageEntry();assert.equal(cancellations,1);
+ c.displayedPageToken=c.pageEntry.token;
+ await w.iconLabPhysicalInput(0,true);assert.equal(f.runs.length,1);
+ await w.iconLabPhysicalInput(0,true);assert.equal(f.runs.length,1);
+ c.state.scope='child';w.scheduleDeckSync();assert.equal(cancellations,2);
+ w.D200XObservePageEntry();assert.equal(cancellations,2);
+ // No renderer up from the previous page; the device token gate handles it.
+ c.state.scope='p';w.scheduleDeckSync();w.D200XObservePageEntry();assert.equal(cancellations,3);
+ c.displayedPageToken=c.pageEntry.token;
+ await w.iconLabPhysicalInput(0,true);assert.equal(f.runs.length,2);
+ await w.iconLabPhysicalInput(0,false);
+ w.scheduleDeckSync();w.D200XObservePageEntry();assert.equal(cancellations,3);
+ assert.deepEqual(f.presses,[[0,true],[0,true],[0,false]]);
+});
