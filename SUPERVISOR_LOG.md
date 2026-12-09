@@ -13,6 +13,14 @@
 근거: [최초 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/AGENTS.md), [최초 개발 계획](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/docs/DECKFORGE-II-PLAN.md), [현재 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/e3ea3c20a62d60483e1c3bd1b69f93669c83a197/AGENTS.md). 후속 승인과 충돌 시 현재 규칙 및 최신 사용자 지시가 우선한다.
 
 ## 2. 현재 원격 상태
+### 2026-12-09 갱신 — 0.3.128 실기 합격 및 보호 확정
+- 최신 합격 프로그램: [337e7ae](https://github.com/SoonCheol/D200X-Deck/commit/337e7ae5eafe9f22adf6bb0219d2cfc7b84dd36b), [Windows #209](https://github.com/SoonCheol/D200X-Deck/actions/runs/48294639600) success, [0.3.128 Beta](https://github.com/SoonCheol/D200X-Deck/releases/tag/deckforge-ii-v0.3.128) 설치 EXE 등록 확인.
+- 사용자: 0.3.127에서 허위 저장 경고 해소, 덱폴더 첫 누름 반복 실패. 0.3.128에서 첫 누름 진입 정상 및 후속 시험 전체 정상 보고. 사용자가 이 모듈의 재수정 금지를 지시함. AGENTS.md 보호 규칙을 우선 적용한다.
+- 원인 근거: 0.3.127 로그의 반복 duplicate-down, persist()가 render() 전에 scheduleDeckSync()로 새 페이지를 먼저 관찰하여 iconLabCancelPhysical()이 누락되는 호출 순서. 0.3.128은 실제 관찰 함수 내부로 취소를 옮김. 실기 합격은 이 수정의 효력을 뒷받침한다. 과거 SmartThings 종료 자체의 네이티브 원인은 별도 확정하지 않음.
+- 덱폴더 관련 기능 재수정·교체 금지. 공식 SDK 원본·기존 안전장치 유지, 회귀 시험 유지. 다른 모듈의 조사/개발 자동 승인 없음. 세부 근거 및 시험표: [합격 기록](docs/II-FOLDER-NAVIGATION-ACCEPTANCE-20261209.md). Gemini 최종 직접 교차검증 및 Studio 정량 비교는 별도 미확인이며 실기 합격과 구분한다.
+
+아래 기존 기록은 0.3.125 시점의 이력이며 위 갱신을 우선한다.
+
 - 인수인계 작성 직전 HEAD: e3ea3c20a62d60483e1c3bd1b69f93669c83a197 (감독 검수 규칙 추가). 본 문서 자체의 커밋 SHA는 자기 참조가 불가능하므로 실제 GitHub HEAD/파일 이력으로 확인한다.
 - 최신 프로그램 변경: 350f9c10e7719625604096c190855db5a32a7855, 0.3.125 Beta. [Windows #206](https://github.com/SoonCheol/D200X-Deck/actions/runs/48141056805) 원격 조회 결과 success. 해당 버전 D200X 실기는 미확인이다.
 - 0.3.125: 일반 GIF 300,000B 유지, 와이드 600,000B, 덱폴더 경로 글꼴 1pt 증가. 기존 실기 출력 196×196/392×196 유지. 신규 아이콘 제작 표준과 제조사 GIF 답변은 docs/II-ICON-PRODUCTION-STANDARD.md 및 docs/II-ULANZI-D200X-GIF-SDK-REFERENCE-20261207.md 참조.
@@ -43,7 +51,8 @@
 
 반대 근거: prepare-actions.cjs 1~16행은 II 소유 Windows 실행 어댑터를 스테이징하며 기존 windows-args.cjs 유입을 검사한다. 모든 모듈이 I 잔재라는 주장은 근거 부족이다. 전체 소스의 공식 기능별 대조, 신규 이식 이력 및 SDK 대체 가능성은 Gemini 직접 검수 전 미검증이다.
 
-## 4. 최우선 검수 모듈 1개
+## 4. 기존 최우선 검수 모듈 — 실기 합격·보호 확정
+**현재 판정: 0.3.128 사용자 실기 합격, 재수정 금지.** 아래는 최초 검수 계획의 이력이다. 이 모듈을 다시 교체하거나 수정하라는 지시가 아니다.
 **덱폴더(하위 페이지) 진입 및 복귀 모듈.** 현재 사용자 증상과 공식 SDK 우선 원칙을 동시에 검증할 대상으로 선정한다. 교체 승인이 아니라 검수 우선순위다.
 - 공식 Studio의 Subpage 동작과 공식 SDK/시뮬레이터에서 지원되는 이동 API부터 확인한다. 공식 API가 존재하면 우선 적용 가능성을 검토하고 동일 동작으로 성능·안정성을 비교한다. 확인되지 않은 API를 창작하지 않는다.
 - 현재 경로: device-sync-ii.js 입력 게이트 → action-lab.js 물리 큐/labPress/누름 판정/labRun → DeckCore.enterFolder → persist/render → 이미지 전송. 두 SDK 왕복 및 전체 객체 비교, 입력 토큰을 실제 로그와 대조한다.

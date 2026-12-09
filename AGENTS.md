@@ -6,6 +6,11 @@
 - 시작 기준: AGENTS.md, docs/D200X-CURRENT-STATUS.md, 최신 HEAD. 로컬 경로와 실제 설치 상태는 확인 전 단정하지 않는다.
 - 기존 DeckForge의 승인 UI, 속성 편집 방식, 드래그, 기본 액션, 노브/측면/와이드, Fusion 명령 관리자, 프로필·템플릿을 재사용한다. 사용자 승인 없는 UI 변경 금지. 신규 UI/기능 구현 전 기존 DeckForge 구현과 규격을 확인하고, 검증된 코드·공통 컴포넌트·연결 절차를 먼저 재사용한다. II는 I의 완전 대체 목표이며 기존 실행 엔진의 불필요한 제한을 승계하지 않는다.
 
+## 보호 확정 모듈 — 덱폴더 진입·복귀 및 미저장 경고 (2026-12-09 사용자 승인)
+- 0.3.128 Beta / 337e7ae5eafe9f22adf6bb0219d2cfc7b84dd36b / Windows #209 성공, 사용자 실기 전체 정상 보고 및 재수정 금지 지시. 이 모듈은 실기 합격·보호 확정. 다른 모듈 작업 중 임의 수정, 리팩터링, 제거, 우회, 이전 구현 복원 금지.
+- 보호 계약: 실제 페이지 전환 시 device-sync-ii.js의 observePageEntry() 내부에서 iconLabCancelPhysical()을 한 번 호출. persist→scheduleDeckSync→observePageEntry→render 순서에서도 이전 physicalFolderDown/recognizer 세대가 정리되어야 한다. 동일 페이지 갱신에서는 취소하지 않는다. physicalDownTokens의 늦은 release/페이지 토큰 차단, 실제 중복 down 방지, 공식 labPress/labRun 및 실제 편집 미저장 경고를 유지한다. prepare.cjs의 II 전용 편집기 저장 판정(이동 상태와 실제 편집 분리), action-lab.js의 덱폴더 입력 처리와 folder-navigation-ii.test.cjs의 회귀 시험을 보존한다.
+- 별도 사용자 승인 및 재현 로그 없이 이 계약과 관련 코드를 변경하지 않는다. 다른 작업이 공통 경로에 영향을 줄 경우 변경 전 영향 검토 및 기존 회귀 시험을 필수 통과하고 사용자 승인 절차를 따른다. 세부 근거: docs/II-FOLDER-NAVIGATION-ACCEPTANCE-20261209.md. 보호는 개발 규칙이며 파일 전체의 기술적 쓰기 잠금을 뜻하지 않는다.
+
 ## 최우선 단계별 교체 규칙 (2026-12-03 사용자 재승인)
 - 정상 기준 deckforge-ii 0.3.55 / 90f3d83, 백업 backup-deckforge-ii-wip는 읽기 전용 참고. 기존 본체와 모든 빌드 의존성 유지. 아래 봉인 규칙의 선삭제·강제 차단·기존 정상 코드 복구 금지는 최종 정리까지 보류한다. 신규 I 코드 이식 금지, 기존 연결 유지 허용.
 - 한 번에 승인된 모듈 1개만 교체한다. 백업 독립 구현을 먼저 확인하고 연결한다. 기존 UI/프로필/기능 및 반응 속도 유지, 신규 기능 금지. 실패 시 해당 변경만 수정하거나 직전 정상 버전 복구.
