@@ -192,6 +192,22 @@ namespace DeckForgeII.Drop {
       if(shellCount>1||fileCount>1)return null;
       return Resolve(file,parsing,appId,hdrop,name);
     }
+    // Self-test only: Shell can expand an existing 8.3 TEMP path.
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+    static extern uint GetLongPathNameW(string input,StringBuilder output,uint size);
+    static string TestPath(string path) {
+      if(String.IsNullOrEmpty(path)||(!File.Exists(path)&&!Directory.Exists(path)))
+        throw new Exception("Self-test path missing: "+(path??"<null>"));
+      var buffer=new StringBuilder(32768);
+      uint size=GetLongPathNameW(path,buffer,(uint)buffer.Capacity);
+      if(size==0||size>=(uint)buffer.Capacity)
+        throw new Exception("Self-test path expansion failed: "+path+" Win32="+Marshal.GetLastWin32Error());
+      return buffer.ToString();
+    }
+    static void AssertTestPath(string expected,string actual,string stage) {
+      if(!String.Equals(TestPath(expected),TestPath(actual),StringComparison.OrdinalIgnoreCase))
+        throw new Exception(stage+": expected="+expected+" actual="+actual);
+    }
     internal static void SelfTest() {
       if(IntPtr.Size!=8||Marshal.SizeOf(typeof(Variant))!=24||Marshal.SizeOf(typeof(PropertyKey))!=20)throw new Exception("Native ABI mismatch");
       string file=typeof(ShellRead).Assembly.Location,folder=Path.GetDirectoryName(file);
@@ -200,12 +216,13 @@ namespace DeckForgeII.Drop {
         try {
           Guid iid=typeof(ShellItem).GUID;
           Marshal.ThrowExceptionForHR(Win.SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out item));
-          if(!String.Equals(Display(item,0x80058000),path,StringComparison.OrdinalIgnoreCase))throw new Exception("Shell item extraction");
+          AssertTestPath(path,Display(item,0x80058000),"Shell item extraction");
         } finally {Win.Release(item);}
       }
       var synthetic=new DataObject(DataFormats.FileDrop,new[]{file});
       Candidate c=Read((OleData)synthetic);
-      if(c==null||c.kind!="path"||c.value!=file)throw new Exception("CF_HDROP extraction");
+      if(c==null||c.kind!="path")throw new Exception("CF_HDROP candidate extraction");
+      AssertTestPath(file,c.value,"CF_HDROP path extraction");
       if(Read((OleData)new DataObject(DataFormats.FileDrop,new[]{file,folder}))!=null)throw new Exception("Multiple item accepted");
       string ordinary=Path.GetTempFileName();
       try {if(Resolve(ordinary,null,null,null,null)==null)throw new Exception("Ordinary file rejected");}
