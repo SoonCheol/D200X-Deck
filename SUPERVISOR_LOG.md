@@ -13,6 +13,10 @@
 근거: [최초 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/AGENTS.md), [최초 개발 계획](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/docs/DECKFORGE-II-PLAN.md), [현재 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/e3ea3c20a62d60483e1c3bd1b69f93669c83a197/AGENTS.md). 후속 승인과 충돌 시 현재 규칙 및 최신 사용자 지시가 우선한다.
 
 ## 2. 현재 원격 상태
+### 2026-12-09 갱신 — 12번 드래그 / 0.3.130 실기 합격
+- 0.3.129 #211 성공, II 전용 OLE/Shell 드래그 4파일 독립화. 기존 I 드래그 파일 복사/치환 및 Probe 공동 컴파일 제거. 11개 시험 중 시작 메뉴 메모장 중복 방지 실행만 오류; 나머지 정상. 0.3.130 #212 성공, 등록 앱 창 존재 판정 수정 후 사용자 정상 보고. [실기 기록 및 최종 교차검수 자료](docs/II-NATIVE-DROP-ACCEPTANCE-20261209.md).
+- 최신 프로그램 f04ca6a84a97141d8e19213365be0c30614f7ecb. 사용자 실기 합격, 감독관 최종 직접 검수 미완료. 드래그와 수정된 등록 앱 계약 보호. 2-A HID 자동 복구, 2-B Electron 격리 CI, 3-A 절전·복귀 사용자 보류. 아래 기존 12번 중단 표는 과거 기록이다. 다음 모듈 승인 없음.
+
 ### 2026-12-09 갱신 — 0.3.128 실기 합격 및 보호 확정
 - 최신 합격 프로그램: [337e7ae](https://github.com/SoonCheol/D200X-Deck/commit/337e7ae5eafe9f22adf6bb0219d2cfc7b84dd36b), [Windows #209](https://github.com/SoonCheol/D200X-Deck/actions/runs/48294639600) success, [0.3.128 Beta](https://github.com/SoonCheol/D200X-Deck/releases/tag/deckforge-ii-v0.3.128) 설치 EXE 등록 확인.
 - 사용자: 0.3.127에서 허위 저장 경고 해소, 덱폴더 첫 누름 반복 실패. 0.3.128에서 첫 누름 진입 정상 및 후속 시험 전체 정상 보고. 사용자가 이 모듈의 재수정 금지를 지시함. AGENTS.md 보호 규칙을 우선 적용한다.

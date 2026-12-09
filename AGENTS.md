@@ -11,6 +11,10 @@
 - 보호 계약: 실제 페이지 전환 시 device-sync-ii.js의 observePageEntry() 내부에서 iconLabCancelPhysical()을 한 번 호출. persist→scheduleDeckSync→observePageEntry→render 순서에서도 이전 physicalFolderDown/recognizer 세대가 정리되어야 한다. 동일 페이지 갱신에서는 취소하지 않는다. physicalDownTokens의 늦은 release/페이지 토큰 차단, 실제 중복 down 방지, 공식 labPress/labRun 및 실제 편집 미저장 경고를 유지한다. prepare.cjs의 II 전용 편집기 저장 판정(이동 상태와 실제 편집 분리), action-lab.js의 덱폴더 입력 처리와 folder-navigation-ii.test.cjs의 회귀 시험을 보존한다.
 - 별도 사용자 승인 및 재현 로그 없이 이 계약과 관련 코드를 변경하지 않는다. 다른 작업이 공통 경로에 영향을 줄 경우 변경 전 영향 검토 및 기존 회귀 시험을 필수 통과하고 사용자 승인 절차를 따른다. 세부 근거: docs/II-FOLDER-NAVIGATION-ACCEPTANCE-20261209.md. 보호는 개발 규칙이며 파일 전체의 기술적 쓰기 잠금을 뜻하지 않는다.
 
+## 보호 기준 — 12번 드래그 독립화 및 패키지 앱 중복 방지 (2026-12-09)
+- 0.3.129 / 47cd92c36f6564fb8a22a0a60d4fb0673b646598 / Windows #211 성공, 11개 드래그·회귀 항목 중 메모장 실행 옵션 오류만 별도 확인. 0.3.130 / f04ca6a84a97141d8e19213365be0c30614f7ecb / #212 성공, 사용자 수정 후 정상 보고. 사용자 실기 합격, Gemini 최종 교차검증 미실시.
+- II 전용 native-drop-ii.cs, native-drop-host-ii.cjs, native-drop-verify-ii.cjs, native-drop-ii.test.cjs, 관련 prepare/main/CI 연결과 기존 IPC·DPI·virtualSource·취소·COM 수명 계약을 보존. I 드래그 원본/NativeDropProbe.cs 공동 컴파일 재유입 금지. windows-registered-native.cs의 패키지 AppID 중복 방지 창 존재 판정 및 자체 시험 보존. 별도 사용자 승인 및 재현 근거 없이 임의 변경 금지. 전체 I 편집기 독립화 완료를 의미하지 않음. [실기 기록](docs/II-NATIVE-DROP-ACCEPTANCE-20261209.md).
+
 ## 최우선 단계별 교체 규칙 (2026-12-03 사용자 재승인)
 - 정상 기준 deckforge-ii 0.3.55 / 90f3d83, 백업 backup-deckforge-ii-wip는 읽기 전용 참고. 기존 본체와 모든 빌드 의존성 유지. 아래 봉인 규칙의 선삭제·강제 차단·기존 정상 코드 복구 금지는 최종 정리까지 보류한다. 신규 I 코드 이식 금지, 기존 연결 유지 허용.
 - 한 번에 승인된 모듈 1개만 교체한다. 백업 독립 구현을 먼저 확인하고 연결한다. 기존 UI/프로필/기능 및 반응 속도 유지, 신규 기능 금지. 실패 시 해당 변경만 수정하거나 직전 정상 버전 복구.
