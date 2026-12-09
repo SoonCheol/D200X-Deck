@@ -1,6 +1,6 @@
 # 4-A — 잔존 의존성 1차 조사 및 단계별 독립화 후보 (2026-12-10 KST)
 
-기준: [문서 HEAD 02eee843a7c1967b5e68554a05ac67e5509f3ab8](https://github.com/SoonCheol/D200X-Deck/commit/02eee843a7c1967b5e68554a05ac67e5509f3ab8), 프로그램 0.3.130 f04ca6a84a97141d8e19213365be0c30614f7ecb. 12번 Gemini 조건부 최종 합격 보고서(사용자가 열어 둔 AI Studio에서 확인) 및 사용자 4-A 조사 승인. 이번 작업은 원격 소스 읽기 및 문서 기록만 수행한다. 코드 변경, 빌드, 신규 브랜치/클론, 백업 접근 없음.
+기준: [문서 HEAD 02eee843a7c1967b5e68554a05ac67e5509f3ab8](https://github.com/SoonCheol/D200X-Deck/commit/02eee843a7c1967b5e68554a05ac67e5509f3ab8), 프로그램 0.3.130 f04ca6a84a97141d8e19213365be0c30614f7ecb. 12번 Gemini 당시 조건부 최종 합격 보고서(이후 증거 부족으로 판정 보류) 및 사용자 4-A 조사 승인. 이번 작업은 원격 소스 읽기 및 문서 기록만 수행한다. 코드 변경, 빌드, 신규 브랜치/클론, 백업 접근 없음.
 
 ## 실제 조사 범위와 제한
 Git tree recursive 응답 truncated=false. prepare.cjs 445행 전체, prepare-actions.cjs 18행 전체, 직접 스테이징되는 device/Fusion 핵심 모듈, editor index.html, II device-host, wire adapter/codec, page-ii, fusion-host/fusion-ui 및 관련 import/호출부를 대조했다. 다음은 확인된 빌드 진입점 중심의 목록이며 모든 하위 JS/HTML 실행 경로 또는 미사용 코드의 전수 증명은 아니다. 분리 전에 해당 후보의 전체 호출부와 시험을 재검토한다.
@@ -38,3 +38,6 @@ Git tree recursive 응답 truncated=false. prepare.cjs 445행 전체, prepare-ac
 
 ## 차단 및 검증
 0.3.128 덱폴더 및 0.3.130 드래그/등록 앱 보호 규칙 유지. Gemini 12번 조건부 최종 합격의 잔여 경계(패키지 앱 최소화 + foreground + duplicate, 다른 가상 데스크톱/경쟁 상태, 전수·정량 재시험) 별도 추적; 재현 전 소스 변경 금지. 각 후보는 사전 검수 → 사용자 승인 → II 독립 구현 → CI/Windows 실기 → 감독관 최종 교차검증. 이번 조사로 구현·완료·성능 개선을 주장하지 않는다.
+
+## 2026-12-10 후속 게이트 정정
+기존 12번 감독관 판정은 증거 부족으로 보류되었다. 사용자 실기 합격은 유지한다. 4-A-1 사전 검수 및 구현 착수는 12번 재검수 합격 확인 이후 진행한다. 이 조사서는 후보 목록이며 전수 전문 열람 또는 최종 감사 증거가 아니다. 새 최종 검수 턴에서는 AGENTS.md의 추가 증거 규칙에 따라 새 원격 조회 및 누락 범위 복구가 필수다.

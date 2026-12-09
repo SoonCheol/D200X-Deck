@@ -13,6 +13,11 @@
 근거: [최초 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/AGENTS.md), [최초 개발 계획](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/docs/DECKFORGE-II-PLAN.md), [현재 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/e3ea3c20a62d60483e1c3bd1b69f93669c83a197/AGENTS.md). 후속 승인과 충돌 시 현재 규칙 및 최신 사용자 지시가 우선한다.
 
 ## 2. 현재 원격 상태
+### 2026-12-10 — 감독관 증거 부족 정정 및 재검수 게이트
+- 사용자 요구로 3개 검수 규칙(잘림 복구, 파일별 원문 증거, 최종 턴 새 fetch)을 AGENTS.md에 추가. ChatGPT/Gemini 공통 적용.
+- Gemini 증거 추가 제출에서 native-drop-ii.cs L1–18, 등록 앱/prepare/main/workflow/package 일부 및 SUPERVISOR_LOG.md 미열람, diff 잘림, Microsoft Learn 원문 및 #211/#212 실제 실행 로그 미열람을 스스로 인정. 도구 내역 자체 보고이며 원본 시스템 로그 독립 확인은 불가. 기존 조건부 최종 합격 판정은 증거 부족으로 보류. 0.3.130 사용자 실기 합격과 보호는 유지.
+- 12번 최종 교차검수를 새 HEAD/고정 SHA로 재실시한 뒤 증거 확인·합격 확정 전 4-A-1 구현 금지. 이전 4-A 조사 기록은 후보 선정 자료로만 유지. 프로그램 수정/빌드 없음.
+
 ### 2026-12-10 — 12번 최종 검수 및 4-A 조사
 - Gemini 보고서 조건부 최종 합격(9/10 합격, 등록 앱 경계 부분 합격). 최소화+전면화+중복방지 조합의 잠재 문제, 가상 데스크톱/전수 및 정량 실기 미검증으로 별도 추적. 재현 전 수정 금지. [최종 검수 기록](docs/II-NATIVE-DROP-ACCEPTANCE-20261209.md).
 - 사용자 4-A 조사 승인. [잔존 의존성 조사 및 후보](docs/II-RESIDUAL-DEPENDENCY-AUDIT-20261210.md). 2-A/2-B/3-A 보류 유지. 다음 후보 4-A-1 Fusion 상태 발견 독립화는 사전 검수·개별 구현 승인 필요. 소스/빌드 변경 없음.
