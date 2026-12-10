@@ -1,0 +1,7 @@
+{
+  "name": "deckforge-ii-pop-lab",
+  "productName": "DeckForge II POP Lab",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs"
+}

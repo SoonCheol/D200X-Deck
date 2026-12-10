@@ -1,0 +1,49 @@
+'use strict';
+const {app,BrowserWindow,screen,ipcMain}=require('electron');
+const path=require('node:path'),assert=require('node:assert/strict'),{popupBounds}=require('./geometry.cjs');
+const testing=process.argv.includes('--self-test');
+const choices=['선','원','사각형','돌출','필렛','모따기','이동','측정'];
+let popup=null,settled=false,result=null;
+function authorized(e){return popup&&!popup.isDestroyed()&&e.sender===popup.webContents&&e.senderFrame===popup.webContents.mainFrame;}
+function finish(index){
+ if(settled)return false;
+ settled=true;result=index;
+ console.log(index===null?'POP_CANCEL':'POP_SELECT '+index+' '+choices[index]);
+ if(!testing)popup?.close();
+ return true;
+}
+ipcMain.handle('pop-lab:choose',(e,index)=>{
+ if(!authorized(e)||!Number.isInteger(index)||index<0||index>=choices.length)return false;
+ return finish(index);
+});
+ipcMain.handle('pop-lab:close',e=>authorized(e)&&finish(null));
+async function open(){
+ const point=screen.getCursorScreenPoint(),display=screen.getDisplayNearestPoint(point),bounds=popupBounds(point,display.workArea);
+ popup=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,resizable:false,movable:false,skipTaskbar:true,alwaysOnTop:true,focusable:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});
+ popup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ popup.webContents.on('will-navigate',e=>e.preventDefault());
+ popup.on('closed',()=>{popup=null;if(!testing)app.quit();});
+ await popup.loadFile(path.join(__dirname,'index.html'));
+ popup.showInactive();
+}
+async function verify(){
+ assert(popup.isVisible());
+ assert.equal(popup.isFocusable(),false);
+ const wc=popup.webContents;
+ const layout=await wc.executeJavaScript("(()=>{const b=[...document.querySelectorAll('[data-slot]')];return {count:b.length,distinct:new Set(b.map(x=>x.dataset.slot)).size,fit:b.every(x=>{const r=x.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})}})()");
+ assert.deepEqual(layout,{count:8,distinct:8,fit:true});
+ assert.equal(await wc.executeJavaScript('window.popLab.choose(99)'),false);
+ assert.equal(await wc.executeJavaScript('window.popLab.choose(2)'),true);
+ assert.equal(result,2);
+ assert.equal(await wc.executeJavaScript('window.popLab.choose(3)'),false);
+ settled=false;result=undefined;
+ assert.equal(await wc.executeJavaScript('window.popLab.close()'),true);
+ assert.equal(result,null);
+ console.log('POP_LAB_SELF_TEST_OK');app.exit(0);
+}
+if(!app.requestSingleInstanceLock()){app.quit();}
+else{
+ app.on('second-instance',()=>{if(popup&&!popup.isDestroyed())popup.showInactive();});
+ app.whenReady().then(async()=>{await open();if(testing)await verify();}).catch(error=>{console.error(error);app.exit(1);});
+ if(testing)setTimeout(()=>{console.error('POP self-test timeout');app.exit(1);},20000).unref();
+}
