@@ -486,3 +486,7 @@ body[data-ii-maximized]::after{border-radius:0}
 /* Fixed physical center marks; native thumb travel excludes its 13px length. */
 #inspector .ii-icon-position-y{background:linear-gradient(#c1c8d0,#c1c8d0) center calc(50% - (100% - 13px)*25/196)/9px 1px no-repeat,linear-gradient(#c1c8d0,#c1c8d0) center center/9px 1px no-repeat,linear-gradient(#c1c8d0,#c1c8d0) center calc(50% + (100% - 13px)*25/196)/9px 1px no-repeat}
 #inspector .ii-icon-position-x{background:linear-gradient(#c1c8d0,#c1c8d0) center center/1px 9px no-repeat}
+
+/* Home Assistant supports only the single-press slot in the common inspector. */
+#inspector .press-tab-tile.ii-ha-gesture-locked{opacity:.42;cursor:default}
+#inspector .press-tab-tile.ii-ha-gesture-locked *{cursor:default!important;pointer-events:none}

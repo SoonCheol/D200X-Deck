@@ -1019,15 +1019,18 @@ app.whenReady().then(async()=>{
   assert(gestureLayout.every(x=>x.visible&&x.ordered&&x.tiles===4&&Math.abs(x.heading-gestureLayout[0].heading)<=1&&Math.abs(x.toolbar-gestureLayout[0].toolbar)<=1),JSON.stringify(gestureLayout));
   console.log('PRESS_INSPECTOR_HEADER_OK: consistent heading, edit button, four tiles and icon region across assigned/empty single/double/hold');
   for(const x of gestureLayout.slice(1,3))assert(x.emptyDeleteDisabled===true&&x.emptyFooterHeight===0&&x.scroll<=1,'Empty gesture inspector overflow: '+JSON.stringify(x));
-  const haEmptyLayout=await run(`(()=>{
+  const haLockedAudit=await run(`(()=>{
    const page=currentPage(),i=state.selected,original=page[i],oldSession=inspectorSession,oldTab=activePressTab;
-   try{const item=DeckCore.createAction('ha-toggle');pressEnsureMeta(item);item.pressActions={double:null,hold:null};page[i]=item;inspectorSession=null;
-    return ['single','double','hold'].map(slot=>{activePressTab=slot;renderInspector();const root=document.getElementById('inspector'),footer=root.querySelector(':scope>.press-tabs-controls'),visual=root.querySelector(':scope>.ii-icon-outline');return {slot,scroll:root.scrollHeight-root.clientHeight,overflow:getComputedStyle(root).overflowY,footerHeight:footer?.getBoundingClientRect().height??null,deleteDisabled:footer?.querySelector('.press-tab-delete')?.disabled??null,cards:root.querySelectorAll('.sdk-state-icon').length,visualHeight:visual?.getBoundingClientRect().height};});
-   }finally{page[i]=original;inspectorSession=oldSession;activePressTab=oldTab;renderInspector();}
+   try{return ['ha-toggle','ha-sensor','ha-other'].map(type=>{
+    const item=DeckCore.createAction(type);pressEnsureMeta(item);item.pressActions={double:DeckCore.createAction('website'),hold:DeckCore.createAction('text')};page[i]=item;inspectorSession=null;activePressTab='hold';renderInspector();
+    const root=document.getElementById('inspector'),tiles=[...root.querySelectorAll('.press-tab-tile')],before=JSON.stringify(item);
+    for(const tile of tiles.slice(1)){tile.click();tile.querySelector('button').click();tile.querySelector('input').click();tile.querySelector('input').dispatchEvent(new Event('change',{bubbles:true}));}
+    const blocked=!setPressSlot(i,'double',DeckCore.createAction('text'))&&!setPressSlot(i,'hold',DeckCore.createAction('text'));
+    return {type,selected:activePressTab,blocked,unchanged:before===JSON.stringify(item),hiddenSlots:!pressSlotAction(item,'double')&&!pressSlotAction(item,'hold'),single:!tiles[0].querySelector('button').disabled,locked:tiles.length===3&&tiles.slice(1).every(t=>t.getAttribute('aria-disabled')==='true'&&!t.classList.contains('selected')&&t.querySelector('button').disabled&&t.querySelector('input').disabled&&getComputedStyle(t).cursor==='default'&&Number(getComputedStyle(t).opacity)<.6&&!t.querySelector('input').title),scroll:root.scrollHeight-root.clientHeight};
+   });}finally{page[i]=original;inspectorSession=oldSession;activePressTab=oldTab;renderInspector();}
   })()`);
-  assert(haEmptyLayout.every(x=>x.scroll<=1&&x.overflow==='auto'&&x.cards===2&&x.visualHeight>0),JSON.stringify(haEmptyLayout));
-  assert(haEmptyLayout.slice(1).every(x=>x.footerHeight===0&&x.deleteDisabled===true),JSON.stringify(haEmptyLayout));
-  console.log('PRESS_EMPTY_SCROLL_OK: hotkey and HA switch empty double/hold, no redundant footer or default-size overflow; real scrolling retained');
+  assert(haLockedAudit.every(x=>x.selected==='single'&&x.blocked&&x.unchanged&&x.hiddenSlots&&x.single&&x.locked&&x.scroll<=1),JSON.stringify(haLockedAudit));
+  console.log('HA_SINGLE_GESTURE_UI_OK: three HA types, fixed disabled tabs, no click or assignment, preserved stored settings');
   // Exercise the actual II properties modal, not the legacy inline shortcut editor.
   const hotkeyTitles=await run(`(()=>{
    const saved=clone(state),session=inspectorSession,tab=activePressTab;
