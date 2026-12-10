@@ -565,7 +565,21 @@
       }
       // This is one plain action, never an executable nested menu or press binding.
       if(item.type==='open-app')settings.hold='none';
-      return cleanAction({type:item.type,title:typeof item.title==='string'?item.title.slice(0,64):'',settings,icon:item.icon});
+      // Preserve the common visual editor's data, not any nested actions or runtime settings.
+      for(const key of ['iconScales','iconPositions','keyBackgrounds'])if(item.settings?.[key]&&typeof item.settings[key]==='object')settings[key]=item.settings[key];
+      const pair=item.settings?.stateTitles;
+      if(pair&&typeof pair==='object')settings.stateTitles=Object.fromEntries(['first','second'].map(key=>{
+        const entry=pair[key];return [key,{enabled:entry?.enabled===true,title:typeof entry?.title==='string'?entry.title.slice(0,256):'',style:cleanTitleStyle(entry?.style,TITLE)}];
+      }));
+      const icons=item.settings?.keyPressIcons;
+      if(icons&&typeof icons==='object'){
+        settings.keyPressIcons={};
+        for(const key of ['up','down']){
+          const icon=icons[key];
+          if(icon?.kind==='file'&&typeof icon.value==='string'&&icon.value.length<1024*1024&&/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(icon.value))settings.keyPressIcons[key]={kind:'file',value:icon.value,...(typeof icon.packId==='string'&&icon.packId.length<=128?{packId:icon.packId}:{})};
+        }
+      }
+      return cleanAction({type:item.type,title:typeof item.title==='string'?item.title.slice(0,256):'',settings,icon:item.icon,titleStyle:item.titleStyle});
     });
   }
   function cleanAction(value){

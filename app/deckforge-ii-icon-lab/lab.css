@@ -491,20 +491,22 @@ body[data-ii-maximized]::after{border-radius:0}
 #inspector .press-tab-tile.ii-ha-gesture-locked{opacity:.42;cursor:default}
 #inspector .press-tab-tile.ii-ha-gesture-locked *{cursor:default!important;pointer-events:none}
 
-/* POP slot editor only; keep existing shared inspector and modal dimensions. */
-.ii-pop-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
-.ii-pop-slots .ii-pop-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:68px;padding:5px;gap:4px;border:1px solid #626262;border-radius:6px}
-.ii-pop-slots .ii-pop-slot[aria-pressed=true]{border-color:#81b9f0;background:#244769}
-.ii-pop-slot-art{display:grid;place-items:center;width:28px;height:28px;font-size:22px}.ii-pop-slot-art svg,.ii-pop-slot-art img{width:28px;height:28px;object-fit:contain}
+/* POP slot editor only. Common lower cards, window, grid and catalogue are unchanged. */
+.ii-pop-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:4px 0}
+.ii-pop-slots .ii-pop-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:70px;padding:5px;gap:4px;border:1px solid #4e535a;border-radius:8px;background:#131416}
+.ii-pop-slots .ii-pop-slot[aria-pressed=true]{border-color:#81b9f0;background:#243747}
+.ii-pop-slot-art{display:grid;place-items:center;width:29px;height:29px;font-size:24px}.ii-pop-slot-art svg,.ii-pop-slot-art img{width:29px;height:29px;object-fit:contain}
 .ii-pop-slot-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-.ii-pop-slot-detail{display:grid;gap:6px;padding:8px;border:1px solid #555;border-radius:6px;min-width:0}
-.ii-pop-slot-field{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:8px}.ii-pop-slot-field input,.ii-pop-slot-field select{width:100%;min-width:0}
-.ii-pop-slot-tools{display:flex;flex-wrap:wrap;gap:5px}.ii-pop-slot-tools button{flex:1;white-space:nowrap}
-
-/* POP inline editor occupies only the canvas; other dialogs stay modal. */
-.canvas.ii-pop-editing{position:relative;overflow:hidden!important}
+.ii-pop-slot-detail{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}.ii-pop-slot-detail>strong{flex:none}.ii-pop-slot-detail>#ii-pop-slot-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ii-pop-slot-tools{display:flex;gap:5px;margin-left:auto}.ii-pop-slot-tools button{white-space:nowrap}
+/* Only the measured device grid / knobs / page rectangle is covered. */
 .canvas.ii-pop-editing>.device-layout,.canvas.ii-pop-editing>.page-controls{visibility:hidden;pointer-events:none}
-.canvas>dialog.ii-pop-inline[open]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0;min-height:0;max-width:none!important;max-height:none!important;margin:0!important;display:flex;flex-direction:column;overflow:hidden;z-index:5;border-radius:0;box-sizing:border-box}
-.canvas>dialog.ii-pop-inline>.ii-action-title,.canvas>dialog.ii-pop-inline>.inspector-save-bar{flex:0 0 auto;padding:6px 10px}
-.canvas>dialog.ii-pop-inline>.fields{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 10px}
-.ii-pop-inline .ii-pop-slots{margin:5px 0;gap:4px}.ii-pop-inline .ii-pop-slot{min-height:48px;padding:2px;gap:1px}.ii-pop-inline .ii-pop-slot-art,.ii-pop-inline .ii-pop-slot-art img,.ii-pop-inline .ii-pop-slot-art svg{width:21px;height:21px}.ii-pop-inline .ii-pop-slot-detail{gap:3px;padding:5px}.ii-pop-inline .ii-pop-slot-field{margin:0}.ii-pop-inline .ii-pop-slot-tools button{padding:3px 5px}.ii-pop-inline .ii-pop-slot.ii-pop-drop{outline:2px solid #81b9f0;outline-offset:-2px;background:#244769}
+.canvas>dialog.ii-pop-inline[open]{position:absolute!important;inset:var(--ii-pop-top) auto auto var(--ii-pop-left)!important;width:var(--ii-pop-width)!important;height:var(--ii-pop-height)!important;min-width:0;min-height:0;max-width:none!important;max-height:none!important;margin:0!important;display:flex;flex-direction:column;overflow:hidden;z-index:5;border:1px solid #565b62;border-radius:8px;box-sizing:border-box;background:#28292c}
+.canvas>dialog.ii-pop-inline>.ii-action-title{flex:0 0 auto;min-height:34px;padding:4px 10px;background:transparent;border-bottom:1px solid #46494e}
+.canvas>dialog.ii-pop-inline>.ii-action-title>button{width:24px;height:24px;min-width:24px;min-height:24px;flex-basis:24px;background:transparent;border:0}
+.canvas>dialog.ii-pop-inline>.fields{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px}
+.canvas>dialog.ii-pop-inline>.fields>label{display:flex;align-items:center;gap:6px}
+.canvas>dialog.ii-pop-inline>.inspector-save-bar{flex:0 0 auto;min-height:40px;padding:4px 10px;background:transparent;border-top:1px solid #46494e}
+.ii-pop-inline .ii-pop-slot{min-height:60px}
+.ii-pop-inline .ii-pop-slot.ii-pop-drop{outline:2px solid #81b9f0;outline-offset:-2px;background:#244769}
+.ii-pop-inline .hint{margin:0;font-size:11px}

@@ -447,6 +447,20 @@ change('editor.js',s=>{
  s=replace(s,"    if(index<14&&DeckCore.enterFolder(state,index)){persist();render();}","    const enter=()=>{if(Number.isInteger(index)&&index>=0&&index<14&&DeckCore.enterFolder(state,index)){persist();render();}};\n    if(inspectorSession?.dirty)showInspectorLeaveDialog(enter);else enter();");
  return s;
 });
+// POP-only target routing. Existing inspector DOM, geometry and visual controls are unchanged.
+change('editor.js',s=>{
+ s=replace(s,"function renderInspector(){","function renderInspector(){\n  window.IIPopInlineValidate?.();");
+ s=replace(s,"  const item=pressIsOrdinary(rootItem)&&state.selected<13?\n    pressSlotAction(rootItem,activePressTab):rootItem;","  const item=window.IIPopInspectorActive?.()?window.IIPopInspectorItem():pressIsOrdinary(rootItem)&&state.selected<13?\n    pressSlotAction(rootItem,activePressTab):rootItem;");
+ s=replace(s,"window.iconLabEmptyPressInspector(root);return;","window.iconLabEmptyPressInspector(root);window.IIPopGuardInspector?.(root);return;");
+ s=replace(s,"  window.iconLabArrangeInspector(root);","  window.iconLabArrangeInspector(root);window.IIPopGuardInspector?.(root);");
+ s=replace(s,"function isCurrentInspectorAction(item){","function isCurrentInspectorAction(item){\n  if(window.IIPopInspectorActive?.())return !!item&&window.IIPopInspectorItem()===item;");
+ s=replace(s,"function persistInspectorChange(){","function persistInspectorChange(){\n  if(window.IIPopDraftChanged?.())return true;");
+ s=replace(s,"const persist=(scheduleSync=true)=>{","const persist=(scheduleSync=true)=>{\n  if(inspectorEditing&&window.IIPopDraftChanged?.())return true;");
+ s=replace(s,"button.disabled=!dirty;","button.disabled=!dirty||!!window.IIPopInspectorActive?.();");
+ s=replace(s,"   const item=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;","   const item=window.IIPopInspectorActive?.()?window.IIPopInspectorItem():pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;");
+ s=replace(s,"  const acceptsAction=()=>{\n    const index=state.selected;","  const acceptsAction=()=>{\n    if(window.IIPopInspectorActive?.())return false;\n    const index=state.selected;");
+ return s;
+});
 require('./frontend-api/connect.cjs')(out);
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'frontend-api','server.test.cjs')],{stdio:'inherit'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
