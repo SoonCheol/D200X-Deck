@@ -8,6 +8,7 @@ window.popLab.onInput(value=>{
    else art.textContent=item?.glyph||'+';
    label.textContent=item?.title||'미등록';button.title=label.textContent;
    button.classList.toggle('pop-empty',!item);
+   button.classList.toggle('pop-frame',!!item?.image);
    button.setAttribute('aria-label',label.textContent);
   });
  }

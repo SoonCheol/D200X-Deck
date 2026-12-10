@@ -398,12 +398,19 @@ function haFields(fields,draft){
 const popGlyphs=Object.freeze({'hotkey':'⌨','file-open':'▣','folder-shortcut':'▢','open-app':'▣','website':'◎','text':'¶','media':'♫'});
 function popSlotVisual(item){return item?resolveStateTitle(item,false,stateDisplayArtwork(item,-1,true)):null;}
 function popSlotLabel(item){return popSlotVisual(item)?.title||ACTIONS.get(item?.type)?.label||'미등록';}
+// One display-only bitmap for the editor and the actual popup. No physical key send.
+async function popSlotFrame(item){
+ const visual=popSlotVisual(item);
+ if(!visual)return null;
+ const png=await window.prepareDeckKeyImage({...visual,keyPressAlternate:true},0,false).render();
+ return 'data:image/png;base64,'+png;
+}
 function popSlotArtwork(item,host){
  host.replaceChildren();
  if(!item){host.textContent='+';return;}
- // Use the existing LCD preview painter, without sending a physical key image.
  host.classList.add('ii-pop-slot-preview');
- void window.iconLabPaint(host,popSlotVisual(item),0,false);
+ const img=document.createElement('img');img.alt='';host.append(img);
+ void popSlotFrame(item).then(frame=>{if(img.isConnected&&frame)img.src=frame;}).catch(error=>status('POP 미리보기 실패: '+String(error.message||error)));
 }
 // POP-only edit context. The real LCD action and profile remain unchanged until confirm.
 let popInline=null;
@@ -422,6 +429,7 @@ window.IIPopGuardInspector=root=>{
  for(const el of root.querySelectorAll('.press-tabs-controls'))el.remove();
  for(const el of root.querySelectorAll('.inspector-save,.inspector-cancel,.action-preview-test'))el.disabled=true;
  for(const el of root.querySelectorAll('.action-preview-test'))el.dataset.blocked='true';
+ popInline.fit?.();
 };
 window.IIPopInlineValidate=()=>{
  if(popInline&&(!popInline.dialog.open||scope()!==popInline.scope||!inspectorTargetCurrent(popInline.session,popInline.item)))popInline.close(false);
@@ -431,27 +439,47 @@ window.IIPopInlineOpen=(dialog,item)=>{
  if(!canvas||!device||!pages||!grid||!physical||!editor||popInline||!inspectorTargetCurrent(inspectorSession,item))throw Error('POP 속성 대상이 바뀌었습니다.');
  const locked=[];
  const lock=node=>{if(!node)return;locked.push([node,node.inert]);node.inert=true;};
- // Keep every original layout box in flow. Use the approved wider panel,
- // with the original device row's top/bottom and canvas-side margins.
+ // Preserve normal layout boxes and the lower inspector card geometry.
+ // In POP mode only, reclaim unused lower space for the original wheel diameter.
  lock(device);lock(pages);
  lock(document.querySelector('.library>.sidebar-header'));
  lock(document.querySelector('.library>.ai-launch-row'));
- const session={dialog,item,editor,session:inspectorSession,scope:scope(),close:null,committing:false};
+ const session={dialog,item,editor,session:inspectorSession,scope:scope(),close:null,committing:false,fit:null};
+ let extra=0;
  const fit=()=>{
   if(popInline!==session)return;
   const c=canvas.getBoundingClientRect(),rs=[grid,physical,pages].map(el=>el.getBoundingClientRect());
   const left=c.left+canvas.clientLeft+24,right=c.left+canvas.clientLeft+canvas.clientWidth-24,top=Math.min(...rs.map(r=>r.top)),bottom=Math.max(...rs.map(r=>r.bottom));
+  const base=bottom-top;
   dialog.style.setProperty('--ii-pop-left',(left-c.left-canvas.clientLeft+canvas.scrollLeft)+'px');
   dialog.style.setProperty('--ii-pop-top',(top-c.top-canvas.clientTop+canvas.scrollTop)+'px');
   dialog.style.setProperty('--ii-pop-width',(right-left)+'px');
-  dialog.style.setProperty('--ii-pop-height',(bottom-top)+'px');
+  dialog.style.setProperty('--ii-pop-height',(base+extra)+'px');
+  if(!dialog.open)return;
+  const lower=document.querySelector('#inspector'),area=dialog.querySelector('.ii-pop-wheel-area');
+  if(!lower?.classList.contains('ii-pop-slot-inspector')||!area)return;
+  const target=Number.parseFloat(getComputedStyle(dialog).getPropertyValue('--ii-pop-wheel-size'));
+  if(!Number.isFinite(target))return;
+  const a=area.getBoundingClientRect(),l=lower.getBoundingClientRect(),style=getComputedStyle(lower);
+  const contentBottom=Math.max(l.top,...Array.from(lower.children).filter(el=>{const s=getComputedStyle(el);return s.display!=='none'&&s.position!=='fixed'&&s.position!=='absolute'&&el.getBoundingClientRect().height>0;}).map(el=>el.getBoundingClientRect().bottom+lower.scrollTop+(Number.parseFloat(getComputedStyle(el).marginBottom)||0)));
+  const spare=Math.floor(l.bottom-contentBottom-(Number.parseFloat(style.paddingBottom)||0));
+  const cap=Number.parseFloat(getComputedStyle(canvas).maxHeight);
+  const room=Number.isFinite(cap)?Math.floor(cap-c.height):Infinity;
+  const need=Math.max(0,Math.ceil(extra+Math.min(target,a.width)-a.height-.1));
+  const next=Math.max(0,Math.min(need,extra+spare,extra+room));
+  if(next!==extra){
+   extra=next;canvas.style.setProperty('--ii-pop-extra',extra+'px');
+   dialog.style.setProperty('--ii-pop-height',(base+extra)+'px');
+  }
  };
+ session.fit=fit;
  const observer=new ResizeObserver(fit);
  const restore=(redraw=true)=>{
   if(popInline!==session)return;
   popInline=null;observer.disconnect();canvas.removeEventListener('scroll',fit);
   for(const [node,inert] of locked)node.inert=inert;
   canvas.classList.remove('ii-pop-editing');
+  canvas.style.removeProperty('--ii-pop-extra');
   window.removeEventListener('keydown',onKey,true);
   if(redraw)renderInspector();
  };
@@ -459,7 +487,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
  const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')&&$('icon-library').hidden&&$('icon-maker').hidden){e.preventDefault();e.stopImmediatePropagation();session.close();}};
  popInline=session;dialog.classList.add('ii-pop-inline');canvas.classList.add('ii-pop-editing');
  editor.mountChrome(dialog);canvas.append(dialog);fit();dialog.addEventListener('close',()=>restore(),{once:true});window.addEventListener('keydown',onKey,true);
- try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);canvas.addEventListener('scroll',fit);renderInspector();}catch(error){restore();dialog.remove();throw error;}
+ try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();}catch(error){restore();dialog.remove();throw error;}
 };
 function renderPopSlots(fields,draft){
  draft.settings.popSlots=DeckCore.cleanAction(draft).settings.popSlots;
@@ -783,6 +811,16 @@ window.IIPopTriggerSnapshot=index=>{
  if(root?.type!=='pop-menu'||!pressEnabled(root,'single')||![1,2,3].includes(root.settings?.popKnob)||typeof token!=='string'||!token)return null;
  const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
  return {token,knob:root.settings.popKnob,slots};
+};
+window.IIPopDisplaySnapshot=async index=>{
+ const initial=window.IIPopTriggerSnapshot(index);
+ if(!initial)return null;
+ const root=DeckCore.visibleActions(state)[index],signature=JSON.stringify(root);
+ const items=DeckCore.cleanAction(root).settings.popSlots;
+ const slots=await Promise.all(items.map(async(item,i)=>item?{...initial.slots[i],image:await popSlotFrame(item)}:null));
+ const current=window.IIPopTriggerSnapshot(index);
+ if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
+ return {...current,slots};
 };
 function invokePopTrigger(index,slot,physical,root){
  if(slot!=='single'||!pressEnabled(root,'single'))return true;

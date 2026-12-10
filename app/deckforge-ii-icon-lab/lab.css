@@ -493,14 +493,14 @@ body[data-ii-maximized]::after{border-radius:0}
 
 /* POP editor only: match the existing wheel's eight clockwise locations. */
 .ii-pop-wheel-area{display:flex;flex:1 1 0;min-height:180px;min-width:0;align-items:center;justify-content:center;container-type:size}
-.ii-pop-slots{position:relative;flex:0 0 auto;width:min(100cqw,100cqh);aspect-ratio:1;border:1px solid #586778;border-radius:50%;background:#181d25;box-shadow:inset 0 0 0 1px #2a3440}
+.ii-pop-slots{position:relative;flex:0 0 auto;width:min(100cqw,100cqh,var(--ii-pop-wheel-size));aspect-ratio:1;border:1px solid #586778;border-radius:50%;background:#181d25;box-shadow:inset 0 0 0 1px #2a3440}
 .ii-pop-slots .ii-pop-slot{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;width:21%;height:21%;min-width:0;min-height:0;padding:3px;gap:2px;border:1px solid #495768;border-radius:16%;background:#2c3541}
 .ii-pop-slots .ii-pop-slot[aria-pressed=true]{background:#30557c;border-color:#91c9ff;box-shadow:inset 0 0 0 1px #91c9ff}
 .ii-pop-slot-art{display:grid;place-items:center;width:clamp(16px,9cqh,34px);height:clamp(16px,9cqh,34px);font-size:clamp(16px,7cqh,26px);color:#b9d7f4}
 .ii-pop-slot-art svg,.ii-pop-slot-art img{width:100%;height:100%;object-fit:contain}
 .ii-pop-slots .ii-pop-slot-registered{padding:3px;gap:0}
 .ii-pop-slot-registered>.ii-pop-slot-preview{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;border-radius:12%;container-type:inline-size}
-.ii-pop-slot-registered>.ii-pop-slot-preview .ii-image{position:absolute}
+.ii-pop-slot-registered>.ii-pop-slot-preview>img{display:block;width:100%;height:100%;object-fit:contain}
 .ii-pop-slot-registered>.ii-pop-slot-name{position:absolute;top:3px;left:4px;z-index:2;font-size:10px;color:#dce8f5;text-shadow:0 1px 2px #000;pointer-events:none}
 .ii-pop-slot-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(10px,3.5cqh,13px)}
 .ii-pop-slots [data-pop-slot="0"]{left:50%;top:15%}
@@ -513,8 +513,9 @@ body[data-ii-maximized]::after{border-radius:0}
 .ii-pop-slots [data-pop-slot="7"]{left:25.25%;top:25.25%}
 .ii-pop-hub{position:absolute;left:50%;top:50%;width:28%;height:28%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #495768;background:#2c3541;display:grid;place-items:center;font-size:clamp(14px,6cqh,24px);font-weight:700;pointer-events:none}
 .ii-pop-slot-detail{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 0;white-space:nowrap;overflow:hidden}.ii-pop-slot-detail>strong{flex:none;font-size:11px;font-weight:500;color:#aaa}.ii-pop-slot-detail>#ii-pop-slot-type{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#aaa}.ii-pop-slot-detail:has(.ii-pop-message:not([hidden]))> :is(strong,#ii-pop-slot-type){display:none}.ii-pop-message{font-size:11px;color:#e3b18c;overflow:hidden;text-overflow:ellipsis}.ii-pop-message[hidden]{display:none}
-/* Only the POP overlay expands horizontally; original canvas remains unchanged. */
-.canvas.ii-pop-editing{position:relative}
+/* Only POP editing may consume unused space; ordinary device layout is unchanged. */
+.canvas.ii-pop-editing{position:relative;padding-bottom:calc(10px + var(--ii-pop-extra,0px))}
+@media(max-height:740px){.canvas.ii-pop-editing{padding-bottom:calc(8px + var(--ii-pop-extra,0px))}}
 .canvas.ii-pop-editing>.device-layout,.canvas.ii-pop-editing>.page-controls{visibility:hidden;pointer-events:none}
 .canvas>dialog.ii-pop-inline[open]{position:absolute!important;inset:var(--ii-pop-top) auto auto var(--ii-pop-left)!important;width:var(--ii-pop-width)!important;height:var(--ii-pop-height)!important;min-width:0;min-height:0;max-width:none!important;max-height:none!important;margin:0!important;display:flex;flex-direction:column;overflow:hidden;z-index:5;border:1px solid #565b62;border-radius:8px;box-sizing:border-box;padding:0!important;background:#28292c}
 .canvas>dialog.ii-pop-inline>.ii-action-title{flex:0 0 auto;min-height:32px;padding:3px 12px;background:transparent;border-bottom:1px solid #46494e}
