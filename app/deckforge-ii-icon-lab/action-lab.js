@@ -39,6 +39,7 @@ const log=record=>window.deckBridge.labLog(record).catch(()=>{});
 function configureHA(id,index){if(id==='fusion-command'){document.querySelector('#ii-action-settings')?.click();return;}const page=window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
 window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
+ if(popInline){status('POP 슬롯으로 액션을 드래그하세요.');return;}
  if(/^(?:ulanzi|elgato)::/.test(String(id)))return window.IIExternalAssignments.assign(id,index,confirmed);
  if(II_RETIRED_ACTIONS.has(id)||!supported(id)||!Number.isInteger(index)||index<0)return;
  if(id==='pop-menu'&&(index>=13||(!drop&&index===state.selected&&activePressTab!=='single'))){status('POP는 일반 LCD 버튼의 한 번 누르기에만 등록할 수 있습니다.');return;}
@@ -124,6 +125,7 @@ function externalDragAllowed(event,index){
  return index>=0&&index<13?types.includes('application/x-deckforge-external-keypad'):index>=16&&index<=18?types.includes('application/x-deckforge-external-encoder'):false;
 }
 function assignExternal(id,index,confirmed=false){
+ if(popInline){status('POP 편집 중에는 외부 액션을 등록할 수 없습니다.');return false;}
  const info=externalById(id);
  if(!info?.p.trusted||!info.p.supported)return false;
  if(!externalCanAssign(id,index)){status('이 액션을 지원하는 버튼 또는 노브를 선택하세요.');return false;}
@@ -401,24 +403,71 @@ function popSlotArtwork(item,host){
  else if(item)host.append(window.D200XPanelIcons.create(item.type));
  else host.textContent='+';
 }
+// POP only: nonmodal property editor anchored in the existing canvas.
+let popInline=null;
+window.IIPopInlineValidate=()=>{
+ if(popInline&&(!popInline.dialog.open||scope()!==popInline.scope||!inspectorTargetCurrent(popInline.session,popInline.item)))popInline.close();
+};
+window.IIPopInlineOpen=(dialog,item)=>{
+ const canvas=document.querySelector('#app>.work>.canvas');
+ if(!canvas||popInline||!inspectorTargetCurrent(inspectorSession,item))throw Error('POP 속성 대상이 바뀌었습니다.');
+ const priorScroll=canvas.scrollTop,priorOverflow=canvas.style.overflow,locked=[];
+ const lock=node=>{if(!node)return;locked.push([node,node.inert]);node.inert=true;};
+ for(const child of canvas.children)lock(child);
+ lock(document.getElementById('inspector'));
+ lock(document.querySelector('.library>.sidebar-header'));
+ lock(document.querySelector('.library>.ai-launch-row'));
+ const session={dialog,item,session:inspectorSession,scope:scope(),close:null};
+ const restore=()=>{
+  if(popInline!==session)return;
+  popInline=null;
+  for(const [node,inert] of locked)node.inert=inert;
+  canvas.classList.remove('ii-pop-editing');canvas.style.overflow=priorOverflow;canvas.scrollTop=priorScroll;
+  window.removeEventListener('keydown',onKey,true);
+ };
+ session.close=()=>{if(dialog.open)dialog.close();restore();dialog.remove();};
+ const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')){e.preventDefault();e.stopImmediatePropagation();session.close();}};
+ popInline=session;dialog.classList.add('ii-pop-inline');canvas.classList.add('ii-pop-editing');canvas.scrollTop=0;canvas.style.overflow='hidden';
+ canvas.append(dialog);dialog.addEventListener('close',restore,{once:true});window.addEventListener('keydown',onKey,true);
+ try{dialog.show();}catch(error){restore();dialog.remove();throw error;}
+};
 function renderPopSlots(fields,draft){
  draft.settings.popSlots=DeckCore.cleanAction(draft).settings.popSlots;
  const grid=document.createElement('div');grid.className='ii-pop-slots';grid.setAttribute('aria-label','POP 명령 8개');
  const detail=document.createElement('section');detail.className='ii-pop-slot-detail';
- const hint=document.createElement('p');hint.className='hint';hint.textContent='8개 명령 등록 시험 · 선택해도 실제 명령은 실행되지 않습니다.';
- let selected=0;
+ const hint=document.createElement('p');hint.className='hint';hint.textContent='오른쪽 액션 목록에서 슬롯으로 드래그 · 슬롯 간 이동 가능 · 실제 명령 실행 없음';
+ let selected=0,dragSlot=null;
  const alive=()=>fields.isConnected&&!!fields.closest('dialog')?.open;
+ const actionMime='application/x-d200x-action',slotMime='application/x-deckforge-pop-slot';
  const refresh=()=>{grid.replaceChildren();draft.settings.popSlots.forEach((item,index)=>{
   const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);
   const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
   const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=(index+1)+'. '+popSlotLabel(item);b.append(art,name);
-  b.onclick=()=>{selected=index;refresh();edit();};grid.append(b);
+  b.onclick=()=>{selected=index;refresh();edit();};
+  b.draggable=!!item;
+  b.ondragstart=e=>{if(!item)return e.preventDefault();dragSlot=index;e.dataTransfer.setData(slotMime,String(index));e.dataTransfer.effectAllowed='move';};
+  b.ondragend=()=>{dragSlot=null;grid.querySelectorAll('.ii-pop-drop').forEach(el=>el.classList.remove('ii-pop-drop'));};
+  b.ondragover=e=>{const types=Array.from(e.dataTransfer?.types||[]);if(types.includes(actionMime)||(dragSlot!==null&&types.includes(slotMime))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=dragSlot!==null?'move':'copy';b.classList.add('ii-pop-drop');}};
+  b.ondragleave=()=>b.classList.remove('ii-pop-drop');
+  b.ondrop=e=>{
+   e.preventDefault();e.stopPropagation();b.classList.remove('ii-pop-drop');
+   const id=e.dataTransfer.getData(actionMime);
+   if(id){
+    if(!DeckCore.POP_SLOT_TYPES.includes(id)){hint.textContent='현재 POP에서 지원하지 않는 액션입니다.';return;}
+    if(item&&item.type===id){selected=index;refresh();edit();return;}
+    if(item&&!window.confirm((index+1)+'번 명령을 교체하시겠습니까?'))return;
+    draft.settings.popSlots[index]=DeckCore.createAction(id);
+   }else if(dragSlot!==null&&e.dataTransfer.getData(slotMime)===String(dragSlot)&&dragSlot!==index){
+    [draft.settings.popSlots[dragSlot],draft.settings.popSlots[index]]=[draft.settings.popSlots[index],draft.settings.popSlots[dragSlot]];
+   }else return;
+   dragSlot=null;selected=index;hint.textContent='오른쪽 액션 목록에서 슬롯으로 드래그 · 실제 명령 실행 없음';refresh();edit();
+  };
+  grid.append(b);
  });};
  const edit=()=>{
   detail.replaceChildren();const index=selected,item=draft.settings.popSlots[index];
   const heading=document.createElement('strong');heading.textContent=(index+1)+'번 명령';
-  const kind=document.createElement('select');kind.id='ii-pop-slot-type';kind.append(new Option('미등록',''));for(const id of DeckCore.POP_SLOT_TYPES)kind.append(new Option(ACTIONS.get(id)?.label||id,id));kind.value=item?.type||'';
-  kind.onchange=()=>{draft.settings.popSlots[index]=kind.value?DeckCore.createAction(kind.value):null;refresh();edit();};
+  const kind=document.createElement('span');kind.id='ii-pop-slot-type';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'오른쪽 목록에서 액션을 드래그하세요.';
   const title=document.createElement('input');title.id='ii-pop-slot-title';title.placeholder='기본 액션 이름';title.maxLength=64;title.value=item?.title||'';title.disabled=!item;
   title.oninput=()=>{if(draft.settings.popSlots[index]===item){item.title=title.value;refresh();}};
   const controls=document.createElement('div');controls.className='ii-pop-slot-tools';
@@ -556,6 +605,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
  if(isExternal(item)){const slot=state.selected;button.onclick=()=>void openExternalInspector(slot,item).catch(e=>status(String(e.message||e)));executeButton.dataset.blocked=String(!!window.IIExternalAssignments.availability(item));executeButton.disabled=executeButton.dataset.blocked==='true';return;}
  button.addEventListener('click',async event=>{
   event.preventDefault();event.stopPropagation();const session=inspectorSession;
+  if(item.type==='pop-menu'&&inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return;}
   if(item.type==='indicator'){openIndicatorProperties(root,item,session);return;}
   if(item.type==='fusion-command'){try{if(await window.IISettings.needsFusion()){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open('fusion',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;try{await window.IIFusion.open(item,session);}catch(e){status(String(e.message||e));}return;}
   if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item)){const gh=window.IIGitHub.isGitHub(item);try{if(await (gh?window.IISettings.needsGitHub():window.IISettings.needsHA())){if(!inspectorTargetCurrent(session,item))return;window.IISettings.open(gh?'github':'ha',()=>{if(inspectorTargetCurrent(session,item))button.click();});return;}}catch(e){status(String(e.message||e));return;}if(!inspectorTargetCurrent(session,item))return;}
@@ -564,7 +614,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
   try{
    log({event:'action-settings-open',slot:state.selected,type:item.type});
    orderedMultiDialog(item,draft=>{
-    if(!inspectorTargetCurrent(session,item))return;
+    if(!inspectorTargetCurrent(session,item)||(item.type==='pop-menu'&&popInline?.scope!==scope()))return;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
     const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
     const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
@@ -596,7 +646,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
  if(deviceKinds.has(item.type)&&(!deviceOnline||item.type==='gesture-test')){executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='D200X 실기 연결 후 실행 검증';notice.textContent='실기 연결 후 검증';}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };
-window.iiUpdateSafe=()=>!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open]');
+window.iiUpdateSafe=()=>!popInline&&!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open]');
 const doubleClickKey='deckforge-ii-editor-doubleclick-v1';
 window.IIEditorDoubleClick={
  get(){const v=localStorage.getItem(doubleClickKey);return ['properties','execute','none'].includes(v)?v:'properties';},

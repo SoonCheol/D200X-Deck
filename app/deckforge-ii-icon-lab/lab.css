@@ -500,3 +500,11 @@ body[data-ii-maximized]::after{border-radius:0}
 .ii-pop-slot-detail{display:grid;gap:6px;padding:8px;border:1px solid #555;border-radius:6px;min-width:0}
 .ii-pop-slot-field{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:8px}.ii-pop-slot-field input,.ii-pop-slot-field select{width:100%;min-width:0}
 .ii-pop-slot-tools{display:flex;flex-wrap:wrap;gap:5px}.ii-pop-slot-tools button{flex:1;white-space:nowrap}
+
+/* POP inline editor occupies only the canvas; other dialogs stay modal. */
+.canvas.ii-pop-editing{position:relative;overflow:hidden!important}
+.canvas.ii-pop-editing>.device-layout,.canvas.ii-pop-editing>.page-controls{visibility:hidden;pointer-events:none}
+.canvas>dialog.ii-pop-inline[open]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0;min-height:0;max-width:none!important;max-height:none!important;margin:0!important;display:flex;flex-direction:column;overflow:hidden;z-index:5;border-radius:0;box-sizing:border-box}
+.canvas>dialog.ii-pop-inline>.ii-action-title,.canvas>dialog.ii-pop-inline>.inspector-save-bar{flex:0 0 auto;padding:6px 10px}
+.canvas>dialog.ii-pop-inline>.fields{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 10px}
+.ii-pop-inline .ii-pop-slots{margin:5px 0;gap:4px}.ii-pop-inline .ii-pop-slot{min-height:48px;padding:2px;gap:1px}.ii-pop-inline .ii-pop-slot-art,.ii-pop-inline .ii-pop-slot-art img,.ii-pop-inline .ii-pop-slot-art svg{width:21px;height:21px}.ii-pop-inline .ii-pop-slot-detail{gap:3px;padding:5px}.ii-pop-inline .ii-pop-slot-field{margin:0}.ii-pop-inline .ii-pop-slot-tools button{padding:3px 5px}.ii-pop-inline .ii-pop-slot.ii-pop-drop{outline:2px solid #81b9f0;outline-offset:-2px;background:#244769}
