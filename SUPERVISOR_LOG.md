@@ -13,6 +13,9 @@
 근거: [최초 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/AGENTS.md), [최초 개발 계획](https://github.com/SoonCheol/D200X-Deck/blob/0955754b5437235950868db118c961f324442d1d/docs/DECKFORGE-II-PLAN.md), [현재 AGENTS.md](https://github.com/SoonCheol/D200X-Deck/blob/e3ea3c20a62d60483e1c3bd1b69f93669c83a197/AGENTS.md). 후속 승인과 충돌 시 현재 규칙 및 최신 사용자 지시가 우선한다.
 
 ## 2. 현재 원격 상태
+### 2026-12-10 — 사용자 승인 가역 봉인
+- 0.3.139 (`7209bbc81de1d6b8545f5b0380b72bec7695801d`) Windows #221 및 dispatch #67 성공. prepare.cjs와 prepare-actions.cjs의 I 직접 소스 참조 제거 확인. I 원본/이력 보존 및 II 전용 개발 정책 적용. 기술적 잠금이나 최종 독립화 합격은 아님. 전수 감사·사용자 실기·12번 감독 판정 미완료. 복구/개봉 규칙은 최신 [AGENTS.md](AGENTS.md) 참조. 문서 변경만 수행.
+
 ### 2026-12-10 — 경로 정리 및 Fusion 보호
 - 사용자 승인: 정상 비-Fusion UI·일반 자산·빌드 도구 경로 정리만 수행. 0.3.131 후보는 원본 blob/설치본 경로 유지; 기존 I 기준 파일은 보존. 실제 빌드·실기·감독 판정 미확인. Fusion 4-A-1/2 및 내장 아이콘팩 재구성 보류, 0.3.130 정상 기준과 12번 재검수 게이트 유지.
 
