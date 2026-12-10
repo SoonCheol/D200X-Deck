@@ -7,7 +7,8 @@ for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fix
 const popSrc=path.join(__dirname,'../deckforge-ii-pop-lab'),popOut=path.join(out,'pop-test');fs.mkdirSync(popOut);
 for(const n of ['geometry.cjs','selection.js','style.css','renderer.js','index.html'])fs.copyFileSync(path.join(popSrc,n),path.join(popOut,n));
 for(const n of ['knob-router.cjs','host.cjs','host-preload.cjs','host-input.js'])fs.copyFileSync(path.join(popSrc,'host-candidate',n),path.join(popOut,n));
-const popHtml=path.join(popOut,'index.html');fs.writeFileSync(popHtml,fs.readFileSync(popHtml,'utf8').replace('<script src="renderer.js" defer></script>','<script src="renderer.js" defer></script><script src="host-input.js" defer></script>'));
+const popHtml=path.join(popOut,'index.html');fs.writeFileSync(popHtml,fs.readFileSync(popHtml,'utf8').replace("style-src 'self';","style-src 'self'; img-src data:;").replace('<script src="renderer.js" defer></script>','<script src="renderer.js" defer></script><script src="host-input.js" defer></script>'));
+fs.appendFileSync(path.join(popOut,'style.css'),'\n.slot .art img{display:block;width:9vmin;height:9vmin;object-fit:contain}.slot>span:last-child{max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slot.pop-empty .art{opacity:.45}\n');
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(popSrc,'host-candidate','knob-router.test.cjs')],{stdio:'inherit'});
 // Copy only runtime files; test fixtures and development tests are not distributed.
 const externalSrc=path.join(__dirname,'../deckforge-ii-plugin-host'),externalOut=path.join(out,'external');

@@ -490,3 +490,13 @@ body[data-ii-maximized]::after{border-radius:0}
 /* Home Assistant supports only the single-press slot in the common inspector. */
 #inspector .press-tab-tile.ii-ha-gesture-locked{opacity:.42;cursor:default}
 #inspector .press-tab-tile.ii-ha-gesture-locked *{cursor:default!important;pointer-events:none}
+
+/* POP slot editor only; keep existing shared inspector and modal dimensions. */
+.ii-pop-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+.ii-pop-slots .ii-pop-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:68px;padding:5px;gap:4px;border:1px solid #626262;border-radius:6px}
+.ii-pop-slots .ii-pop-slot[aria-pressed=true]{border-color:#81b9f0;background:#244769}
+.ii-pop-slot-art{display:grid;place-items:center;width:28px;height:28px;font-size:22px}.ii-pop-slot-art svg,.ii-pop-slot-art img{width:28px;height:28px;object-fit:contain}
+.ii-pop-slot-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.ii-pop-slot-detail{display:grid;gap:6px;padding:8px;border:1px solid #555;border-radius:6px;min-width:0}
+.ii-pop-slot-field{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:8px}.ii-pop-slot-field input,.ii-pop-slot-field select{width:100%;min-width:0}
+.ii-pop-slot-tools{display:flex;flex-wrap:wrap;gap:5px}.ii-pop-slot-tools button{flex:1;white-space:nowrap}

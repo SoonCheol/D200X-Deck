@@ -677,7 +677,7 @@ app.whenReady().then(async()=>{
   const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
   const current=await win.webContents.executeJavaScript('window.IIPopTriggerSnapshot?.('+slot+')');
   if(current?.token!==token||current.knob!==knob)return false;
-  return popTest.open(16+knob,token);
+  return popTest.open(16+knob,token,current.slots);
  });
  ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
  frontendApi=require('./frontend-api/server.cjs').createFrontendApi({WebSocketServer,ipcMain,editor:()=>win,userData:app.getPath('userData'),log});
@@ -706,6 +706,9 @@ app.whenReady().then(async()=>{
    assert.equal(await run("window.deckBridge.popTestOpen(13,1,'ci-page')"),false);
    assert.equal(await run("window.deckBridge.popTestOpen(0,4,'ci-page')"),false);
    console.log('II_LCD_POP_REGISTRATION_OK: action ID, saved knob, no nesting, invalid slot and knob rejected');
+   const slots=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),key=DeckCore.createAction('hotkey');key.title='복사';key.settings.keys='Ctrl+C';key.pressActions={double:DeckCore.createAction('text')};a.settings.popSlots=[key,DeckCore.createAction('pop-menu'),DeckCore.createAction('multi'),null,null,null,null,DeckCore.createAction('file-open'),key];const saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(a)));const host=document.createElement('div');window.iconLabSpecialFields(host,saved);const list=host.querySelectorAll('[data-pop-slot]');list[3].click();const select=host.querySelector('#ii-pop-slot-type');select.value='text';select.dispatchEvent(new Event('change'));const title=host.querySelector('#ii-pop-slot-title');title.value='메모';title.dispatchEvent(new Event('input'));return {len:saved.settings.popSlots.length,types:saved.settings.popSlots.map(x=>x?.type||null),key:saved.settings.popSlots[0].settings.keys,secondary:!!saved.settings.popSlots[0].pressActions,title:saved.settings.popSlots[3].title,buttons:list.length,old:DeckCore.cleanAction({type:'pop-menu',settings:{popKnob:1}}).settings.popSlots.every(x=>x===null)};})()`);
+   assert.deepEqual(slots,{len:8,types:['hotkey',null,null,'text',null,null,null,'file-open'],key:'Ctrl+C',secondary:false,title:'메모',buttons:8,old:true});
+   console.log('II_POP_SLOT_EDITOR_OK: eight slots, draft editing, persistence, old profile and nested action rejection');
   }
   {
    // Test the actual menu-building function, including disconnect/reconnect
@@ -742,7 +745,9 @@ app.whenReady().then(async()=>{
     assert(probe.input({index:17,state:1,kind:2}));assert(probe.input({index:17,state:0,kind:2}));
     for(let i=0;i<100&&probe.window;i++)await new Promise(r=>setTimeout(r,20));
     assert(!probe.window);assert(records.some(r=>r.kind==='pop-test-select'&&r.index===0));assert(!probe.input({index:17,state:3,kind:2}));
-    assert.equal(await probe.open(18),true);probe.page('changed');assert(!probe.window);assert(!probe.input({index:18,state:3,kind:2}));
+    assert.equal(await probe.open(18,'ci-pop-page',[{title:'복사',glyph:'⌨',image:null},...Array(7).fill(null)]),true);
+    const displayed=()=>probe.window.webContents.executeJavaScript("document.querySelector('[data-slot=\"0\"]').lastElementChild.textContent==='복사'&&document.querySelector('[data-slot=\"1\"]').lastElementChild.textContent==='미등록'");
+    for(let i=0;i<50&&!await displayed();i++)await new Promise(r=>setTimeout(r,20));assert(await displayed());probe.page('changed');assert(!probe.window);assert(!probe.input({index:18,state:3,kind:2}));
     assert.equal(await probe.open(19),true);probe.status({connected:false});assert(!probe.window);assert(!probe.input({index:19,state:3,kind:2}));
     console.log('II_POP_KNOB_TEST_OK: staged window, rotary selection, one-shot confirm, other input, page/disconnect cleanup');
    }finally{probe.dispose();}

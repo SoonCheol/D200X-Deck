@@ -393,12 +393,63 @@ function haFields(fields,draft){
  if(kind==='other'){service.onchange=()=>draft.settings.service=service.value;section.append(service);}
  fields.append(section);void refresh().catch(fail);
 }
+const popGlyphs=Object.freeze({'hotkey':'⌨','file-open':'▣','folder-shortcut':'▢','open-app':'▣','website':'◎','text':'¶','media':'♫'});
+function popSlotLabel(item){return item?.title||ACTIONS.get(item?.type)?.label||'미등록';}
+function popSlotArtwork(item,host){
+ host.replaceChildren();
+ if(item?.icon?.kind==='file'){const img=document.createElement('img');img.src=item.icon.value;img.alt='';host.append(img);}
+ else if(item)host.append(window.D200XPanelIcons.create(item.type));
+ else host.textContent='+';
+}
+function renderPopSlots(fields,draft){
+ draft.settings.popSlots=DeckCore.cleanAction(draft).settings.popSlots;
+ const grid=document.createElement('div');grid.className='ii-pop-slots';grid.setAttribute('aria-label','POP 명령 8개');
+ const detail=document.createElement('section');detail.className='ii-pop-slot-detail';
+ const hint=document.createElement('p');hint.className='hint';hint.textContent='8개 명령 등록 시험 · 선택해도 실제 명령은 실행되지 않습니다.';
+ let selected=0;
+ const alive=()=>fields.isConnected&&!!fields.closest('dialog')?.open;
+ const refresh=()=>{grid.replaceChildren();draft.settings.popSlots.forEach((item,index)=>{
+  const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);
+  const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
+  const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=(index+1)+'. '+popSlotLabel(item);b.append(art,name);
+  b.onclick=()=>{selected=index;refresh();edit();};grid.append(b);
+ });};
+ const edit=()=>{
+  detail.replaceChildren();const index=selected,item=draft.settings.popSlots[index];
+  const heading=document.createElement('strong');heading.textContent=(index+1)+'번 명령';
+  const kind=document.createElement('select');kind.id='ii-pop-slot-type';kind.append(new Option('미등록',''));for(const id of DeckCore.POP_SLOT_TYPES)kind.append(new Option(ACTIONS.get(id)?.label||id,id));kind.value=item?.type||'';
+  kind.onchange=()=>{draft.settings.popSlots[index]=kind.value?DeckCore.createAction(kind.value):null;refresh();edit();};
+  const title=document.createElement('input');title.id='ii-pop-slot-title';title.placeholder='기본 액션 이름';title.maxLength=64;title.value=item?.title||'';title.disabled=!item;
+  title.oninput=()=>{if(draft.settings.popSlots[index]===item){item.title=title.value;refresh();}};
+  const controls=document.createElement('div');controls.className='ii-pop-slot-tools';
+  const settings=createInspectorCommand('명령 속성',()=>{if(!item)return;orderedMultiDialog(item,updated=>{
+   if(!alive()||draft.settings.popSlots[index]!==item)return;
+   item.settings=updated.settings;refresh();edit();
+  });});settings.id='ii-pop-slot-settings';settings.disabled=!item;
+  const picture=createInspectorCommand('아이콘 선택',async()=>{
+   if(!item)return;
+   try{const file=await chooseNativeImage('image');if(!file?.dataUrl||!alive()||draft.settings.popSlots[index]!==item)return;
+    const png=await rasterizeIcon(file.dataUrl,144,144);
+    if(!alive()||draft.settings.popSlots[index]!==item)return;
+    if(typeof png!=='string'||!png.startsWith('data:image/png;base64,')||png.length>=1024*1024)throw Error('PNG 아이콘을 만들 수 없습니다.');
+    item.icon={kind:'file',value:png};refresh();if(selected===index)edit();
+   }catch(e){status('POP 아이콘 선택 실패: '+String(e.message||e));}
+  });picture.disabled=!item;
+  const reset=createInspectorCommand('기본 아이콘',()=>{if(item){delete item.icon;refresh();edit();}});reset.disabled=!item?.icon;
+  const remove=createInspectorCommand('명령 삭제',()=>{draft.settings.popSlots[index]=null;refresh();edit();});remove.disabled=!item;
+  controls.append(settings,picture,reset,remove);
+  const label=(name,input)=>{const row=document.createElement('label');row.className='ii-pop-slot-field';const span=document.createElement('span');span.textContent=name;row.append(span,input);return row;};
+  detail.append(heading,label('액션',kind),label('제목',title),controls);
+  if(item){const summary=document.createElement('small');summary.className='hint';summary.textContent=orderedMultiSummary(item).value;detail.append(summary);}
+ };
+ fields.append(grid,detail,hint);refresh();edit();
+}
 window.iconLabSpecialFields=(fields,draft)=>{
  if(draft.type==='pop-menu'){
   const row=document.createElement('label');row.textContent='선택 노브 ';const select=document.createElement('select');select.id='ii-pop-knob';
   for(const [id,name] of [[0,'노브 선택'],[1,'노브 1'],[2,'노브 2'],[3,'노브 3']])select.add(new Option(name,String(id)));
   select.value=String([1,2,3].includes(draft.settings.popKnob)?draft.settings.popKnob:0);select.onchange=()=>draft.settings.popKnob=Number(select.value);row.append(select);fields.append(row);
-  const hint=document.createElement('p');hint.className='hint';hint.textContent='POP 호출 시험 · 8개 명령 편집 및 실행은 아직 지원하지 않습니다.';fields.append(hint);return;
+  renderPopSlots(fields,draft);return;
  }
  if(window.IIMarqueeTest.isTest(draft)){const hint=document.createElement('p');hint.className='hint';hint.textContent=window.IIMarqueeTest.description(draft.type)+' · 버튼을 누르면 시험 ON/OFF. 실제 GitHub 조회 없음.';fields.append(hint);return;}
  if(haKinds.has(draft.type))haFields(fields,draft);
@@ -621,7 +672,8 @@ window.IIPopTriggerSnapshot=index=>{
  if(!Number.isInteger(index)||index<0||index>=13||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
  const root=DeckCore.visibleActions(state)[index],token=window.D200XPageEntryToken?.();
  if(root?.type!=='pop-menu'||!pressEnabled(root,'single')||![1,2,3].includes(root.settings?.popKnob)||typeof token!=='string'||!token)return null;
- return {token,knob:root.settings.popKnob};
+ const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>item?{title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:item.icon?.kind==='file'?item.icon.value:null}:null);
+ return {token,knob:root.settings.popKnob,slots};
 };
 function invokePopTrigger(index,slot,physical,root){
  if(slot!=='single'||!pressEnabled(root,'single'))return true;
