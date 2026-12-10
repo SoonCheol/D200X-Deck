@@ -427,8 +427,8 @@ window.IIPopInlineOpen=(dialog,item)=>{
  if(!canvas||!device||!pages||!grid||!physical||!editor||popInline||!inspectorTargetCurrent(inspectorSession,item))throw Error('POP 속성 대상이 바뀌었습니다.');
  const locked=[];
  const lock=node=>{if(!node)return;locked.push([node,node.inert]);node.inert=true;};
- // Keep every original layout box in flow. The overlay uses only the union of
- // the visible physical controls and the page row, not the whole canvas.
+ // Keep every original layout box in flow. Use the approved wider panel,
+ // with the original device row's top/bottom and canvas-side margins.
  lock(device);lock(pages);
  lock(document.querySelector('.library>.sidebar-header'));
  lock(document.querySelector('.library>.ai-launch-row'));
@@ -436,7 +436,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
  const fit=()=>{
   if(popInline!==session)return;
   const c=canvas.getBoundingClientRect(),rs=[grid,physical,pages].map(el=>el.getBoundingClientRect());
-  const left=Math.min(...rs.map(r=>r.left)),right=Math.max(...rs.map(r=>r.right)),top=Math.min(...rs.map(r=>r.top)),bottom=Math.max(...rs.map(r=>r.bottom));
+  const left=c.left+canvas.clientLeft+24,right=c.left+canvas.clientLeft+canvas.clientWidth-24,top=Math.min(...rs.map(r=>r.top)),bottom=Math.max(...rs.map(r=>r.bottom));
   dialog.style.setProperty('--ii-pop-left',(left-c.left-canvas.clientLeft+canvas.scrollLeft)+'px');
   dialog.style.setProperty('--ii-pop-top',(top-c.top-canvas.clientTop+canvas.scrollTop)+'px');
   dialog.style.setProperty('--ii-pop-width',(right-left)+'px');
@@ -454,7 +454,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
  session.close=(redraw=true)=>{if(dialog.open)dialog.close();restore(redraw);dialog.remove();};
  const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')&&$('icon-library').hidden&&$('icon-maker').hidden){e.preventDefault();e.stopImmediatePropagation();session.close();}};
  popInline=session;dialog.classList.add('ii-pop-inline');canvas.classList.add('ii-pop-editing');
- canvas.append(dialog);fit();dialog.addEventListener('close',()=>restore(),{once:true});window.addEventListener('keydown',onKey,true);
+ editor.mountChrome(dialog);canvas.append(dialog);fit();dialog.addEventListener('close',()=>restore(),{once:true});window.addEventListener('keydown',onKey,true);
  try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);canvas.addEventListener('scroll',fit);renderInspector();}catch(error){restore();dialog.remove();throw error;}
 };
 function renderPopSlots(fields,draft){
@@ -464,7 +464,7 @@ function renderPopSlots(fields,draft){
  wheelArea.append(grid);
  const hub=document.createElement('div');hub.className='ii-pop-hub';hub.textContent='POP';hub.setAttribute('aria-hidden','true');
  const detail=document.createElement('section');detail.className='ii-pop-slot-detail';
- const hint=document.createElement('p');hint.className='hint';hint.textContent='드래그 등록 · 더블클릭 속성편집';
+ const hint=document.createElement('span');hint.className='ii-pop-message';hint.setAttribute('role','status');hint.hidden=true;
  let selected=0,dragSlot=null;
  const alive=()=>fields.isConnected&&!!fields.closest('dialog')?.open;
  const redrawInspector=()=>{if(window.IIPopInspectorActive()&&popInline.editor===controller)renderInspector();};
@@ -489,14 +489,14 @@ function renderPopSlots(fields,draft){
    e.preventDefault();e.stopPropagation();b.classList.remove('ii-pop-drop');
    const id=e.dataTransfer.getData(actionMime);
    if(id){
-    if(!DeckCore.POP_SLOT_TYPES.includes(id)){hint.textContent='현재 POP에서 지원하지 않는 액션입니다.';return;}
+    if(!DeckCore.POP_SLOT_TYPES.includes(id)){hint.textContent='지원하지 않는 액션';hint.hidden=false;return;}
     if(item&&item.type===id){selected=index;refresh();edit();redrawInspector();return;}
     if(item&&!window.confirm((index+1)+'번 명령을 교체하시겠습니까?'))return;
     draft.settings.popSlots[index]=DeckCore.createAction(id);
    }else if(dragSlot!==null&&e.dataTransfer.getData(slotMime)===String(dragSlot)&&dragSlot!==index){
     [draft.settings.popSlots[dragSlot],draft.settings.popSlots[index]]=[draft.settings.popSlots[index],draft.settings.popSlots[dragSlot]];
    }else return;
-   dragSlot=null;selected=index;hint.textContent='드래그 등록 · 더블클릭 속성편집';refresh();edit();redrawInspector();
+   dragSlot=null;selected=index;refresh();edit();redrawInspector();
   };
   grid.append(b);
  });};
@@ -510,16 +510,23 @@ function renderPopSlots(fields,draft){
    refresh();edit();redrawInspector();
   });
  };
+ const heading=document.createElement('strong');
+ const kind=document.createElement('span');kind.id='ii-pop-slot-type';
+ const remove=createInspectorCommand('삭제',()=>{draft.settings.popSlots[selected]=null;refresh();edit();redrawInspector();});remove.classList.add('ii-pop-delete');
+ detail.append(heading,kind,hint);
  const edit=()=>{
-  detail.replaceChildren();const index=selected,item=draft.settings.popSlots[index];
-  const heading=document.createElement('strong');heading.textContent=(index+1)+'번 명령';
-  const kind=document.createElement('span');kind.id='ii-pop-slot-type';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록';
-  const controls=document.createElement('div');controls.className='ii-pop-slot-tools';
-  const remove=createInspectorCommand('삭제',()=>{draft.settings.popSlots[index]=null;refresh();edit();redrawInspector();});remove.disabled=!item;
-  controls.append(remove);detail.append(heading,kind,controls);
+  const item=draft.settings.popSlots[selected];
+  heading.textContent=(selected+1)+'번 슬롯';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록';remove.disabled=!item;hint.hidden=true;
  };
- const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings};
- popEditors.set(fields,controller);fields.append(wheelArea,detail,hint);refresh();edit();
+ const mountChrome=dialog=>{
+  const head=dialog.querySelector('.ii-action-title'),footer=dialog.querySelector(':scope > .inspector-save-bar'),knob=fields.querySelector('#ii-pop-knob')?.closest('label');
+  if(!head||!footer||!knob)throw Error('POP 편집 헤더/하단 구성 누락');
+  // Use the same header and existing confirm/cancel handlers; only relocate POP controls.
+  head.querySelector('button[aria-label="닫기"]')?.remove();head.append(knob);
+  footer.prepend(detail,remove);footer.classList.add('ii-pop-footer');
+ };
+ const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings,mountChrome};
+ popEditors.set(fields,controller);fields.append(wheelArea,detail,remove);refresh();edit();
 }
 window.iconLabSpecialFields=(fields,draft)=>{
  if(draft.type==='pop-menu'){
