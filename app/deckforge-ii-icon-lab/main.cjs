@@ -735,6 +735,26 @@ app.whenReady().then(async()=>{
   const inspectorScroll=await run("(()=>{const e=document.getElementById('inspector');return {client:e.clientHeight,scroll:e.scrollHeight};})()");
   assert(inspectorScroll.scroll<=inspectorScroll.client+1,'Default icon inspector must fit: '+JSON.stringify(inspectorScroll));
   console.log('COMPACT_LAYOUT_OK: '+JSON.stringify({...geometry,inspectorScroll}));
+  // Fixed title reserve: test the real DOM preview and Canvas, not just the constants.
+  const titleReserveAudit=await run(`(async()=>{
+    const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:196px;height:196px;z-index:-1';document.body.append(host);
+    const art=document.createElement('canvas');art.width=art.height=196;const ac=art.getContext('2d');ac.fillStyle='#00ff00';ac.fillRect(0,0,196,196);
+    const item={type:'website',title:'A',icon:{kind:'file',value:art.toDataURL('image/png')},titleStyle:{...DeckCore.TITLE,align:'bottom',size:14}};
+    const screen=async v=>{await window.iconLabPaint(host,v,0,false);const img=host.querySelector('.ii-image'),label=host.querySelector('.ii-label'),r=img.getBoundingClientRect(),b=host.getBoundingClientRect();return {height:r.height,top:r.top-b.top,bottom:parseFloat(getComputedStyle(label).bottom)};};
+    const device=async v=>{const png=await window.renderDeckKeyImage(v,0,false),im=new Image();im.src='data:image/png;base64,'+png;await im.decode();const c=document.createElement('canvas');c.width=196;c.height=196;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);const sample=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);return {top:sample(30,10),edge:sample(30,145),below:sample(30,146),end:sample(30,195)};};
+    try{
+      const standard=await screen(item),large=await screen({...item,titleStyle:{...item.titleStyle,size:24}}),hidden=await screen({...item,titleStyle:{...item.titleStyle,visible:false}}),empty=await screen({...item,title:''}),top=await screen({...item,titleStyle:{...item.titleStyle,align:'top'}});
+      const bitmap=await device(item),largeBitmap=await device({...item,titleStyle:{...item.titleStyle,size:24}}),fullBitmap=await device({...item,title:''});
+      const excluded=['fusion-command','sd-plugin','indicator','wide-display','folder-back'].map(type=>window.iiTitleReserve({...item,type},0));
+      return {standard,large,hidden,empty,top,bitmap,largeBitmap,fullBitmap,excluded,wide:window.iiTitleReserve(item,13),marquee:window.iiTitleReserve({...item,titleStyle:{...item.titleStyle,marquee:true}},0)};
+    }finally{host.remove();}
+  })()`);
+  const near=(a,b)=>Math.abs(a-b)<0.5;
+  assert(near(titleReserveAudit.standard.height,146)&&near(titleReserveAudit.standard.top,0)&&near(titleReserveAudit.standard.bottom,5),JSON.stringify(titleReserveAudit));
+  assert(near(titleReserveAudit.large.height,146)&&near(titleReserveAudit.large.bottom,5)&&near(titleReserveAudit.hidden.height,196)&&near(titleReserveAudit.empty.height,196)&&near(titleReserveAudit.top.height,196),JSON.stringify(titleReserveAudit));
+  assert.deepEqual(titleReserveAudit.bitmap.top,[0,255,0,255]);assert.deepEqual(titleReserveAudit.bitmap.edge,[0,255,0,255]);assert.deepEqual(titleReserveAudit.bitmap.below,[8,9,12,255]);assert.deepEqual(titleReserveAudit.largeBitmap.top,[0,255,0,255]);assert.deepEqual(titleReserveAudit.fullBitmap.end,[0,255,0,255]);
+  assert.deepEqual(titleReserveAudit.excluded,[0,0,0,0,0]);assert.equal(titleReserveAudit.wide,0);assert.equal(titleReserveAudit.marquee,50);
+  console.log('II_FIXED_TITLE_RESERVE_OK: 146px art, 45+5px bottom title reserve, DOM/Canvas, large/hidden/empty/title alignment, protected layouts');
   const deckGeometry=await run(`(()=>{const canvas=document.querySelector('.canvas'),grid=document.querySelector('#key-grid'),key=grid.querySelector('.deck-key:not(.wide)'),r=key.getBoundingClientRect(),c=canvas.getBoundingClientRect(),g=grid.getBoundingClientRect(),s=getComputedStyle(grid);return {viewport:innerHeight,width:r.width,height:r.height,top:g.top-c.top,gap:parseFloat(s.columnGap)};})()`);
   const expectedEdge=Math.max(56,Math.min(80,deckGeometry.viewport*.11)),expectedGap=Math.max(7,Math.min(11,deckGeometry.viewport*.012));assert(Math.abs(deckGeometry.width-expectedEdge)<=1&&Math.abs(deckGeometry.height-expectedEdge)<=1&&Math.abs(deckGeometry.gap-expectedGap)<=1&&deckGeometry.top>=10&&deckGeometry.top<=18,'DeckForge II keypad geometry: '+JSON.stringify(deckGeometry));
   console.log('DECKFORGE_KEYPAD_SIZE_OK: '+JSON.stringify(deckGeometry));

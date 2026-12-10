@@ -39,7 +39,21 @@ window.iiFusionArtworkLayout=item=>{
  const style=item.titleStyle||{},visible=style.visible!==false&&!!String(item.title||'').trim();
  return {scale:.85,offset:visible?(style.align==='top'?.04:style.align==='middle'?0:-.04):0};
 };
-const dataFor=async v=>{
+// Ordinary titled keys use a fixed 45px title band plus 5px bottom gap,
+ // in the 196px logical image. Never shrink further for large/multiline titles.
+ const titleKeyLayout=Object.freeze({edge:196,band:45,bottom:5});
+ window.iiTitleKeyLayout=titleKeyLayout;
+ window.iiTitleReserve=(item,index)=>{
+  if(!item||index===13||item.type==='wide-display'||item.type==='folder-back'||
+     item.type==='indicator'||item.type==='sd-plugin'||item.type==='press-empty'||
+     String(item.type||'').startsWith('fusion')||item.fusionCommandArtwork||
+     item.settings?.runtime||item.sensorDisplay||item.sensorOverlay||item.haRows?.length||
+     item.ghDisplay||item.marqueeDiagnostic)return 0;
+  const style=item.titleStyle||{},align=({left:'bottom',center:'middle',right:'top'})[style.align]||style.align||'bottom';
+  return style.visible!==false&&align==='bottom'&&String(item.title||'').trim()
+    ?titleKeyLayout.band+titleKeyLayout.bottom:0;
+ };
+ const dataFor=async v=>{
  if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
  // Built-in SDK output accepts raster bytes only. External SVGs bypass it.
  if(v?.icon?.kind==='file'&&/^data:image\/svg\+xml;base64,/.test(v.icon.value)){
@@ -71,9 +85,18 @@ function paint(host,layer,p,data,text,type,started){
   img.src=data;
  }
  img.hidden=false;label.style.bottom='';
- const geometry=p.artworkLayout||{scale:1,offset:0};
- img.style.inset='auto';img.style.width=img.style.height=(geometry.scale*100)+'%';
- img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
+ const geometry=p.artworkLayout||{scale:1,offset:0},reserve=text?p.titleReserve||0:0;
+ img.style.inset='auto';
+ if(reserve){
+  img.style.width='100%';img.style.height=((titleKeyLayout.edge-reserve)/titleKeyLayout.edge*100)+'%';
+  img.style.left='0%';img.style.top='0%';
+ }else{
+  img.style.width=img.style.height=(geometry.scale*100)+'%';
+  img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
+ }
+ // Keep the lower edge anchored; allow larger titles to extend upwards over art.
+ label.style.bottom=reserve?(titleKeyLayout.bottom/titleKeyLayout.edge*100)+'%':'';
+ label.style.lineHeight=reserve?'1.13':'';
  layer.style.backgroundColor=p.background?.enabled?p.background.color:'#08090c';
  const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
  const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style);
@@ -150,7 +173,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const layer=makeLayer(host),originalStyle=v.titleStyle||{},style=originalStyle.marquee===true&&window.iiMarqueeBlocked?.(v,slot)?{...originalStyle,marquee:false}:originalStyle,data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}
@@ -163,7 +186,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
    const q=c.next;c.next=null;
    if(q.sig===c.last)continue;
    try{
-    const {multiGitHubTitle,...output}=q.p;const msg=await window.deckBridge.labOutput(output);
+    const {multiGitHubTitle,titleReserve,...output}=q.p;const msg=await window.deckBridge.labOutput(output);
     if(!c.next&&host.isConnected&&q.layer.isConnected){paint(host,q.layer,q.p,msg.type===3?msg.gifdata:msg.data,q.p.multiGitHubTitle?q.p.text:msg.showtext?msg.textData:'',msg.type,q.started);c.last=q.sig;}else c.last=null;
    }catch(e){window.d200xActionStatus(String(e));c.last=null;}
   }

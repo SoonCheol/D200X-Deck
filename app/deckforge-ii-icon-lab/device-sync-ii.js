@@ -189,10 +189,10 @@
     const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48;
     return {title,textWidth,...geometry,count:Math.ceil(geometry.distance/pxPerSec*10)};
   }
-  function drawMarqueeText(ctx,plan,style,offset){
+  function drawMarqueeText(ctx,plan,style,offset,bottomMargin=6){
     const fontSize=applyTitleFont(ctx,196,style),lineHeight=fontSize*1.13;
     const align=({left:'bottom',center:'middle',right:'top'})[style.align]||style.align;
-    const top=align==='top'?6:align==='middle'?(196-lineHeight)/2:196-lineHeight-6;
+    const top=align==='top'?6:align==='middle'?(196-lineHeight)/2:196-lineHeight-bottomMargin;
     const y=top+lineHeight/2;
     ctx.save();ctx.beginPath();ctx.rect(8,0,180,196);ctx.clip();
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
@@ -210,7 +210,7 @@
     }
     ctx.restore();
   }
-  function drawText(ctx, title, width, height, style) {
+  function drawText(ctx, title, width, height, style, bottomMargin=6) {
     if (!title || style?.visible === false) return;
     const alignment = ({left:'bottom',center:'middle',right:'top'})[style?.align]
       || (['top','middle','bottom'].includes(style?.align) ? style.align : 'bottom');
@@ -219,7 +219,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    // DeckForge title text overlays the icon without repositioning it.
+    // Title text may overlay artwork; its font size does not control artwork geometry.
     const maxWidth = width - 16;
     const lines = [];
     for (const paragraph of String(title).split(/\r?\n|<br\s*\/?>/gi)) {
@@ -238,7 +238,7 @@
     const blockHeight = visibleLines.length * lineHeight;
     const top = alignment === 'top' ? 6
       : alignment === 'middle' ? (height - blockHeight)/2
-      : height - blockHeight - 6;
+      : height - blockHeight - bottomMargin;
     // Subtitle background is one rounded block, sized to the longest rendered line.
     if(style?.backgroundEnabled===true&&visibleLines.some(value=>value.trim())){
       const scale=height/144,padX=6*scale,padY=3*scale;
@@ -474,7 +474,7 @@
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
       haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,marqueeDiagnostic:item.marqueeDiagnostic,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
       indicatorNumber:item.indicatorNumber,indicatorNumberStyle:visualStyle(item.indicatorNumberStyle),
-      fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),titleRenderState:item.titleRenderState,
+      fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),titleReserve:window.iiTitleReserve(item,index),titleRenderState:item.titleRenderState,
       wideNotice:item.wideNotice===true,wideOverlay:item.wideOverlay?JSON.parse(JSON.stringify(item.wideOverlay)):undefined}:null;
     const pressed=Boolean(item&&(keyPressed(index)||previewPressed||item.previewPressed===true)&&!item.keyPressAlternate);
     const time=wideMode==='clock'?Math.floor(Date.now()/1000)*1000:wideMode==='datetime'?Math.floor(Date.now()/60000)*60000:0;
@@ -674,7 +674,7 @@
   async function composeMarquee(descriptor,plan,index,from=0,to=plan.count){
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
-    const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
+    const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset,descriptor.visual.titleReserve?window.iiTitleKeyLayout.bottom:6);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
     return encodeMarqueeFrames(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,plan.distance,frame,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding},from,to);
   }
   async function encodeMarqueeFrames(base,sample,count,distance,frame,meta,from,to){
@@ -719,14 +719,15 @@
     }
     if (item) {
       let indicatorArtwork=false;
+      const artworkHeight=height-(item.titleReserve||0);
       if (item.icon?.kind === 'file' && typeof item.icon.value === 'string') {
         const image = await imageLoaded(item.icon.value);
         if (image) {
           const artworkScale=item.artworkLayout?.scale||1;
-          const limitWidth = width*artworkScale, limitHeight = height*artworkScale;
+          const limitWidth = width*artworkScale, limitHeight = artworkHeight*artworkScale;
           const scale = Math.min(limitWidth / image.width, limitHeight / image.height);
           const w = image.width * scale, h = image.height * scale;
-          ctx.drawImage(image, (width - w)/2, (height - h)/2+height*(item.artworkLayout?.offset||0), w, h);
+          ctx.drawImage(image, (width - w)/2, (artworkHeight - h)/2+height*(item.artworkLayout?.offset||0), w, h);
           indicatorArtwork=true;
         }
       } else if(item.sensorDisplay&&!item.icon?.glyph){
@@ -736,24 +737,24 @@
       } else if (!item.icon?.glyph && panelArtwork) {
         const image = await imageLoaded(panelArtwork);
         if (image) {
-          const side = Math.min(width, height) * 0.79;
-          ctx.drawImage(image, (width-side)/2, (height-side)/2, side, side);
+          const side = Math.min(width, artworkHeight) * 0.79;
+          ctx.drawImage(image, (width-side)/2, (artworkHeight-side)/2, side, side);
         } else {
-          ctx.font = '154px "Segoe UI Symbol","Malgun Gothic",sans-serif';
+          ctx.font = (154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
           ctx.fillStyle = '#f3f3f3';
           ctx.textAlign = 'center';ctx.textBaseline = 'middle';
-          ctx.fillText(fallback, width/2, height/2);
+          ctx.fillText(fallback, width/2, artworkHeight/2);
         }
       } else if ((item.type === 'previous' || item.type === 'next') && !item.icon?.glyph) {
         // The current placeholder font renders arrow symbols inconsistently
         // on some Windows fonts; draw the direction explicitly instead.
         const backward = item.type === 'previous';
         const centerX = width/2;
-        const centerY = height/2;
-        const extent = Math.min(width,height) * 0.30;
+        const centerY = artworkHeight/2;
+        const extent = Math.min(width,artworkHeight) * 0.30;
         const sign = backward ? -1 : 1;
         ctx.strokeStyle = '#f3f3f3';
-        ctx.lineWidth = Math.max(10,height*0.105);
+        ctx.lineWidth = Math.max(10,artworkHeight*0.105);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.beginPath();
@@ -764,11 +765,11 @@
         ctx.lineTo(centerX,centerY+extent*0.72);
         ctx.stroke();
       } else {
-        ctx.font = '154px "Segoe UI Symbol","Malgun Gothic",sans-serif';
+        ctx.font = (154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
         ctx.fillStyle = '#f3f3f3';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(item.icon?.glyph || fallback, width/2, height/2, Math.min(172,width-12));
+        ctx.fillText(item.icon?.glyph || fallback, width/2, artworkHeight/2, Math.min(172,width-12));
         indicatorArtwork=!!item.icon?.glyph;
       }
       if(item.type==='indicator'&&item.indicatorNumber!==undefined)drawText(ctx,item.indicatorNumber,width,height,DeckCore.indicatorNumberDisplayStyle(item.indicatorNumberStyle,baseColor,indicatorArtwork));
@@ -793,7 +794,7 @@
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
       if(item.ghDisplay&&!wide){const d=item.ghDisplay,bar=Number.isFinite(d.progress);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 35px "DeckForge Pretendard",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,bar?height*.47:100,width-12);ctx.font='700 32px "DeckForge Pretendard",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,bar?height*.74:160,width-12);if(bar){const x=width*.07,y=height*.91,w=width*.86,h=height*.04;ctx.fillStyle='#454545';ctx.fillRect(x,y,w,h);ctx.fillStyle=d.color;ctx.fillRect(x,y,w*Math.min(1,Math.max(0,d.progress)),h);}}
       if(baseOnly)return canvas;
-      drawText(ctx, item.title || '', width, height, item.titleStyle);
+      drawText(ctx, item.title || '', width, height, item.titleStyle,item.titleReserve?window.iiTitleKeyLayout.bottom:6);
       drawFinalOverlay(ctx,canvas,descriptor);
     }
     return canvas.toDataURL('image/png').split(',')[1];
