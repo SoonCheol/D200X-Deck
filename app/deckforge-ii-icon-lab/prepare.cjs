@@ -20,7 +20,7 @@ if(require('node:crypto').createHash('sha256').update(fs.readFileSync(basicMenuP
 fs.copyFileSync(basicMenuPath,path.join(out,basicMenuAsset));
 const ed=path.join(out,'editor');fs.mkdirSync(ed);
 const lib=path.join(out,'lib');fs.mkdirSync(lib);
-for(const n of ['deck.js','page.js','protocol.js'])fs.cpSync(path.join(src,'../lib',n),path.join(lib,n));
+for(const n of ['deck.js','page.js','protocol.js'])fs.cpSync(path.join(__dirname,'lib',n),path.join(lib,n));
 // Legacy deck/page consumers retain their path; all values come from the II module.
 fs.writeFileSync(path.join(lib,'constants.js'),"'use strict';\nmodule.exports=require('../constants-ii.cjs');\n");
 fs.writeFileSync(path.join(lib,'sysstats.js'),"'use strict';\nmodule.exports=require('../sysstats-ii.cjs');\n");
@@ -38,7 +38,7 @@ wireAnchor("return devices.find((d) => d.interface === CONTROL_INTERFACE) || dev
 new (require('node:vm').Script)(iiDeckSource,{filename:'II staged deck.js'});
 fs.writeFileSync(iiDeckPath,iiDeckSource);
 
-fs.cpSync(path.join(src,'transport.cjs'),path.join(ed,'transport.cjs'));
+fs.cpSync(path.join(__dirname,'editor','transport.cjs'),path.join(ed,'transport.cjs'));
 fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'));
 // II-owned OLE helper host; compile the independent native source in Windows CI.
 fs.copyFileSync(path.join(__dirname,'native-drop-host-ii.cjs'),path.join(ed,'native-drop-host-ii.cjs'));
