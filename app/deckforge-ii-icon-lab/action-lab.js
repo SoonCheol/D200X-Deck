@@ -432,7 +432,7 @@ window.IIPopGuardInspector=root=>{
  popInline.fit?.();
 };
 window.IIPopInlineValidate=()=>{
- if(popInline&&(!popInline.dialog.open||scope()!==popInline.scope||!inspectorTargetCurrent(popInline.session,popInline.item)))popInline.close(false);
+ if(popInline&&!popInline.committing&&(!popInline.dialog.open||scope()!==popInline.scope||!inspectorTargetCurrent(popInline.session,popInline.item)))popInline.close(false);
 };
 window.IIPopInlineOpen=(dialog,item)=>{
  const canvas=document.querySelector('#app>.work>.canvas'),device=canvas?.querySelector('.device-layout'),pages=canvas?.querySelector('.page-controls'),grid=device?.querySelector('#key-grid'),physical=device?.querySelector('#physical-controls'),editor=popEditors.get(dialog.querySelector('.fields'));
@@ -476,7 +476,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
  const observer=new ResizeObserver(fit);
  const restore=(redraw=true)=>{
   if(popInline!==session)return;
-  popInline=null;observer.disconnect();canvas.removeEventListener('scroll',fit);
+  popInline=null;editor.dismissMenu();observer.disconnect();canvas.removeEventListener('scroll',fit);
   for(const [node,inert] of locked)node.inert=inert;
   canvas.classList.remove('ii-pop-editing');
   canvas.style.removeProperty('--ii-pop-extra');
@@ -484,7 +484,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
   if(redraw)renderInspector();
  };
  session.close=(redraw=true)=>{if(dialog.open)dialog.close();restore(redraw);dialog.remove();};
- const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')&&$('icon-library').hidden&&$('icon-maker').hidden){e.preventDefault();e.stopImmediatePropagation();session.close();}};
+ const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')&&$('icon-library').hidden&&$('icon-maker').hidden){e.preventDefault();e.stopImmediatePropagation();if(!editor.dismissMenu())session.close();}};
  popInline=session;dialog.classList.add('ii-pop-inline');canvas.classList.add('ii-pop-editing');
  editor.mountChrome(dialog);canvas.append(dialog);fit();dialog.addEventListener('close',()=>restore(),{once:true});window.addEventListener('keydown',onKey,true);
  try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();}catch(error){restore();dialog.remove();throw error;}
@@ -497,8 +497,29 @@ function renderPopSlots(fields,draft){
  const hub=document.createElement('div');hub.className='ii-pop-hub';hub.textContent='POP';hub.setAttribute('aria-hidden','true');
  const detail=document.createElement('section');detail.className='ii-pop-slot-detail';
  const hint=document.createElement('span');hint.className='ii-pop-message';hint.setAttribute('role','status');hint.hidden=true;
- let selected=0,dragSlot=null;
+ let selected=0,dragSlot=null,contextMenu=null,contextController=null;
  const alive=()=>fields.isConnected&&!!fields.closest('dialog')?.open;
+ const dismissMenu=()=>{
+  const open=!!contextMenu;contextController?.abort();contextController=null;
+  contextMenu?.remove();contextMenu=null;return open;
+ };
+ const openSlotMenu=(event,index)=>{
+  event.preventDefault();event.stopPropagation();dismissMenu();
+  if(!alive()||!draft.settings.popSlots[index])return;
+  selectSlot(index);
+  const item=draft.settings.popSlots[index],menu=document.createElement('div');menu.className='key-menu ii-pop-slot-menu';menu.setAttribute('role','menu');
+  const remove=createInspectorCommand('삭제',()=>{
+   dismissMenu();
+   if(!alive()||draft.settings.popSlots[index]!==item)return;
+   draft.settings.popSlots[index]=null;refresh();edit();redrawInspector();
+  });remove.setAttribute('role','menuitem');menu.append(remove);
+  document.body.append(menu);contextMenu=menu;const bounds=menu.getBoundingClientRect();
+  menu.style.left=Math.max(0,Math.min(event.clientX,window.innerWidth-bounds.width))+'px';
+  menu.style.top=Math.max(0,Math.min(event.clientY,window.innerHeight-bounds.height))+'px';
+  contextController=new AbortController();const signal=contextController.signal;
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismissMenu();},{signal,capture:true});
+  window.addEventListener('resize',dismissMenu,{signal});
+ };
  const redrawInspector=()=>{if(window.IIPopInspectorActive()&&popInline.editor===controller)renderInspector();};
  const actionMime='application/x-d200x-action',slotMime='application/x-deckforge-pop-slot';
  const selectSlot=index=>{
@@ -506,11 +527,12 @@ function renderPopSlots(fields,draft){
   selected=index;grid.querySelectorAll('[data-pop-slot]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.popSlot)===selected)));
   edit();redrawInspector();
  };
- const refresh=()=>{grid.replaceChildren(hub);draft.settings.popSlots.forEach((item,index)=>{
+ const refresh=()=>{dismissMenu();grid.replaceChildren(hub);draft.settings.popSlots.forEach((item,index)=>{
   const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);b.setAttribute('aria-label',(index+1)+'번 '+popSlotLabel(item));
   const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
   const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=item?String(index+1):(index+1)+'. 미등록';if(item)b.classList.add('ii-pop-slot-registered');b.append(art,name);
   b.onclick=()=>selectSlot(index);
+  b.oncontextmenu=e=>openSlotMenu(e,index);
   b.ondblclick=e=>{e.preventDefault();e.stopPropagation();selectSlot(index);editSettings();};
   b.draggable=!!item;
   b.ondragstart=e=>{if(!item)return e.preventDefault();dragSlot=index;e.dataTransfer.setData(slotMime,String(index));e.dataTransfer.effectAllowed='move';};
@@ -544,21 +566,20 @@ function renderPopSlots(fields,draft){
  };
  const heading=document.createElement('strong');
  const kind=document.createElement('span');kind.id='ii-pop-slot-type';
- const remove=createInspectorCommand('삭제',()=>{draft.settings.popSlots[selected]=null;refresh();edit();redrawInspector();});remove.classList.add('ii-pop-delete');
  detail.append(heading,kind,hint);
  const edit=()=>{
   const item=draft.settings.popSlots[selected];
-  heading.textContent=(selected+1)+'번 슬롯';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록';remove.disabled=!item;hint.hidden=true;
+  heading.textContent=(selected+1)+'번 슬롯';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록';hint.hidden=true;
  };
  const mountChrome=dialog=>{
   const head=dialog.querySelector('.ii-action-title'),footer=dialog.querySelector(':scope > .inspector-save-bar'),knob=fields.querySelector('#ii-pop-knob')?.closest('label');
   if(!head||!footer||!knob)throw Error('POP 편집 헤더/하단 구성 누락');
   // Use the same header and existing confirm/cancel handlers; only relocate POP controls.
   head.querySelector('button[aria-label="닫기"]')?.remove();head.append(knob);
-  footer.prepend(detail,remove);footer.classList.add('ii-pop-footer');
+  footer.prepend(detail);footer.classList.add('ii-pop-footer');
  };
- const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings,mountChrome};
- popEditors.set(fields,controller);fields.append(wheelArea,detail,remove);refresh();edit();
+ const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings,mountChrome,dismissMenu};
+ popEditors.set(fields,controller);fields.append(wheelArea,detail);refresh();edit();
 }
 window.iconLabSpecialFields=(fields,draft)=>{
  if(draft.type==='pop-menu'){
@@ -681,14 +702,16 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
   for(const stale of document.querySelectorAll('dialog.ii-action-dialog:not([open])'))stale.remove();
   try{
    log({event:'action-settings-open',slot:state.selected,type:item.type});
-   orderedMultiDialog(item,draft=>{
-    if(!inspectorTargetCurrent(session,item)||(item.type==='pop-menu'&&popInline?.scope!==scope()))return item.type==='pop-menu'?false:undefined;
+   orderedMultiDialog(item,(draft,keepOpen=false)=>{
+    const pop=item.type==='pop-menu';
+    if(pop?(!popInline||popInline.item!==item||popInline.scope!==scope()||!inspectorTargetCurrent(popInline.session,item)):!inspectorTargetCurrent(session,item))return pop?false:undefined;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
     const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
     const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
     if(item.type==='pop-menu'&&popInline){
      const editing=popInline,previous=item.settings;
-     item.settings={...draft.settings,...appearance};
+     // Keep the saved profile independent from the still-editable dialog draft.
+     item.settings=clone({...draft.settings,...appearance});
      editing.committing=true;
      persistInspectorChange();
      saveInspector();
@@ -700,8 +723,10 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
       status('POP 설정 저장 실패 · 다시 확인하세요.');
       return false;
      }
-     editing.close(false);
-     render();log({event:'action-settings-confirm',slot:state.selected,type:item.type});
+     editing.session=inspectorSession;
+     editing.committing=false;
+     if(!keepOpen)editing.close(false);
+     render();log({event:keepOpen?'pop-settings-apply':'action-settings-confirm',slot:state.selected,type:item.type});
      return true;
     }
     item.settings={...draft.settings,...appearance};

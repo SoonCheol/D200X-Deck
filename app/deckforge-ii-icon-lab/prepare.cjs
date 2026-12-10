@@ -452,7 +452,7 @@ change('editor.js',s=>{
 });
 // POP-only target routing. Existing inspector DOM, geometry and visual controls are unchanged.
 change('editor.js',s=>{
- s=replace(s,"    apply(draft);dialog.close();","    if(basic&&step.type==='pop-menu'){if(apply(draft)===false)return;}else apply(draft);\n    dialog.close();");
+ s=replace(s,"  footer.append(createInspectorCommand('확인',()=>{\n    if(!validateOrderedActionDraft(draft))return;\n    apply(draft);dialog.close();\n  }));","  if(basic&&step.type==='pop-menu')footer.append(createInspectorCommand('적용',()=>{if(validateOrderedActionDraft(draft))apply(draft,true);}));\n  footer.append(createInspectorCommand('확인',()=>{\n    if(!validateOrderedActionDraft(draft))return;\n    if(basic&&step.type==='pop-menu'){if(apply(draft,false)===false)return;}else apply(draft);\n    dialog.close();\n  }));");
  s=replace(s,"function refreshTitlePreview(item){","function refreshTitlePreview(item){\n  if(window.IIPopInspectorActive?.()){void refreshSelectedVisual();void refreshStateTitleCards(item);return;}");
  s=replace(s,"function renderInspector(){","function renderInspector(){\n  window.IIPopInlineValidate?.();");
  s=replace(s,"  const item=pressIsOrdinary(rootItem)&&state.selected<13?\n    pressSlotAction(rootItem,activePressTab):rootItem;","  const item=window.IIPopInspectorActive?.()?window.IIPopInspectorItem():pressIsOrdinary(rootItem)&&state.selected<13?\n    pressSlotAction(rootItem,activePressTab):rootItem;");
