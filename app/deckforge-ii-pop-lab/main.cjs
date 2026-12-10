@@ -23,7 +23,7 @@ async function open(){
  popup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  popup.webContents.on('will-navigate',e=>e.preventDefault());
  popup.on('closed',()=>{popup=null;if(!testing)app.quit();});
- await popup.loadFile(path.join(__dirname,'index.html'));
+ await popup.loadFile(path.join(__dirname,'index.html'),{query:{version:app.getVersion()}});
  popup.showInactive();
 }
 async function verify(){
@@ -31,6 +31,8 @@ async function verify(){
  assert.equal(popup.isFocusable(),false);
  assert.equal(popup.isMovable(),true);
  const wc=popup.webContents;
+ assert.equal(app.getVersion(),require('./package.json').version);
+ assert.equal(await wc.executeJavaScript("document.getElementById('version').textContent"),'v'+app.getVersion());
  const layout=await wc.executeJavaScript("(()=>{const b=[...document.querySelectorAll('[data-slot]')];return {count:b.length,distinct:new Set(b.map(x=>x.dataset.slot)).size,fit:b.every(x=>{const r=x.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})}})()");
  assert.deepEqual(layout,{count:8,distinct:8,fit:true});
  const regions=await wc.executeJavaScript("(()=>{const region=e=>getComputedStyle(e).getPropertyValue('-webkit-app-region').trim();return {wheel:region(document.querySelector('.wheel')),buttons:[...document.querySelectorAll('button')].map(region)}})()");

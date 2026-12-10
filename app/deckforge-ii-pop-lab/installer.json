@@ -1,0 +1,36 @@
+{
+  "appId": "net.homedisk.deckforge.ii.pop.lab",
+  "productName": "DeckForge II POP Lab",
+  "directories": {
+    "output": "../dist-ii-pop-installer"
+  },
+  "asar": false,
+  "npmRebuild": false,
+  "electronVersion": "45.2.1",
+  "files": [
+    "main.cjs",
+    "geometry.cjs",
+    "preload.cjs",
+    "index.html",
+    "style.css",
+    "renderer.js",
+    "package.json"
+  ],
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "artifactName": "DeckForge-II-POP-Lab-${version}-Setup-win-x64.exe",
+    "signAndEditExecutable": true
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": false,
+    "createStartMenuShortcut": true,
+    "createDesktopShortcut": true,
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false
+  },
+  "forceCodeSigning": false
+}

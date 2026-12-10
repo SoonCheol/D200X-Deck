@@ -1,4 +1,5 @@
 'use strict';
+document.getElementById('version').textContent='v'+(new URLSearchParams(location.search).get('version')||'—');
 let pending=false;
 async function send(fn){
  if(pending)return;pending=true;

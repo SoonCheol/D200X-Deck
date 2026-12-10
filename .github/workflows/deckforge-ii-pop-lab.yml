@@ -28,11 +28,28 @@ jobs:
         run: |
           & app/node_modules/.bin/electron.cmd app/deckforge-ii-pop-lab --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Package independent POP Lab
+      - name: Build independent POP Lab installer
         working-directory: app
-        run: npx --no-install electron-packager ./deckforge-ii-pop-lab "DeckForge II POP Lab" --platform=win32 --arch=x64 --electron-version=45.2.1 --out=dist-ii-pop-lab --overwrite --prune=false
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --no-save --package-lock=false --ignore-scripts electron-builder@26.0.12
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --no-install electron-builder --projectDir deckforge-ii-pop-lab --config installer.json --win nsis --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content 'deckforge-ii-pop-lab/package.json' -Raw | ConvertFrom-Json).version
+          $file = "dist-ii-pop-installer/DeckForge-II-POP-Lab-$version-Setup-win-x64.exe"
+          if (!(Test-Path $file -PathType Leaf) -or (Get-Item $file).Length -lt 30MB) { throw 'POP installer missing or unexpectedly small' }
+          $exe = (Resolve-Path 'dist-ii-pop-installer/win-unpacked/DeckForge II POP Lab.exe').Path
+          $stdout = Join-Path $env:RUNNER_TEMP 'pop-installer-test.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'pop-installer-error.log'
+          $proc = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Get-Content $stdout,$stderr
+          if ($proc.ExitCode -ne 0 -or (Get-Content $stdout -Raw) -notmatch 'POP_LAB_SELF_TEST_OK') { throw 'POP installer payload self-test failed' }
+          Get-FileHash $file -Algorithm SHA256
+          "POP_INSTALLER=$file" >> $env:GITHUB_ENV
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: DeckForge-II-POP-Lab-0.1.1-win-x64
-          path: app/dist-ii-pop-lab/DeckForge II POP Lab-win32-x64/
+          path: app/${{ env.POP_INSTALLER }}
+          archive: false
           if-no-files-found: error
