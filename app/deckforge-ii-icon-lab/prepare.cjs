@@ -449,6 +449,8 @@ change('editor.js',s=>{
 });
 // POP-only target routing. Existing inspector DOM, geometry and visual controls are unchanged.
 change('editor.js',s=>{
+ s=replace(s,"    apply(draft);dialog.close();","    if(basic&&step.type==='pop-menu'){if(apply(draft)===false)return;}else apply(draft);\n    dialog.close();");
+ s=replace(s,"function refreshTitlePreview(item){","function refreshTitlePreview(item){\n  if(window.IIPopInspectorActive?.()){void refreshSelectedVisual();void refreshStateTitleCards(item);return;}");
  s=replace(s,"function renderInspector(){","function renderInspector(){\n  window.IIPopInlineValidate?.();");
  s=replace(s,"  const item=pressIsOrdinary(rootItem)&&state.selected<13?\n    pressSlotAction(rootItem,activePressTab):rootItem;","  const item=window.IIPopInspectorActive?.()?window.IIPopInspectorItem():pressIsOrdinary(rootItem)&&state.selected<13?\n    pressSlotAction(rootItem,activePressTab):rootItem;");
  s=replace(s,"window.iconLabEmptyPressInspector(root);return;","window.iconLabEmptyPressInspector(root);window.IIPopGuardInspector?.(root);return;");

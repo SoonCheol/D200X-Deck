@@ -400,9 +400,10 @@ function popSlotVisual(item){return item?resolveStateTitle(item,false,stateDispl
 function popSlotLabel(item){return popSlotVisual(item)?.title||ACTIONS.get(item?.type)?.label||'미등록';}
 function popSlotArtwork(item,host){
  host.replaceChildren();
- const visual=popSlotVisual(item);if(visual?.icon?.kind==='file'){const img=document.createElement('img');img.src=visual.icon.value;img.alt='';host.append(img);}
- else if(item)host.append(window.D200XPanelIcons.create(item.type));
- else host.textContent='+';
+ if(!item){host.textContent='+';return;}
+ // Use the existing LCD preview painter, without sending a physical key image.
+ host.classList.add('ii-pop-slot-preview');
+ void window.iconLabPaint(host,popSlotVisual(item),0,false);
 }
 // POP-only edit context. The real LCD action and profile remain unchanged until confirm.
 let popInline=null;
@@ -415,6 +416,7 @@ window.IIPopDraftChanged=()=>{
 };
 window.IIPopGuardInspector=root=>{
  if(!window.IIPopInspectorActive())return;
+ root.classList.add('ii-pop-slot-inspector');
  for(const el of root.querySelectorAll('.press-tab-tile,.press-tabs-controls'))el.inert=true;
  for(const el of root.querySelectorAll('.inspector-save,.inspector-cancel,.action-preview-test'))el.disabled=true;
  for(const el of root.querySelectorAll('.action-preview-test'))el.dataset.blocked='true';
@@ -477,7 +479,7 @@ function renderPopSlots(fields,draft){
  const refresh=()=>{grid.replaceChildren(hub);draft.settings.popSlots.forEach((item,index)=>{
   const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);b.setAttribute('aria-label',(index+1)+'번 '+popSlotLabel(item));
   const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
-  const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=(index+1)+'. '+popSlotLabel(item);b.append(art,name);
+  const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=item?String(index+1):(index+1)+'. 미등록';if(item)b.classList.add('ii-pop-slot-registered');b.append(art,name);
   b.onclick=()=>selectSlot(index);
   b.ondblclick=e=>{e.preventDefault();e.stopPropagation();selectSlot(index);editSettings();};
   b.draggable=!!item;
@@ -650,10 +652,28 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
   try{
    log({event:'action-settings-open',slot:state.selected,type:item.type});
    orderedMultiDialog(item,draft=>{
-    if(!inspectorTargetCurrent(session,item)||(item.type==='pop-menu'&&popInline?.scope!==scope()))return;
+    if(!inspectorTargetCurrent(session,item)||(item.type==='pop-menu'&&popInline?.scope!==scope()))return item.type==='pop-menu'?false:undefined;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
     const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
     const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
+    if(item.type==='pop-menu'&&popInline){
+     const editing=popInline,previous=item.settings;
+     item.settings={...draft.settings,...appearance};
+     editing.committing=true;
+     persistInspectorChange();
+     saveInspector();
+     if(inspectorSession?.dirty){
+      item.settings=previous;
+      persistInspectorChange();
+      editing.committing=false;
+      updateInspectorSaveButtons();
+      status('POP 설정 저장 실패 · 다시 확인하세요.');
+      return false;
+     }
+     editing.close(false);
+     render();log({event:'action-settings-confirm',slot:state.selected,type:item.type});
+     return true;
+    }
     item.settings={...draft.settings,...appearance};
     iiApplyHotkeyTitle(item,previousHotkey);
     if(haKinds.has(item.type)&&item.settings.entityId){const selectedName=item.settings.selectedEntityName||haStates.get(item.settings.entityId)?.name;if(selectedName&&(!item.title||item.title===priorHAName||item.title===ACTIONS.get(item.type)?.label)){const oldTitle=item.title;item.title=selectedName;item.settings.autoEntityTitle=selectedName;for(const entry of Object.values(item.settings.stateTitles||{})){if(entry&&(!entry.title||entry.title===oldTitle||entry.title===priorHAName))entry.title=selectedName;}}}
@@ -664,7 +684,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
       item.title=label.replace(/\\.(exe|lnk|bat|cmd)$/i,'');item.settings.autoAppTitle=item.title;
     }
     for(const key of ['children','sequences','slots'])if(composites.has(item.type)&&draft[key]!==undefined)item[key]=clone(draft[key]);
-    if(item.type==='pop-menu'&&popInline){popInline.committing=true;persistInspectorChange();popInline.close(false);}else persistInspectorChange();
+    persistInspectorChange();
     render();log({event:'action-settings-confirm',slot:state.selected,type:item.type});
     if(['open','open-app','file-open'].includes(item.type)&&selectedPath){
      window.iconLabArtworkPending=true;
