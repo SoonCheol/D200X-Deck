@@ -35,7 +35,7 @@
 - 보호: 드래그 4개 II 전용 파일과 연결·CI 계약, 등록 앱 수정 및 회귀 시험을 정상 기준으로 보존. 별도 재현 및 승인 없이 임의 변경하지 않음. 0.3.128 덱폴더 보호 유지.
 
 ## 공식 API 근거 및 감독관 확인 항목
-Ulanzi 공식 SDK는 Windows 편집기의 외부 OLE/Shell 드래그·창 제어 영역이 아님. 사전 Gemini 보고서가 확인한 원본: [plugin-common-node 0.1.0](https://github.com/UlanziTechnology/plugin-common-node/tree/9e478b2586a4ebdadbd590fc8f80519df18a8d32), [UlanziDeckPlugin-SDK](https://github.com/UlanziTechnology/UlanziDeckPlugin-SDK/tree/550ab80c69285ecf259bd494a7fff767c14f0c0f). 이번 전체 diff에 SDK 파일 변경 없음. 감독관은 원본과 직접 대조할 것.
+Ulanzi 공식 SDK는 Windows 편집기의 외부 OLE/Shell 드래그·창 제어 영역이 아님. 사전 Gemini 보고서가 확인한 원본: [plugin-common-node 0.1.0](https://github.com/UlanziTechnology/plugin-common-node/tree/9e478b2586a4ebdadbd590fc8f80519df18a8d32), [UlanziDeckPlugin-SDK](https://github.com/UlanziTechnology/UlanziDeckPlugin-SDK/tree/550ab80c69285ecf259bd494a7fff767c14f0c0f). 이번 전체 diff에 SDK 파일 변경 없음. 관련 공식 SDK/API 적용 근거의 독립 대조가 필요하다.
 - [Microsoft OLE/Shell drag-drop](https://learn.microsoft.com/en-us/windows/win32/shell/dragdrop): RegisterDragDrop/IDropTarget. native-drop-ii.cs의 Win, DropTarget, DropWindow.
 - [SHCreateShellItemArrayFromDataObject](https://learn.microsoft.com/en-us/windows/desktop/api/shobjidl_core/nf-shobjidl_core-shcreateshellitemarrayfromdataobject), [DragQueryFileW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-dragqueryfilew): ShellRead.Read/FileDrop, 경로/AppID 판별 및 COM 자원 해제.
 - [Win32 window functions](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-functions): windows-registered-native.cs의 PackagedWindowPresence, Eligible, Fresh, Windows, NeedsPackagedWindowCheck, Control. IsWindowVisible/IsIconic는 표시/최소화 속성이지 실제 사용자 시야나 앱 창의 완전한 증명은 아님. 가상 데스크톱 및 보조 창/경쟁 상태의 잔여 위험 감독 검토 필요.
@@ -56,8 +56,13 @@ Ulanzi 공식 SDK는 Windows 편집기의 외부 OLE/Shell 드래그·창 제어
 - [app/deckforge-ii-icon-lab/prepare.cjs](https://github.com/SoonCheol/D200X-Deck/blob/f04ca6a84a97141d8e19213365be0c30614f7ecb/app/deckforge-ii-icon-lab/prepare.cjs)
 - [app/deckforge-ii-icon-lab/windows-registered-native.cs](https://github.com/SoonCheol/D200X-Deck/blob/f04ca6a84a97141d8e19213365be0c30614f7ecb/app/deckforge-ii-icon-lab/windows-registered-native.cs)
 
-## 최종 감독 검수 요청
-Gemini는 읽기 전용으로 위 세 변경의 전체 diff 및 모든 변경 파일 전문, 기존 호출부/스테이징·실제 Windows #211/#212 로그를 열어 검증할 것. 기존 I 신규 이식 여부, COM 수명, IPC/물리 슬롯/취소/가상 앱 규격, 실제 창 존재와 포커스 분리, 0.3.128 보호 계약, 다른 모듈 무변경을 직접 대조한다. 사전 설계 조건부 승인과 최종 합격은 구분하며 현재 사용자 실기 합격 외 최종 교차검증은 미확정. 소스 작성·수정·빌드 금지.
+## 12번 최종 감독 검수 항목
+- DeckForge I 드래그 원본/Probe 신규 이식·공동 컴파일 재유입 여부.
+- 공식 Ulanzi SDK 관련성 및 Windows OLE/Shell API 적용 타당성, COM 수명·해제.
+- IPC·DPI·물리 슬롯·취소·가상 앱 처리 계약 및 실제 창 존재와 포커스 판정 분리.
+- 0.3.128 보호 계약과 기존 정상 기능·다른 모듈에 대한 영향.
+- Windows #211/#212 실제 시험 근거 및 미검증 경계.
+- 사전 설계 승인, 사용자 실기 합격, 빌드 성공, 감독관 최종 판정을 구분한다. 현재 감독관 최종 합격 보류. 공통 검수 절차는 [AGENTS.md](../AGENTS.md)를 따른다.
 
 ## 2026-12-10 감독관 최종 교차검수 결과
 사용자가 열어 둔 Gemini 최종 보고서 전문을 확인했다. 감독관 보고 판정: **조건부 최종 합격(12번 드래그 독립화 완료 인정 / 후속 경계 추적 조건)**. 10개 항목 중 9개 합격, 7번 등록 앱 중복 방지 부분 합격. 기존 I 복사/치환 및 Probe 공동 컴파일 제거, 공식 API, COM 수명, IPC/DPI/취소, 일반 EXE/터미널 정책, 덱폴더 보호 및 승인 범위는 합격 보고. Gemini는 해당 SHA의 직접 대조를 보고했으며, 이 문서에서는 감독관 보고와 독립 실기 증거를 구분한다.
@@ -65,4 +70,4 @@ Gemini는 읽기 전용으로 위 세 변경의 전체 diff 및 모든 변경 �
 - 후속 개발 가능 판정. 감독관은 2-A/3-A 중 사용자 지정 모듈을 예시로 제시했으나 사용자는 해당 항목을 보류한 상태에서 4-A 잔존 의존성 조사 진행을 승인. 4-A는 조사/후보 선정까지만; 개별 모듈 구현 사전 검수 필요.
 
 ## 2026-12-10 증거 추가 제출 이후 판정 정정
-Gemini의 자체 보고에서 30초 턴은 신규 조회 3회와 이전 결과 재사용으로 설명됨. 실제 플랫폼 Action history 원본은 독립 확인되지 않았다. native-drop-ii.cs L1–18 미열람, windows-registered-native.cs 등 변경 파일 일부 미열람, prepare/main/workflow/package 전문 미열람, SUPERVISOR_LOG.md 미열람, diff 잘림, Microsoft Learn 원문과 Windows #211/#212 스텝 실행 로그 미열람을 인정함. 위 과거 조건부 판정 기록은 이력이며 현재 유효한 감독 합격으로 사용하지 않는다. 사용자 실기 결과, 게시 빌드 성공 및 보호 규칙은 그대로 유지. AGENTS.md 2026-12-10 추가 규칙에 따라 최종 재검수 후 판정 확정. 소스 수정·빌드 금지.
+Gemini의 자체 보고에서 30초 턴은 신규 조회 3회와 이전 결과 재사용으로 설명됨. 실제 플랫폼 Action history 원본은 독립 확인되지 않았다. native-drop-ii.cs L1–18 미열람, windows-registered-native.cs 등 변경 파일 일부 미열람, prepare/main/workflow/package 전문 미열람, SUPERVISOR_LOG.md 미열람, diff 잘림, Microsoft Learn 원문과 Windows #211/#212 스텝 실행 로그 미열람을 인정함. 위 과거 조건부 판정 기록은 이력이며 현재 유효한 감독 합격으로 사용하지 않는다. 사용자 실기 결과, 게시 빌드 성공 및 보호 규칙은 그대로 유지. 최신 AGENTS.md에 따라 미검증 및 증거 부족 항목의 재검수를 완료한 뒤 판정 확정. 소스 수정·빌드 금지.
