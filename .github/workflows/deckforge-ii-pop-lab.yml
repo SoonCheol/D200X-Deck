@@ -18,8 +18,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - name: Verify geometry
-        run: node --test app/deckforge-ii-pop-lab/geometry.test.cjs
+      - name: Verify geometry and selection
+        run: node --test app/deckforge-ii-pop-lab/geometry.test.cjs app/deckforge-ii-pop-lab/selection.test.cjs
       - name: Install existing locked Electron build tools
         working-directory: app
         run: npm ci

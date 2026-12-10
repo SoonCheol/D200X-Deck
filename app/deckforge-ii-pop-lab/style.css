@@ -11,3 +11,7 @@ button:hover,button:focus-visible{background:#30557c;border-color:#91c9ff;outlin
 /* Native frameless-window dragging; all action buttons remain click targets. */
 .wheel{-webkit-app-region:drag;cursor:move}
 .wheel button{-webkit-app-region:no-drag;cursor:pointer}
+
+/* One shared selection for pointer and rotary simulation; no geometry changes. */
+.slot.selected{background:#30557c;border-color:#91c9ff;box-shadow:inset 0 0 0 1px #91c9ff}
+.slot:not(.selected):hover{background:#2c3541;border-color:#495768}

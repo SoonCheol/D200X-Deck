@@ -38,7 +38,10 @@ async function verify(){
  const regions=await wc.executeJavaScript("(()=>{const region=e=>getComputedStyle(e).getPropertyValue('-webkit-app-region').trim();return {wheel:region(document.querySelector('.wheel')),buttons:[...document.querySelectorAll('button')].map(region)}})()");
  assert.equal(regions.wheel,'drag');assert.equal(regions.buttons.length,9);assert(regions.buttons.every(v=>v==='no-drag'));
  assert.equal(await wc.executeJavaScript('window.popLab.choose(99)'),false);
- assert.equal(await wc.executeJavaScript('window.popLab.choose(2)'),true);
+ const selectionAudit=await wc.executeJavaScript("(()=>{const hub=document.getElementById('close'),read=()=>[...document.querySelectorAll('.slot.selected')].map(b=>Number(b.dataset.slot)),wheel=d=>hub.dispatchEvent(new WheelEvent('wheel',{deltaY:d,bubbles:true,cancelable:true})),out=[read()];wheel(-120);out.push(read());wheel(120);out.push(read());document.querySelector('[data-slot=\\\"3\\\"]').dispatchEvent(new PointerEvent('pointerenter'));out.push(read());wheel(-120);out.push(read());return out})()");
+ assert.deepEqual(selectionAudit,[[0],[7],[0],[3],[2]]);
+ await wc.executeJavaScript("document.getElementById('close').dispatchEvent(new MouseEvent('auxclick',{button:1,bubbles:true,cancelable:true}));true");
+ for(let i=0;i<100&&!settled;i++)await new Promise(resolve=>setTimeout(resolve,20));
  assert.equal(result,2);
  assert.equal(await wc.executeJavaScript('window.popLab.choose(3)'),false);
  settled=false;result=undefined;
