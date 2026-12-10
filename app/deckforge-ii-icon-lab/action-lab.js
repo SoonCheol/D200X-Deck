@@ -417,7 +417,9 @@ window.IIPopDraftChanged=()=>{
 window.IIPopGuardInspector=root=>{
  if(!window.IIPopInspectorActive())return;
  root.classList.add('ii-pop-slot-inspector');
- for(const el of root.querySelectorAll('.press-tab-tile,.press-tabs-controls'))el.inert=true;
+ for(const el of root.querySelectorAll('.press-tab-tile'))el.inert=true;
+ // The POP wheel owns deletion; the ordinary gesture footer may be nested in properties.
+ for(const el of root.querySelectorAll('.press-tabs-controls'))el.remove();
  for(const el of root.querySelectorAll('.inspector-save,.inspector-cancel,.action-preview-test'))el.disabled=true;
  for(const el of root.querySelectorAll('.action-preview-test'))el.dataset.blocked='true';
 };
