@@ -43,21 +43,24 @@ window.iiFusionArtworkLayout=item=>{
  // in the 196px logical image. Never shrink further for large/multiline titles.
  window.iiIconScalePercent=(item,key='default')=>{const v=item?.settings?.iconScales?.[key];return Number.isInteger(v)?Math.max(80,Math.min(120,v)):100;};
  window.iiIconScaleAllowed=(item,index)=>!!item&&Number.isInteger(index)&&index>=0&&index<13&&!['sd-plugin','wide-display','folder-back','press-empty'].includes(item.type)&&!String(item.type||'').startsWith('fusion')&&!item.settings?.runtime&&!item.fusionCommandArtwork&&!item.marqueeDiagnostic;
- window.iiIconPosition=(item,key='default')=>{const p=item?.settings?.iconPositions?.[key];const axis=n=>Number.isInteger(n)?Math.max(-98,Math.min(98,n)):0;return {x:axis(p?.x),y:axis(p?.y)};};
- window.iiIconRenderPosition=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return {x:0,y:0};const p=item.iconPosition||window.iiIconPosition(item);const axis=n=>Number.isInteger(n)?Math.max(-98,Math.min(98,n)):0;return {x:axis(p.x),y:axis(p.y)};};
+ window.iiIconPosition=(item,key='default')=>{const p=item?.settings?.iconPositions?.[key];const axis=(n,limit)=>Number.isInteger(n)?Math.max(-limit,Math.min(limit,n)):0;return {x:axis(p?.x,98),y:axis(p?.y,123)};};
+ window.iiIconRenderPosition=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return {x:0,y:0};const p=item.iconPosition||window.iiIconPosition(item);const axis=n=>Number.isInteger(n)?n:0;const base=window.iiIconTitleLayout(item,index)?.centerY||98;return {x:Math.max(-98,Math.min(98,axis(p.x))),y:Math.max(-base,Math.min(196-base,axis(p.y)))};};
  window.iiIconScaleFactor=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return 1;const value=item.iconScale;return (Number.isInteger(value)?Math.max(80,Math.min(120,value)):window.iiIconScalePercent(item))/100;};
  const titleKeyLayout=Object.freeze({edge:196,band:45,bottom:5});
  window.iiTitleKeyLayout=titleKeyLayout;
- window.iiTitleReserve=(item,index)=>{
+ window.iiIconTitleLayout=(item,index)=>{
   if(!item||index===13||item.type==='wide-display'||item.type==='folder-back'||
      item.type==='indicator'||item.type==='sd-plugin'||item.type==='press-empty'||
      String(item.type||'').startsWith('fusion')||item.fusionCommandArtwork||
      item.settings?.runtime||item.sensorDisplay||item.sensorOverlay||item.haRows?.length||
-     item.ghDisplay||item.marqueeDiagnostic)return 0;
+     item.ghDisplay||item.marqueeDiagnostic)return null;
+  if(!window.iiIconScaleAllowed(item,index))return null;
   const style=item.titleStyle||{},align=({left:'bottom',center:'middle',right:'top'})[style.align]||style.align||'bottom';
-  return style.visible!==false&&align==='bottom'&&String(item.title||'').trim()
-    ?titleKeyLayout.band+titleKeyLayout.bottom:0;
+  if(style.visible===false||!String(item.title||'').trim())return null;
+  const centerY=align==='top'?123:align==='middle'?98:73;
+  return {centerY,top:centerY-73,height:146};
  };
+ window.iiTitleReserve=(item,index)=>window.iiIconTitleLayout(item,index)?.centerY===73?50:0;
  const dataFor=async v=>{
  if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
  // Built-in SDK output accepts raster bytes only. External SVGs bypass it.
@@ -90,11 +93,11 @@ function paint(host,layer,p,data,text,type,started){
   img.src=data;
  }
  img.hidden=false;label.style.bottom='';
- const geometry=p.artworkLayout||{scale:1,offset:0},reserve=text?p.titleReserve||0:0;
+ const geometry=p.artworkLayout||{scale:1,offset:0},reserve=text?p.titleReserve||0:0,layout=p.iconTitleLayout;
  img.style.inset='auto';
- if(reserve){
-  img.style.width='100%';img.style.height=((titleKeyLayout.edge-reserve)/titleKeyLayout.edge*100)+'%';
-  img.style.left='0%';img.style.top='0%';
+ if(layout){
+  img.style.width='100%';img.style.height=(layout.height/196*100)+'%';
+  img.style.left='0%';img.style.top=(layout.top/196*100)+'%';
  }else{
   img.style.width=img.style.height=(geometry.scale*100)+'%';
   img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
@@ -156,6 +159,7 @@ const revisions=new WeakMap();
 window.iconLabClear=host=>{revisions.set(host,(revisions.get(host)||0)+1);const c=cache.get(host);if(c){c.next=null;c.last=null;}host.querySelector(':scope > .ii-visual')?.remove();};
 window.iconLabPaint=async(host,v,slot,send)=>{
  if(!host||!v)return;
+ host._iiRefreshPosition?.(v);
  // The external host already resolves image state and title. Do not send
  // these frames through the separate built-in SDK visual round trip.
  if(v.settings?.runtime==='ulanzi-original'){
@@ -186,7 +190,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const layer=makeLayer(host),originalStyle=v.titleStyle||{},style=originalStyle.marquee===true&&window.iiMarqueeBlocked?.(v,slot)?{...originalStyle,marquee:false}:originalStyle,data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),iconScale:window.iiIconScaleFactor(v,slot),iconPosition:window.iiIconRenderPosition(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),iconTitleLayout:window.iiIconTitleLayout(v,slot),iconScale:window.iiIconScaleFactor(v,slot),iconPosition:window.iiIconRenderPosition(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}
@@ -199,7 +203,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
    const q=c.next;c.next=null;
    if(q.sig===c.last)continue;
    try{
-    const {multiGitHubTitle,titleReserve,...output}=q.p;const msg=await window.deckBridge.labOutput(output);
+    const {multiGitHubTitle,titleReserve,iconTitleLayout,...output}=q.p;const msg=await window.deckBridge.labOutput(output);
     if(!c.next&&host.isConnected&&q.layer.isConnected){paint(host,q.layer,q.p,msg.type===3?msg.gifdata:msg.data,q.p.multiGitHubTitle?q.p.text:msg.showtext?msg.textData:'',msg.type,q.started);c.last=q.sig;}else c.last=null;
    }catch(e){window.d200xActionStatus(String(e));c.last=null;}
   }

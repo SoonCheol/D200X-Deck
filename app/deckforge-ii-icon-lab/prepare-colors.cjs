@@ -15,7 +15,7 @@ function iiRangeCenterSnap(input,center,radius){
   input.addEventListener('lostpointercapture',release,{signal});
   input.addEventListener('keydown',()=>{pointer=null;},{signal});
   return ()=>{
-    const raw=Number(input.value),value=pointer!==null&&Math.abs(raw-center)<=radius?center:raw;
+    const raw=Number(input.value),centers=Array.isArray(center)?center:[center],nearest=centers.find(n=>Math.abs(raw-n)<=radius),value=pointer!==null&&nearest!==undefined?nearest:raw;
     input.value=String(value);return value;
   };
 }
@@ -35,12 +35,13 @@ function iiIconScaleControls(item,key){
 }
 function iiIconPositionControls(preview,item,key){
   const frame=document.createElement('div');frame.className='ii-icon-position-frame';
-  const inputs={};
-  const refresh=()=>{const p=window.iiIconPosition(item,key);for(const axis of ['x','y']){inputs[axis].value=String(p[axis]);inputs[axis].title=(axis==='x'?'가로 ':'세로 ')+p[axis]+'px · 더블클릭 중앙 복원';inputs[axis].setAttribute('aria-valuetext',p[axis]+'px');}};
+  const inputs={};let baseY=98;
+  const clamp=n=>Math.max(-98,Math.min(98,Math.round(n)));
+  const refresh=()=>{const p=window.iiIconPosition(item,key);for(const axis of ['x','y']){const value=clamp(p[axis]+(axis==='y'?baseY-98:0));inputs[axis].value=String(value);inputs[axis].title=(axis==='x'?'가로 ':'세로 ')+(value+98)+'px · 더블클릭 기본 위치 복원';inputs[axis].setAttribute('aria-valuetext',(value+98)+'px');}inputs.y.dataset.base=String(baseY);};
+  const setVisual=v=>{baseY=window.iiIconTitleLayout(v,state.selected)?.centerY||98;refresh();};
   const save=(x,y)=>{
     if(!item||!isCurrentInspectorAction(item))return;
-    const axis=n=>Math.max(-98,Math.min(98,Math.round(n)));
-    const next={x:axis(x),y:axis(y)},old=window.iiIconPosition(item,key);
+    const next={x:clamp(x),y:clamp(y+baseY-98)-(baseY-98)},old=window.iiIconPosition(item,key);
     if(next.x===old.x&&next.y===old.y)return;
     item.settings??={};item.settings.iconPositions??={};
     if(next.x||next.y)item.settings.iconPositions[key]=next;else delete item.settings.iconPositions[key];
@@ -53,8 +54,8 @@ function iiIconPositionControls(preview,item,key){
     input.type='range';input.className='ii-icon-position ii-icon-position-'+axis;input.min='-98';input.max='98';input.step='1';input.disabled=!item;
     input.setAttribute('aria-label',axis==='x'?'아이콘 가로 위치':'아이콘 세로 위치');
     for(const event of ['pointerdown','click','change'])input.addEventListener(event,e=>e.stopPropagation());
-    const snapped=iiRangeCenterSnap(input,0,4);
-    input.addEventListener('input',e=>{e.stopPropagation();const value=snapped(),p=window.iiIconPosition(item,key);save(axis==='x'?value:p.x,axis==='y'?value:p.y);});
+    const snapped=iiRangeCenterSnap(input,axis==='y'?[-25,0,25]:0,4);
+    input.addEventListener('input',e=>{e.stopPropagation();const value=snapped(),p=window.iiIconPosition(item,key);save(axis==='x'?value:p.x,axis==='y'?value-(baseY-98):p.y);});
     input.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();const p=window.iiIconPosition(item,key);save(axis==='x'?0:p.x,axis==='y'?0:p.y);});
     frame.append(input);
   }
@@ -71,7 +72,8 @@ function iiIconPositionControls(preview,item,key){
     preview.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;save(drag.start.x+(e.clientX-drag.x)*196/drag.w,drag.start.y+(e.clientY-drag.y)*196/drag.h);});
     for(const event of ['pointerup','pointercancel','lostpointercapture'])preview.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
   }
-  refresh();return frame;
+  preview._iiRefreshPosition=setVisual;
+  if(item){const visual=item.type==='ha-toggle'?window.iconLabHAVisual(item,key==='second'):key==='default'?item:resolveStateTitle(item,key==='second');setVisual(visual);}else refresh();return frame;
 }
 function bindKeyBackgroundControl(preview,item,key){
   if(!preview||state.selected>=13)return;

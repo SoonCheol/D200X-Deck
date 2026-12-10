@@ -482,3 +482,7 @@ body[data-ii-maximized]::after{border-radius:0}
 #inspector-unsaved-dialog .ii-unsaved-details p{margin:4px 0;line-height:1.45}
 #inspector-unsaved-dialog .ii-unsaved-details strong{display:inline;font-size:inherit}
 #inspector-unsaved-dialog .inspector-unsaved-actions{flex-wrap:wrap}
+
+/* Fixed physical center marks; native thumb travel excludes its 13px length. */
+#inspector .ii-icon-position-y{background:linear-gradient(#c1c8d0,#c1c8d0) center calc(50% - (100% - 13px)*25/196)/9px 1px no-repeat,linear-gradient(#c1c8d0,#c1c8d0) center center/9px 1px no-repeat,linear-gradient(#c1c8d0,#c1c8d0) center calc(50% + (100% - 13px)*25/196)/9px 1px no-repeat}
+#inspector .ii-icon-position-x{background:linear-gradient(#c1c8d0,#c1c8d0) center center/1px 9px no-repeat}

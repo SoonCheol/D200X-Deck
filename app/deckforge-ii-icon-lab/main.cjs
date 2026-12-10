@@ -743,15 +743,15 @@ app.whenReady().then(async()=>{
     const screen=async v=>{await window.iconLabPaint(host,v,0,false);const img=host.querySelector('.ii-image'),label=host.querySelector('.ii-label'),r=img.getBoundingClientRect(),b=host.getBoundingClientRect();return {height:r.height,top:r.top-b.top,bottom:parseFloat(getComputedStyle(label).bottom)};};
     const device=async v=>{const png=await window.renderDeckKeyImage(v,0,false),im=new Image();im.src='data:image/png;base64,'+png;await im.decode();const c=document.createElement('canvas');c.width=196;c.height=196;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);const sample=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);return {top:sample(30,10),edge:sample(30,145),below:sample(30,146),end:sample(30,195)};};
     try{
-      const standard=await screen(item),large=await screen({...item,titleStyle:{...item.titleStyle,size:24}}),hidden=await screen({...item,titleStyle:{...item.titleStyle,visible:false}}),empty=await screen({...item,title:''}),top=await screen({...item,titleStyle:{...item.titleStyle,align:'top'}});
+      const standard=await screen(item),large=await screen({...item,titleStyle:{...item.titleStyle,size:24}}),hidden=await screen({...item,titleStyle:{...item.titleStyle,visible:false}}),empty=await screen({...item,title:''}),middle=await screen({...item,titleStyle:{...item.titleStyle,align:'middle'}}),top=await screen({...item,titleStyle:{...item.titleStyle,align:'top'}});
       const bitmap=await device(item),largeBitmap=await device({...item,titleStyle:{...item.titleStyle,size:24}}),fullBitmap=await device({...item,title:''});
       const excluded=['fusion-command','sd-plugin','indicator','wide-display','folder-back'].map(type=>window.iiTitleReserve({...item,type},0));
-      return {standard,large,hidden,empty,top,bitmap,largeBitmap,fullBitmap,excluded,wide:window.iiTitleReserve(item,13),marquee:window.iiTitleReserve({...item,titleStyle:{...item.titleStyle,marquee:true}},0)};
+      return {standard,large,hidden,empty,middle,top,bitmap,largeBitmap,fullBitmap,excluded,wide:window.iiTitleReserve(item,13),marquee:window.iiTitleReserve({...item,titleStyle:{...item.titleStyle,marquee:true}},0)};
     }finally{host.remove();}
   })()`);
   const near=(a,b)=>Math.abs(a-b)<0.5;
   assert(near(titleReserveAudit.standard.height,146)&&near(titleReserveAudit.standard.top,0)&&near(titleReserveAudit.standard.bottom,5),JSON.stringify(titleReserveAudit));
-  assert(near(titleReserveAudit.large.height,146)&&near(titleReserveAudit.large.bottom,5)&&near(titleReserveAudit.hidden.height,196)&&near(titleReserveAudit.empty.height,196)&&near(titleReserveAudit.top.height,196),JSON.stringify(titleReserveAudit));
+  assert(near(titleReserveAudit.large.height,146)&&near(titleReserveAudit.large.bottom,5)&&near(titleReserveAudit.hidden.height,196)&&near(titleReserveAudit.empty.height,196)&&near(titleReserveAudit.middle.height,146)&&near(titleReserveAudit.middle.top,25)&&near(titleReserveAudit.top.height,146)&&near(titleReserveAudit.top.top,50),JSON.stringify(titleReserveAudit));
   assert.deepEqual(titleReserveAudit.bitmap.top,[0,255,0,255]);assert.deepEqual(titleReserveAudit.bitmap.edge,[0,255,0,255]);assert.deepEqual(titleReserveAudit.bitmap.below,[8,9,12,255]);assert.deepEqual(titleReserveAudit.largeBitmap.top,[0,255,0,255]);assert.deepEqual(titleReserveAudit.fullBitmap.end,[0,255,0,255]);
   assert.deepEqual(titleReserveAudit.excluded,[0,0,0,0,0]);assert.equal(titleReserveAudit.wide,0);assert.equal(titleReserveAudit.marquee,50);
   console.log('II_FIXED_TITLE_RESERVE_OK: 146px art, 45+5px bottom title reserve, DOM/Canvas, large/hidden/empty/title alignment, protected layouts');
@@ -860,7 +860,7 @@ app.whenReady().then(async()=>{
     const cards=[...document.querySelectorAll('#inspector .sdk-state-icon')],controls=cards.map(c=>[c.querySelector('.ii-icon-position-x'),c.querySelector('.ii-icon-position-y')]);
     const geometry=cards.map(c=>{const p=c.querySelector('.sdk-state-preview').getBoundingClientRect(),x=c.querySelector('.ii-icon-position-x').getBoundingClientRect(),y=c.querySelector('.ii-icon-position-y').getBoundingClientRect(),b=c.querySelector('.sdk-state-buttons').getBoundingClientRect(),r=c.querySelector('.key-background-control').getBoundingClientRect();return {square:Math.abs(p.width-p.height)<1,aligned:Math.abs(p.top-b.top)<1&&Math.abs(x.bottom-b.bottom)<1.5,axes:x.top>=p.bottom&&y.left>=p.right,footer:r.top>=x.bottom,width:b.width};});
     const initial=controls.map(pair=>pair.map(e=>e.value));const ranges=controls.flat().map(e=>[e.min,e.max,e.step]);
-    for(const [n,axis,v] of [[0,0,20],[0,1,40],[1,0,-15],[1,1,-10]]){const e=controls[n][axis];e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}
+    for(const [n,axis,v] of [[0,0,20],[0,1,15],[1,0,-15],[1,1,-35]]){const e=controls[n][axis];e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}
     const stored=clone(item.settings.iconPositions),saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(item))).settings.iconPositions,states=[false,true].map(on=>window.iconLabHAVisual(item,on).iconPosition);
     const sample={type:'website',title:'A',titleStyle:{...DeckCore.TITLE,align:'bottom'},icon:item.icon,iconPosition:{x:20,y:40}};
     await window.iconLabPaint(host,sample,0,false);const img=host.querySelector('.ii-image'),label=host.querySelector('.ii-label'),rect=img.getBoundingClientRect(),box=host.getBoundingClientRect();
@@ -870,7 +870,7 @@ app.whenReady().then(async()=>{
     return {initial,ranges,geometry,stored,saved,states,screen:[rect.left-box.left,rect.top-box.top,parseFloat(getComputedStyle(label).bottom)],pixels,reset,scroll:document.getElementById('inspector').scrollHeight-document.getElementById('inspector').clientHeight};
    }finally{host.remove();page[i]=original;inspectorSession=session;activePressTab=tab;renderInspector();}
   })()`);
-  assert.deepEqual(iconPositionAudit.initial,[['0','0'],['0','0']]);assert(iconPositionAudit.ranges.every(r=>JSON.stringify(r)==='["-98","98","1"]'));
+  assert.deepEqual(iconPositionAudit.initial,[['0','-25'],['0','-25']]);assert(iconPositionAudit.ranges.every(r=>JSON.stringify(r)==='["-98","98","1"]'));
   assert(iconPositionAudit.geometry.every(g=>g.square&&g.aligned&&g.axes&&g.footer&&Math.abs(g.width-76)<=1),JSON.stringify(iconPositionAudit.geometry));
   assert.deepEqual(iconPositionAudit.stored,{first:{x:20,y:40},second:{x:-15,y:-10}});assert.deepEqual(iconPositionAudit.saved,iconPositionAudit.stored);assert.deepEqual(iconPositionAudit.states,[{x:20,y:40},{x:-15,y:-10}]);
   assert(iconPositionAudit.screen.every((n,i)=>Math.abs(n-[20,40,5][i])<1),JSON.stringify(iconPositionAudit.screen));assert.deepEqual(iconPositionAudit.pixels,[9,255,255]);
@@ -889,12 +889,12 @@ app.whenReady().then(async()=>{
         if(pointer)window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7,bubbles:true}));
         return Number(input.value);
       };
-      const results=[edit(scale,98),edit(scale,102),edit(scale,97),edit(scale,99,false),edit(x,-4),edit(x,5),edit(x,1,false),edit(y,4),edit(y,-5),edit(y,-1,false),edit(other,3)];
+      const results=[edit(scale,98),edit(scale,102),edit(scale,97),edit(scale,99,false),edit(x,-4),edit(x,5),edit(x,1,false),edit(y,-22),edit(y,4),edit(y,22),edit(y,-5),edit(y,-1,false),edit(other,3)];
       return {results,scales:clone(item.settings.iconScales),positions:clone(item.settings.iconPositions)};
     }finally{page[i]=original;inspectorSession=session;activePressTab=tab;renderInspector();}
   })()`);
-  assert.deepEqual(iconSnapAudit.results,[100,100,97,99,0,5,1,0,-5,-1,0]);assert.deepEqual(iconSnapAudit.scales,{first:99});assert.deepEqual(iconSnapAudit.positions,{first:{x:1,y:-1}});
-  console.log('ICON_CENTER_SNAP_II_OK: scale 100% ±2, XY 0 ±4, pointer only, 1-unit keyboard and state isolation');
+  assert.deepEqual(iconSnapAudit.results,[100,100,97,99,0,5,1,-25,0,25,-5,-1,0]);assert.deepEqual(iconSnapAudit.scales,{first:99});assert.deepEqual(iconSnapAudit.positions,{first:{x:1,y:24}});
+  console.log('ICON_CENTER_SNAP_II_OK: scale 100% ±2, X 0 and Y -25/0/25 ±4, pointer only, 1-unit keyboard and state isolation');
   for(const [index,selector] of keySelectors.entries()){
    const color=index===0?'#112233':'#445566';
    await chooseTestColor(selector,color,color);

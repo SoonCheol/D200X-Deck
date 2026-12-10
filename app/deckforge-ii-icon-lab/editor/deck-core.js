@@ -611,8 +611,8 @@
       const raw=base.settings.iconPositions,cleaned={};
       for(const key of ['default','first','second']){
         const v=raw?.[key];if(v&&typeof v==='object'&&!Array.isArray(v)){
-          const axis=n=>Number.isInteger(n)?Math.max(-98,Math.min(98,n)):0;
-          const x=axis(v.x),y=axis(v.y);if(x||y)cleaned[key]={x,y};
+          const axis=(n,limit)=>Number.isInteger(n)?Math.max(-limit,Math.min(limit,n)):0;
+          const x=axis(v.x,98),y=axis(v.y,123);if(x||y)cleaned[key]={x,y};
         }
       }
       if(Object.keys(cleaned).length)base.settings.iconPositions=cleaned;else delete base.settings.iconPositions;
