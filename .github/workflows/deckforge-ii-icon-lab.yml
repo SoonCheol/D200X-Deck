@@ -65,7 +65,7 @@ jobs:
       - name: Stage original DeckForge application icon
         shell: pwsh
         run: |
-          & 'app/deckforge-editor/create-app-icon.ps1' -Source 'app/deckforge-editor/assets/deckforge-app.png' -OutputDirectory 'app/deckforge-ii-lab-build/editor'
+          & 'app/deckforge-ii-icon-lab/create-app-icon.ps1' -Source 'app/deckforge-ii-icon-lab/editor/assets/deckforge-app.png' -OutputDirectory 'app/deckforge-ii-lab-build/editor'
           if (!(Test-Path 'app/deckforge-ii-lab-build/editor/app-icon.ico')) { throw 'DeckForge application ICO missing' }
       - name: Build and stage Qt standard color dialog
         shell: pwsh
