@@ -5,13 +5,27 @@ module.exports=function patchColors(s){
  const oldIcon=s.match(/const PALETTE_ICON=('[^'\r\n]+');/);
  if(!oldIcon)throw Error('Original palette SVG missing');
  span('const SHARED_COLOR_PALETTE=','// Anchor each state popup','const II_KEY_COLOR_ICON='+oldIcon[1]+';\n'+`function validPaletteColor(value){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value);}`);
- span('function positionAppearancePalette(popup,trigger){','// Prefer the action panel beside',`function bindKeyBackgroundControl(preview,item,key){
+ span('function positionAppearancePalette(popup,trigger){','// Prefer the action panel beside',`function iiIconScaleControls(item,key){
+  const slider=document.createElement('input'),percent=document.createElement('button');
+  slider.type='range';slider.className='ii-icon-scale';slider.min='80';slider.max='120';slider.step='1';
+  slider.title='80–120%';slider.setAttribute('aria-label','아이콘 배율');
+  percent.type='button';percent.className='ii-icon-scale-value';percent.title='100% 복원';percent.setAttribute('aria-label','아이콘 배율 100% 복원');
+  const refresh=()=>{slider.value=String(window.iiIconScalePercent(item,key));percent.textContent=slider.value+'%';};
+  const save=value=>{if(!item||!isCurrentInspectorAction(item))return;item.settings??={};item.settings.iconScales??={};item.settings.iconScales[key]=value;refresh();persistInspectorChange();renderGrid();refreshTitlePreview(item);};
+  slider.disabled=percent.disabled=!item;
+  slider.addEventListener('input',event=>{event.stopPropagation();save(Number(slider.value));});
+  slider.addEventListener('change',event=>event.stopPropagation());
+  percent.addEventListener('click',event=>{event.stopPropagation();save(100);});
+  refresh();return [slider,percent];
+}
+function bindKeyBackgroundControl(preview,item,key){
   if(!preview||state.selected>=13)return;
   const signal=inspectorListener.signal,control=document.createElement('span');
   control.className='key-background-control';
   const toggle=document.createElement('input'),trigger=document.createElement('button');
   toggle.type='checkbox';trigger.type='button';toggle.className='key-background-toggle';trigger.className='key-background-trigger ii-key-palette';trigger.innerHTML=II_KEY_COLOR_ICON;
   trigger.setAttribute('aria-label','단추 배경색');toggle.setAttribute('aria-label','단추 배경색 사용');
+  if(window.iiIconScaleAllowed(item,state.selected))control.append(...iiIconScaleControls(item,key));
   control.append(toggle,trigger);preview.append(control);
   const get=()=>item.settings?.keyBackgrounds?.[key]||(item.type==='multi-switch'?item.settings?.keyBackgrounds?.default:null)||{enabled:false,color:'#08090c'};
   const refresh=()=>{const value=get();window.IIColor.set(trigger,value.color);toggle.checked=value.enabled===true;toggle.title=value.enabled===true?'단추 배경색 끄기':'단추 배경색 켜기';};
@@ -36,13 +50,13 @@ function iiKeyPreviewCell(preview){
   cell.append(preview);
   if(control){
     const toggle=control.querySelector('.key-background-toggle'),label=document.createElement('label'),caption=document.createElement('span');
-    label.className='ii-key-background-label';caption.textContent='배경색';label.append(toggle,caption);control.prepend(label);
+    label.className='ii-key-background-label';caption.textContent='배경색';label.append(toggle,caption);control.insertBefore(label,control.querySelector('.key-background-trigger'));
     cell.append(control);
   }else{
     const palette=preview.querySelector(':scope > .key-background-trigger');
     if(palette){
       const row=document.createElement('span'),label=document.createElement('label'),toggle=document.createElement('input'),caption=document.createElement('span');
-      row.className='key-background-control';label.className='ii-key-background-label';toggle.type='checkbox';toggle.disabled=true;toggle.className='key-background-toggle';toggle.setAttribute('aria-label','단추 배경색 사용');caption.textContent='배경색';label.append(toggle,caption);row.append(label,palette);cell.append(row);
+      row.className='key-background-control';label.className='ii-key-background-label';toggle.type='checkbox';toggle.disabled=true;toggle.className='key-background-toggle';toggle.setAttribute('aria-label','단추 배경색 사용');caption.textContent='배경색';label.append(toggle,caption);row.append(...iiIconScaleControls(null,'default'),label,palette);cell.append(row);
     }
   }
   return cell;

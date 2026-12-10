@@ -41,6 +41,9 @@ window.iiFusionArtworkLayout=item=>{
 };
 // Ordinary titled keys use a fixed 45px title band plus 5px bottom gap,
  // in the 196px logical image. Never shrink further for large/multiline titles.
+ window.iiIconScalePercent=(item,key='default')=>{const v=item?.settings?.iconScales?.[key];return Number.isInteger(v)?Math.max(80,Math.min(120,v)):100;};
+ window.iiIconScaleAllowed=(item,index)=>!!item&&Number.isInteger(index)&&index>=0&&index<13&&!['sd-plugin','wide-display','folder-back','press-empty'].includes(item.type)&&!String(item.type||'').startsWith('fusion')&&!item.settings?.runtime&&!item.fusionCommandArtwork&&!item.marqueeDiagnostic;
+ window.iiIconScaleFactor=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return 1;const value=item.iconScale;return (Number.isInteger(value)?Math.max(80,Math.min(120,value)):window.iiIconScalePercent(item))/100;};
  const titleKeyLayout=Object.freeze({edge:196,band:45,bottom:5});
  window.iiTitleKeyLayout=titleKeyLayout;
  window.iiTitleReserve=(item,index)=>{
@@ -94,6 +97,9 @@ function paint(host,layer,p,data,text,type,started){
   img.style.width=img.style.height=(geometry.scale*100)+'%';
   img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
  }
+ const factor=p.iconScale||1;
+ img.style.transform=factor===1?'':'scale('+factor+')';
+ img.style.clipPath=factor>1?'inset('+((1-1/factor)*50)+'%)':'';
  // Keep the lower edge anchored; allow larger titles to extend upwards over art.
  label.style.bottom=reserve?(titleKeyLayout.bottom/titleKeyLayout.edge*100)+'%':'';
  label.style.lineHeight=reserve?'1.13':'';
@@ -173,7 +179,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const layer=makeLayer(host),originalStyle=v.titleStyle||{},style=originalStyle.marquee===true&&window.iiMarqueeBlocked?.(v,slot)?{...originalStyle,marquee:false}:originalStyle,data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),iconScale:window.iiIconScaleFactor(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}

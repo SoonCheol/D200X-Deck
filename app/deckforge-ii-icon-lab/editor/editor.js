@@ -571,6 +571,7 @@ function resolveStateTitle(item,second,artwork=null){
   const selected=source?choices[source]:null;
   const background=source?item?.settings?.keyBackgrounds?.[source]:null;
   const result={...item,keyBackground:background||{enabled:false,color:'#08090c'}};
+  result.iconScale=window.iiIconScalePercent(item,second?'second':'first');
   if(artwork){
     const actual=second?'second':'first';
     // Named ON/OFF pairs and uncustomized live SDK art keep their real states.
@@ -637,18 +638,19 @@ function indicatorPressVisual(item,pressed){
   const downTitle=item.settings?.indicatorDownTitle??item.title;
   const downTitleStyle=item.settings?.indicatorDownTitleStyle||item.titleStyle;
   const downNumberStyle=item.indicatorDownNumberStyle||item.indicatorNumberStyle;
-  const distinct=JSON.stringify([up||null,background(first),item.title,item.titleStyle,item.indicatorNumberStyle])!==
-    JSON.stringify([down||null,background(second),downTitle,downTitleStyle,downNumberStyle]);
+  const upScale=window.iiIconScalePercent(item,'default'),downScale=window.iiIconScalePercent(item,'second');
+  const distinct=JSON.stringify([up||null,background(first),item.title,item.titleStyle,item.indicatorNumberStyle,upScale])!==
+    JSON.stringify([down||null,background(second),downTitle,downTitleStyle,downNumberStyle,downScale]);
   return {...item,title:pressed?downTitle:item.title,titleStyle:pressed?downTitleStyle:item.titleStyle,
     indicatorNumberStyle:pressed?downNumberStyle:item.indicatorNumberStyle,
-    icon:pressed?down:up,keyBackground:pressed?second:first,keyPressAlternate:distinct};
+    icon:pressed?down:up,keyBackground:pressed?second:first,iconScale:pressed?downScale:upScale,keyPressAlternate:distinct};
 }
 // Existing stateVisuals artwork and execution state remain independent of the new appearance controls.
 function resolveMultiSwitchVisual(item,second){
   const s=item.settings||{},index=second?1:0,key=second?'second':'first';
   const legacy=DeckCore.displaySwitchAction({...item,settings:{...s,activeState:index}});
   const backgrounds=s.keyBackgrounds||{};
-  if(!s.stateTitles)return {...legacy,keyBackground:backgrounds[key]||backgrounds.default};
+  if(!s.stateTitles)return {...legacy,keyBackground:backgrounds[key]||backgrounds.default,iconScale:window.iiIconScalePercent(item,key)};
   const pair=s.stateTitles;
   const entry=k=>({...pair[k],title:(s.linkStateTitles?pair.first?.title:'')||pair[k]?.title||item.title||''});
   const settings={...s,stateTitles:{first:entry('first'),second:entry('second')},keyBackgrounds:{first:backgrounds.first||backgrounds.default,second:backgrounds.second||backgrounds.default}};
@@ -681,7 +683,7 @@ function displayKeyPressItem(item,index,editorPreview=false,rawItem=null){
   const artwork=stateDisplayArtwork(item,index,true);
   const up=resolveStateTitle(item,false,artwork),down=resolveStateTitle(item,true,artwork);
   const bg=entry=>entry?.enabled===true&&/^#[0-9a-fA-F]{6}$/.test(entry.color)?entry.color.toLowerCase():'#08090c';
-  const signature=visual=>JSON.stringify([visual.icon?.kind,visual.icon?.value,visual.icon?.glyph,bg(visual.keyBackground),visual.title,visual.titleStyle]);
+  const signature=visual=>JSON.stringify([visual.icon?.kind,visual.icon?.value,visual.icon?.glyph,bg(visual.keyBackground),visual.title,visual.titleStyle,visual.iconScale]);
   const same=signature(up)===signature(down);
   if(item.type==='multi'){
     const progress=preview||runningMultiProgress.get(DeckCore.runtimeActionKey(state,index,'down'));

@@ -607,6 +607,11 @@
         base.settings.indicatorDownTitleStyle=cleanTitleStyle(value.settings.indicatorDownTitleStyle,base.titleStyle);
       else delete base.settings.indicatorDownTitleStyle;
     }
+    if(base.settings.iconScales!==undefined){
+      const raw=base.settings.iconScales,cleaned={};
+      for(const key of ['default','first','second'])if(Number.isInteger(raw?.[key]))cleaned[key]=Math.max(80,Math.min(120,raw[key]));
+      base.settings.iconScales=cleaned;
+    }
     if(base.settings.keyBackgrounds!==undefined){
       const raw=base.settings.keyBackgrounds, cleaned={};
       for(const key of ['default','first','second']){
@@ -1427,7 +1432,7 @@
     target.titleStyle=copy(source.titleStyle||TITLE);
     if(source.icon)target.icon=copy(source.icon);else delete target.icon;
     target.settings??={};
-    for(const key of ['keyPressIcons','keyBackgrounds','indicatorDownTitle','indicatorDownTitleStyle']){
+    for(const key of ['keyPressIcons','keyBackgrounds','iconScales','indicatorDownTitle','indicatorDownTitleStyle']){
       if(source.settings?.[key]!==undefined)target.settings[key]=copy(source.settings[key]);else delete target.settings[key];
     }
   }
