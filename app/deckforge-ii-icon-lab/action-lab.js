@@ -459,18 +459,27 @@ window.IIPopInlineOpen=(dialog,item)=>{
 };
 function renderPopSlots(fields,draft){
  draft.settings.popSlots=DeckCore.cleanAction(draft).settings.popSlots;
+ const wheelArea=document.createElement('div');wheelArea.className='ii-pop-wheel-area';
  const grid=document.createElement('div');grid.className='ii-pop-slots';grid.setAttribute('aria-label','POP 명령 8개');
+ wheelArea.append(grid);
+ const hub=document.createElement('div');hub.className='ii-pop-hub';hub.textContent='POP';hub.setAttribute('aria-hidden','true');
  const detail=document.createElement('section');detail.className='ii-pop-slot-detail';
- const hint=document.createElement('p');hint.className='hint';hint.textContent='오른쪽 액션 목록에서 슬롯으로 드래그 · 슬롯 간 이동 가능 · 실제 명령 실행 없음';
+ const hint=document.createElement('p');hint.className='hint';hint.textContent='드래그 등록 · 더블클릭 속성편집';
  let selected=0,dragSlot=null;
  const alive=()=>fields.isConnected&&!!fields.closest('dialog')?.open;
  const redrawInspector=()=>{if(window.IIPopInspectorActive()&&popInline.editor===controller)renderInspector();};
  const actionMime='application/x-d200x-action',slotMime='application/x-deckforge-pop-slot';
- const refresh=()=>{grid.replaceChildren();draft.settings.popSlots.forEach((item,index)=>{
-  const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);
+ const selectSlot=index=>{
+  if(selected===index)return;
+  selected=index;grid.querySelectorAll('[data-pop-slot]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.popSlot)===selected)));
+  edit();redrawInspector();
+ };
+ const refresh=()=>{grid.replaceChildren(hub);draft.settings.popSlots.forEach((item,index)=>{
+  const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);b.setAttribute('aria-label',(index+1)+'번 '+popSlotLabel(item));
   const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
   const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=(index+1)+'. '+popSlotLabel(item);b.append(art,name);
-  b.onclick=()=>{selected=index;refresh();edit();redrawInspector();};
+  b.onclick=()=>selectSlot(index);
+  b.ondblclick=e=>{e.preventDefault();e.stopPropagation();selectSlot(index);editSettings();};
   b.draggable=!!item;
   b.ondragstart=e=>{if(!item)return e.preventDefault();dragSlot=index;e.dataTransfer.setData(slotMime,String(index));e.dataTransfer.effectAllowed='move';};
   b.ondragend=()=>{dragSlot=null;grid.querySelectorAll('.ii-pop-drop').forEach(el=>el.classList.remove('ii-pop-drop'));};
@@ -487,12 +496,12 @@ function renderPopSlots(fields,draft){
    }else if(dragSlot!==null&&e.dataTransfer.getData(slotMime)===String(dragSlot)&&dragSlot!==index){
     [draft.settings.popSlots[dragSlot],draft.settings.popSlots[index]]=[draft.settings.popSlots[index],draft.settings.popSlots[dragSlot]];
    }else return;
-   dragSlot=null;selected=index;hint.textContent='오른쪽 액션 목록에서 슬롯으로 드래그 · 실제 명령 실행 없음';refresh();edit();redrawInspector();
+   dragSlot=null;selected=index;hint.textContent='드래그 등록 · 더블클릭 속성편집';refresh();edit();redrawInspector();
   };
   grid.append(b);
  });};
  const editSettings=()=>{
-  const index=selected,item=draft.settings.popSlots[index];if(!item||!alive())return;
+  const index=selected,item=draft.settings.popSlots[index];if(!item||!alive()||document.querySelector('dialog.ordered-multi-dialog:modal'))return;
   orderedMultiDialog(item,updated=>{
    if(!alive()||draft.settings.popSlots[index]!==item)return;
    const previousKeys=item.settings?.keys;
@@ -506,12 +515,11 @@ function renderPopSlots(fields,draft){
   const heading=document.createElement('strong');heading.textContent=(index+1)+'번 명령';
   const kind=document.createElement('span');kind.id='ii-pop-slot-type';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록';
   const controls=document.createElement('div');controls.className='ii-pop-slot-tools';
-  const settings=createInspectorCommand('명령 속성',editSettings);settings.id='ii-pop-slot-settings';settings.disabled=!item;
   const remove=createInspectorCommand('삭제',()=>{draft.settings.popSlots[index]=null;refresh();edit();redrawInspector();});remove.disabled=!item;
-  controls.append(settings,remove);detail.append(heading,kind,controls);
+  controls.append(remove);detail.append(heading,kind,controls);
  };
  const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings};
- popEditors.set(fields,controller);fields.append(grid,detail,hint);refresh();edit();
+ popEditors.set(fields,controller);fields.append(wheelArea,detail,hint);refresh();edit();
 }
 window.iconLabSpecialFields=(fields,draft)=>{
  if(draft.type==='pop-menu'){

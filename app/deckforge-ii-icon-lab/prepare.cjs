@@ -456,7 +456,7 @@ change('editor.js',s=>{
  s=replace(s,"function isCurrentInspectorAction(item){","function isCurrentInspectorAction(item){\n  if(window.IIPopInspectorActive?.())return !!item&&window.IIPopInspectorItem()===item;");
  s=replace(s,"function persistInspectorChange(){","function persistInspectorChange(){\n  if(window.IIPopDraftChanged?.())return true;");
  s=replace(s,"const persist=(scheduleSync=true)=>{","const persist=(scheduleSync=true)=>{\n  if(inspectorEditing&&window.IIPopDraftChanged?.())return true;");
- s=replace(s,"button.disabled=!dirty;","button.disabled=!dirty||!!window.IIPopInspectorActive?.();");
+ s=replace(s,"button.disabled=!dirty&&!window.IIFusion.panelOpen();","button.disabled=(!dirty&&!window.IIFusion.panelOpen())||!!window.IIPopInspectorActive?.();");
  s=replace(s,"   const item=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;","   const item=window.IIPopInspectorActive?.()?window.IIPopInspectorItem():pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;");
  s=replace(s,"  const acceptsAction=()=>{\n    const index=state.selected;","  const acceptsAction=()=>{\n    if(window.IIPopInspectorActive?.())return false;\n    const index=state.selected;");
  return s;
