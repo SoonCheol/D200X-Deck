@@ -19,7 +19,7 @@ ipcMain.handle('pop-lab:choose',(e,index)=>{
 ipcMain.handle('pop-lab:close',e=>authorized(e)&&finish(null));
 async function open(){
  const point=screen.getCursorScreenPoint(),display=screen.getDisplayNearestPoint(point),bounds=popupBounds(point,display.workArea);
- popup=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,resizable:false,movable:false,skipTaskbar:true,alwaysOnTop:true,focusable:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});
+ popup=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,resizable:false,movable:true,skipTaskbar:true,alwaysOnTop:true,focusable:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});
  popup.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  popup.webContents.on('will-navigate',e=>e.preventDefault());
  popup.on('closed',()=>{popup=null;if(!testing)app.quit();});
@@ -29,9 +29,12 @@ async function open(){
 async function verify(){
  assert(popup.isVisible());
  assert.equal(popup.isFocusable(),false);
+ assert.equal(popup.isMovable(),true);
  const wc=popup.webContents;
  const layout=await wc.executeJavaScript("(()=>{const b=[...document.querySelectorAll('[data-slot]')];return {count:b.length,distinct:new Set(b.map(x=>x.dataset.slot)).size,fit:b.every(x=>{const r=x.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})}})()");
  assert.deepEqual(layout,{count:8,distinct:8,fit:true});
+ const regions=await wc.executeJavaScript("(()=>{const region=e=>getComputedStyle(e).getPropertyValue('-webkit-app-region').trim();return {wheel:region(document.querySelector('.wheel')),buttons:[...document.querySelectorAll('button')].map(region)}})()");
+ assert.equal(regions.wheel,'drag');assert.equal(regions.buttons.length,9);assert(regions.buttons.every(v=>v==='no-drag'));
  assert.equal(await wc.executeJavaScript('window.popLab.choose(99)'),false);
  assert.equal(await wc.executeJavaScript('window.popLab.choose(2)'),true);
  assert.equal(result,2);

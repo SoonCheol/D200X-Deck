@@ -7,3 +7,7 @@ button:hover,button:focus-visible{background:#30557c;border-color:#91c9ff;outlin
 .s0{left:50%;top:15%}.s1{left:74.75%;top:25.25%}.s2{left:85%;top:50%}.s3{left:74.75%;top:74.75%}.s4{left:50%;top:85%}.s5{left:25.25%;top:74.75%}.s6{left:15%;top:50%}.s7{left:25.25%;top:25.25%}
 .hub{position:absolute;left:50%;top:50%;width:28%;height:28%;transform:translate(-50%,-50%);border-radius:50%;font-size:6vmin;font-weight:700}
 .hub small{font-size:2.8vmin;font-weight:400;color:#b9c7d7}
+
+/* Native frameless-window dragging; all action buttons remain click targets. */
+.wheel{-webkit-app-region:drag;cursor:move}
+.wheel button{-webkit-app-region:no-drag;cursor:pointer}
