@@ -189,10 +189,10 @@
     const pxPerSec={1000:48,2000:32,3000:16}[style.marqueeSpeed]||48;
     return {title,textWidth,...geometry,count:Math.ceil(geometry.distance/pxPerSec*10)};
   }
-  function drawMarqueeText(ctx,plan,style,offset,bottomMargin=6){
+  function drawMarqueeText(ctx,plan,style,offset,bottomMargin=6,topMargin=6){
     const fontSize=applyTitleFont(ctx,196,style),lineHeight=fontSize*1.13;
     const align=({left:'bottom',center:'middle',right:'top'})[style.align]||style.align;
-    const top=align==='top'?6:align==='middle'?(196-lineHeight)/2:196-lineHeight-bottomMargin;
+    const top=align==='top'?topMargin:align==='middle'?(196-lineHeight)/2:196-lineHeight-bottomMargin;
     const y=top+lineHeight/2;
     ctx.save();ctx.beginPath();ctx.rect(8,0,180,196);ctx.clip();
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
@@ -210,7 +210,7 @@
     }
     ctx.restore();
   }
-  function drawText(ctx, title, width, height, style, bottomMargin=6) {
+  function drawText(ctx, title, width, height, style, bottomMargin=6,topMargin=6) {
     if (!title || style?.visible === false) return;
     const alignment = ({left:'bottom',center:'middle',right:'top'})[style?.align]
       || (['top','middle','bottom'].includes(style?.align) ? style.align : 'bottom');
@@ -236,7 +236,7 @@
     const lineHeight = fontSize * 1.13;
     const visibleLines = lines.slice(0, Math.max(1, Math.min(3, Math.floor((height - 12) / lineHeight))));
     const blockHeight = visibleLines.length * lineHeight;
-    const top = alignment === 'top' ? 6
+    const top = alignment === 'top' ? topMargin
       : alignment === 'middle' ? (height - blockHeight)/2
       : height - blockHeight - bottomMargin;
     // Subtitle background is one rounded block, sized to the longest rendered line.
@@ -674,7 +674,7 @@
   async function composeMarquee(descriptor,plan,index,from=0,to=plan.count){
     const base=await composeSlot(descriptor,true),c=document.createElement('canvas');c.width=c.height=196;
     const ctx=c.getContext('2d',{willReadFrequently:true});
-    const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset,descriptor.visual.titleReserve?window.iiTitleKeyLayout.bottom:6);drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
+    const frame=offset=>{ctx.drawImage(base,0,0);drawMarqueeText(ctx,plan,descriptor.visual.titleStyle,offset,descriptor.visual.titleReserve?window.iiTitleKeyLayout.bottom:6,6+(descriptor.visual.iconTitleLayout?.centerY===123?window.iiTitleKeyLayout.topInset:0));drawFinalOverlay(ctx,c,descriptor);return new Uint8Array(ctx.getImageData(0,0,196,196).data);};
     return encodeMarqueeFrames(new Uint8Array(base.getContext('2d').getImageData(0,0,196,196).data),frame(0),plan.count,plan.distance,frame,{slot:index+1,type:descriptor.visual.type,haState:descriptor.visual.haState,diagnosticMode:descriptor.visual.marqueeDiagnostic?.encoding},from,to);
   }
   async function encodeMarqueeFrames(base,sample,count,distance,frame,meta,from,to){
@@ -796,7 +796,7 @@
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
       if(item.ghDisplay&&!wide){const d=item.ghDisplay,bar=Number.isFinite(d.progress);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 35px "DeckForge Pretendard",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,bar?height*.47:100,width-12);ctx.font='700 32px "DeckForge Pretendard",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,bar?height*.74:160,width-12);if(bar){const x=width*.07,y=height*.91,w=width*.86,h=height*.04;ctx.fillStyle='#454545';ctx.fillRect(x,y,w,h);ctx.fillStyle=d.color;ctx.fillRect(x,y,w*Math.min(1,Math.max(0,d.progress)),h);}}
       if(baseOnly)return canvas;
-      drawText(ctx, item.title || '', width, height, item.titleStyle,item.titleReserve?window.iiTitleKeyLayout.bottom:6);
+      drawText(ctx, item.title || '', width, height, item.titleStyle,item.titleReserve?window.iiTitleKeyLayout.bottom:6,6+(item.iconTitleLayout?.centerY===123?window.iiTitleKeyLayout.topInset:0));
       drawFinalOverlay(ctx,canvas,descriptor);
     }
     return canvas.toDataURL('image/png').split(',')[1];

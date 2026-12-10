@@ -46,7 +46,7 @@ window.iiFusionArtworkLayout=item=>{
  window.iiIconPosition=(item,key='default')=>{const p=item?.settings?.iconPositions?.[key];const axis=(n,limit)=>Number.isInteger(n)?Math.max(-limit,Math.min(limit,n)):0;return {x:axis(p?.x,98),y:axis(p?.y,123)};};
  window.iiIconRenderPosition=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return {x:0,y:0};const p=item.iconPosition||window.iiIconPosition(item);const axis=n=>Number.isInteger(n)?n:0;const base=window.iiIconTitleLayout(item,index)?.centerY||98;return {x:Math.max(-98,Math.min(98,axis(p.x))),y:Math.max(-base,Math.min(196-base,axis(p.y)))};};
  window.iiIconScaleFactor=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return 1;const value=item.iconScale;return (Number.isInteger(value)?Math.max(80,Math.min(120,value)):window.iiIconScalePercent(item))/100;};
- const titleKeyLayout=Object.freeze({edge:196,band:45,bottom:5});
+ const titleKeyLayout=Object.freeze({edge:196,band:45,bottom:5,topInset:4});
  window.iiTitleKeyLayout=titleKeyLayout;
  window.iiIconTitleLayout=(item,index)=>{
   if(!item||index===13||item.type==='wide-display'||item.type==='folder-back'||
@@ -143,7 +143,7 @@ function paint(host,layer,p,data,text,type,started){
  const bg='rgba('+[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)).join(',')+','+alpha+')';
  label.classList.toggle('ii-title-bg',style.backgroundEnabled===true);
  label.style.setProperty('--ii-title-bg',bg);
- label.dataset.align=style.align||'bottom';label.hidden=!text;
+ label.dataset.align=style.align||'bottom';label.style.top=layout?.centerY===123?(5+titleKeyLayout.topInset/titleKeyLayout.edge*100)+'%':'';label.hidden=!text;
  const normalized=String(text||'').replace(/<br\s*\/?>/gi,'\n');
  const displayed=style.marquee===true?normalized.replace(/\r?\n/g,' '):normalized;
  const labelKey=JSON.stringify([normalized,style.family,style.size,style.bold,style.italic,style.marquee,style.marqueeSpeed]);
