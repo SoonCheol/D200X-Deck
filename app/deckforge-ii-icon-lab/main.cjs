@@ -933,7 +933,7 @@ app.whenReady().then(async()=>{
   // Use a detached draft copy for layout tests; restore the original model.
   const gestureLayout=await run(`(()=>{
    const page=currentPage(),i=state.selected,original=page[i],oldSession=inspectorSession,oldTab=activePressTab;
-   const read=()=>{const root=document.getElementById('inspector'),heading=root.querySelector(':scope>.ii-action-controls'),toolbar=root.querySelector(':scope>.action-layout-toolbar'),visual=root.querySelector(':scope>.ii-icon-outline'),h=heading?.getBoundingClientRect(),t=toolbar?.getBoundingClientRect(),v=visual?.getBoundingClientRect();return {name:heading?.querySelector('strong')?.textContent,disabled:heading?.querySelector('#ii-action-settings')?.disabled,heading:h?.height,toolbar:t?.height,top:h?.top,visualTop:v?.top,ordered:!!(h&&t&&v&&h.bottom<=t.top+1&&t.bottom<=v.top+1),tiles:toolbar?.querySelectorAll('.press-tab-tile,.ii-save-tile').length,visible:!!(h?.height&&t?.height&&v?.height)};};
+   const read=()=>{const root=document.getElementById('inspector'),heading=root.querySelector(':scope>.ii-action-controls'),toolbar=root.querySelector(':scope>.action-layout-toolbar'),visual=root.querySelector(':scope>.ii-icon-outline'),h=heading?.getBoundingClientRect(),t=toolbar?.getBoundingClientRect(),v=visual?.getBoundingClientRect();return {name:heading?.querySelector('strong')?.textContent,disabled:heading?.querySelector('#ii-action-settings')?.disabled,heading:h?.height,toolbar:t?.height,top:h?.top,visualTop:v?.top,ordered:!!(h&&t&&v&&h.bottom<=t.top+1&&t.bottom<=v.top+1),tiles:toolbar?.querySelectorAll('.press-tab-tile,.ii-save-tile').length,visible:!!(h?.height&&t?.height&&v?.height),scroll:root.scrollHeight-root.clientHeight,emptyFooterHeight:root.querySelector(':scope>.press-tabs-controls')?.getBoundingClientRect().height??null,emptyDeleteDisabled:root.querySelector(':scope>.press-tabs-controls>.press-tab-delete')?.disabled??null};};
    try{
     const sample=DeckCore.createAction('hotkey');pressEnsureMeta(sample);sample.pressActions={double:null,hold:null};page[i]=sample;inspectorSession=null;activePressTab='single';renderInspector();const single=read();
     activePressTab='double';renderInspector();const emptyDouble=read();
@@ -948,6 +948,16 @@ app.whenReady().then(async()=>{
   assert.deepEqual(gestureLayout.map(x=>x.disabled),[false,true,true,false,false]);
   assert(gestureLayout.every(x=>x.visible&&x.ordered&&x.tiles===4&&Math.abs(x.heading-gestureLayout[0].heading)<=1&&Math.abs(x.toolbar-gestureLayout[0].toolbar)<=1),JSON.stringify(gestureLayout));
   console.log('PRESS_INSPECTOR_HEADER_OK: consistent heading, edit button, four tiles and icon region across assigned/empty single/double/hold');
+  for(const x of gestureLayout.slice(1,3))assert(x.emptyDeleteDisabled===true&&x.emptyFooterHeight===0&&x.scroll<=1,'Empty gesture inspector overflow: '+JSON.stringify(x));
+  const haEmptyLayout=await run(`(()=>{
+   const page=currentPage(),i=state.selected,original=page[i],oldSession=inspectorSession,oldTab=activePressTab;
+   try{const item=DeckCore.createAction('ha-toggle');pressEnsureMeta(item);item.pressActions={double:null,hold:null};page[i]=item;inspectorSession=null;
+    return ['single','double','hold'].map(slot=>{activePressTab=slot;renderInspector();const root=document.getElementById('inspector'),footer=root.querySelector(':scope>.press-tabs-controls'),visual=root.querySelector(':scope>.ii-icon-outline');return {slot,scroll:root.scrollHeight-root.clientHeight,overflow:getComputedStyle(root).overflowY,footerHeight:footer?.getBoundingClientRect().height??null,deleteDisabled:footer?.querySelector('.press-tab-delete')?.disabled??null,cards:root.querySelectorAll('.sdk-state-icon').length,visualHeight:visual?.getBoundingClientRect().height};});
+   }finally{page[i]=original;inspectorSession=oldSession;activePressTab=oldTab;renderInspector();}
+  })()`);
+  assert(haEmptyLayout.every(x=>x.scroll<=1&&x.overflow==='auto'&&x.cards===2&&x.visualHeight>0),JSON.stringify(haEmptyLayout));
+  assert(haEmptyLayout.slice(1).every(x=>x.footerHeight===0&&x.deleteDisabled===true),JSON.stringify(haEmptyLayout));
+  console.log('PRESS_EMPTY_SCROLL_OK: hotkey and HA switch empty double/hold, no redundant footer or default-size overflow; real scrolling retained');
   // Exercise the actual II properties modal, not the legacy inline shortcut editor.
   const hotkeyTitles=await run(`(()=>{
    const saved=clone(state),session=inspectorSession,tab=activePressTab;

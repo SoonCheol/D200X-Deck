@@ -339,6 +339,8 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #inspector .ii-empty-action-icon{color:#a6a6a6}
 #inspector>.inspector-visual-placeholder.ii-icon-outline{display:grid;place-items:center;min-height:225px;height:auto}
 #inspector>.inspector-visual-placeholder>.press-empty-message{box-sizing:border-box;max-width:100%;margin:0;padding:10px;text-align:center;line-height:1.5}
+/* An unassigned press slot has no action to delete; match the populated panel's hidden extra properties. Keep real overflow scrollable. */
+#inspector.press-empty-inspector>.press-tabs-controls:has(>.press-tab-delete:disabled){display:none}
 .ii-action-title>.ii-modal-action-icon{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px}
 .ii-modal-action-icon svg,.ii-modal-action-icon img{width:20px;height:20px;object-fit:contain}
 .ii-action-dialog>.ii-action-title>strong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
