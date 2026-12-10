@@ -7,7 +7,8 @@ const ORIGINAL_CATALOG = [
   ["시스템", [["website","웹페이지","◎"],["hotkey-switch","단축키 전환","⇄"],["hotkey","단축키","⌨"],["open","열기 (통합)","▢"],["open-app","프로그램 열기","▣"],["close","프로그램 종료","×"],["text","상용구 입력","¶"],["media","재생 제어","♫"]]],
   ["탐색", [["folder","덱폴더","▣"],["profile","프로필 전환","⇆"],["previous","이전 페이지","←"],["next","다음 페이지","→"],["goto","선택 페이지","↗"],["indicator","페이지 표시","①"]]],
   ["플러그인 · Home Assistant", [["ha-toggle","HA 장치 켜기/끄기","⌂"]]],
-  ["D200X 추가 액션", [["system-volume","윈도우 음량 조절","🔊"],["system-mute","윈도우 음소거","🔇"],["system-scroll","윈도우 스크롤","↕"],["edit-history","실행 취소·다시 실행","↶"],["window-switch","창 전환","▣"],["desktop-switch","가상 데스크톱 전환","⇄"],["device-brightness","D200X 밝기 조절","☀"],["system-zoom","앱 확대·축소","⊕"],["screenshot","화면 캡처","▣"],["clipboard-edit","클립보드 편집","▤"],["window-state","창 상태","□"],["window-monitor","다른 모니터로 이동","⇆"],["explorer-open","파일 탐색기 열기","▢"],["brush-size","브러시 크기","◉"],["timeline-step","타임라인 한 단계","▶"],["timeline-zoom","타임라인 확대·축소 (앱별)","⊕"],["file-open","파일 열기","▣"],["folder-shortcut","폴더 열기","▢"],["terminal","터미널","▣"],["terminal-admin","터미널(관리자)","▣"]]]
+  ["D200X 추가 액션", [["system-volume","윈도우 음량 조절","🔊"],["system-mute","윈도우 음소거","🔇"],["system-scroll","윈도우 스크롤","↕"],["edit-history","실행 취소·다시 실행","↶"],["window-switch","창 전환","▣"],["desktop-switch","가상 데스크톱 전환","⇄"],["device-brightness","D200X 밝기 조절","☀"],["system-zoom","앱 확대·축소","⊕"],["screenshot","화면 캡처","▣"],["clipboard-edit","클립보드 편집","▤"],["window-state","창 상태","□"],["window-monitor","다른 모니터로 이동","⇆"],["explorer-open","파일 탐색기 열기","▢"],["brush-size","브러시 크기","◉"],["timeline-step","타임라인 한 단계","▶"],["timeline-zoom","타임라인 확대·축소 (앱별)","⊕"],["file-open","파일 열기","▣"],["folder-shortcut","폴더 열기","▢"],["terminal","터미널","▣"],["terminal-admin","터미널(관리자)","▣"]]],
+  ["POP", [["pop-menu","POP 메뉴","◎"]]]
 ];
 // The catalogue changes presentation only: stable IDs, settings and executable actions remain unchanged.
 const CATALOG = window.D200XPanelIcons.groups.map(([category,ids])=>[
@@ -751,6 +752,7 @@ function assignSideControl(index,gesture,config,draft=false){
   return true;
 }
 function setItem(index,item){
+  if(item?.type==='pop-menu'&&(!Number.isInteger(index)||index<0||index>=13)){window.d200xActionStatus?.('POP는 일반 LCD 버튼에만 등록할 수 있습니다.');return false;}
   if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>setItem(index,item));return;}
   if(reservedWideSlot(index)){
     window.d200xActionStatus?.('가로 화면은 표시 모드 전용입니다. 일반 액션을 등록할 수 없습니다.');
@@ -845,6 +847,7 @@ function choose(index){
   activePressTab='single';state.selected=index;persist();render();
 }
 function controlDrop(index,id,gesture='down',direct=true){
+  if(id==='pop-menu'){window.d200xActionStatus?.('POP는 일반 LCD 버튼에만 등록할 수 있습니다.');return;}
   if(!isAssignableAction(id))return;
   const draft=!!inspectorSession&&state.selected===index;
   if(!draft&&inspectorSession?.dirty){showInspectorLeaveDialog(()=>controlDrop(index,id,gesture,direct));return;}
@@ -3006,6 +3009,8 @@ function setPressSlot(index,slot,next,immediate=false){
   const current=DeckCore.visibleActions(state)[index]||null;
   // A registration or replacement within the selected ordinary button is
   // part of its draft, even when the caller normally commits grid drops.
+  if(slot!=='single'&&(next?.type==='pop-menu'||current?.type==='pop-menu')){window.d200xActionStatus?.('POP는 한 번 누르기 전용입니다.');return false;}
+  if(next?.type==='pop-menu'){window.iconLabAssignAction('pop-menu',index,true);return false;}
   if(inspectorSession&&state.selected===index&&(!current||pressIsOrdinary(current))&&
     (!next||DeckCore.PRESS_ACTION_TYPES.includes(next.type)))immediate=false;
   if(immediate&&inspectorSession?.dirty){

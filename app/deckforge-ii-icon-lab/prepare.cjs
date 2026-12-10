@@ -412,6 +412,18 @@ change('editor.js',s=>{
  s=replace(s,"   const host=$('icon-preview-content');if(!item||!host)return;\n   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);","   const host=$('icon-preview-content');if(!item)return;\n   const visible=displayKeyPressItem(inspectorDisplayItem(item,state.selected),state.selected,true,item);\n   if(item.type==='github-multi')window.IIGitHub.syncInspector(visible,state.selected);\n   if(!host)return;");
  return s;
 });
+// LCD POP: preserve common gesture tiles; disable only the two unsupported POP slots.
+change('editor.js',s=>{
+ s=replace(s,"if(!root||(root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;","if(!root||(root.type==='pop-menu'||root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;");
+ s=replace(s,"if(rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';","if(rootItem?.type==='pop-menu'||rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';");
+ s=replace(s,"haLocked=iiHaSingleGesture(root)&&slot!=='single';","haLocked=iiHaSingleGesture(root)&&slot!=='single',popLocked=root.type==='pop-menu'&&slot!=='single';");
+ s=replace(s,"choose.disabled=locked||multiLocked||haLocked;","choose.disabled=locked||multiLocked||haLocked||popLocked;");
+ s=replace(s,"if(!locked&&!multiLocked&&!haLocked)bindPressTabSelection","if(!locked&&!multiLocked&&!haLocked&&!popLocked)bindPressTabSelection");
+ s=replace(s,"check.disabled=!ordinary||!action||multiLocked||haLocked;","check.disabled=!ordinary||!action||multiLocked||haLocked||popLocked;");
+ s=replace(s,"if(haLocked)return;","if(haLocked||popLocked)return;");
+ s=replace(s,"if(multiLocked||haLocked){tile.setAttribute","if(multiLocked||haLocked||popLocked){tile.setAttribute");
+ return s;
+});
 // Retire the single-repository and temporary marquee test catalogue entries.
  // Keep their stable IDs and metadata for old profiles until the user removes
  // those button assignments. The existing multi-repository runtime is unchanged.

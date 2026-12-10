@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('deckBridge',{
  removeUserImage:filename=>invoke('remove-user-image',filename),removeIconPack:id=>invoke('remove-pack',id),exportIconImages:(id,mode)=>invoke('export-pack',id,mode),
  revealUnsavedEditor:()=>invoke('reveal-unsaved-editor'),
  popTestInvalidate:()=>ipcRenderer.send('ii:pop-test-invalidate'),
+ popTestOpen:(slot,knob,token)=>invoke('pop-test-open',slot,knob,token),
  choosePath:kind=>invoke('choose-path',kind),chooseColor:(initial,custom)=>invoke('choose-color',initial,custom),
  inspectAppFile:filePath=>invoke('action','inspect-app-file',filePath),
  inspectDroppedTarget:(filePath,allowAppId=false)=>invoke('inspect-dropped-target',filePath,allowAppId),

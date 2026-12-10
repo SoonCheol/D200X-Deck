@@ -23,12 +23,12 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
   log('pop-test-select',{index,knob:current.knob});cancel('selected');return true;
  });
  ipcMain.handle(channel+':close',e=>{if(!authorized(e))return false;cancel('mouse-close');return true;});
- async function open(index){
+ async function open(index,expectedToken=null){
   if(disposed||opening||current||![17,18,19].includes(index)||!allowed())return false;
   opening=true;const mine=epoch;
   try{
    const token=await guard();
-   if(!token||mine!==epoch||!allowed())return false;
+   if(!token||(expectedToken!==null&&token!==expectedToken)||mine!==epoch||!allowed())return false;
    const point=screen.getCursorScreenPoint(),bounds=popupBounds(point,screen.getDisplayNearestPoint(point).workArea);
    const w=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,resizable:false,movable:true,skipTaskbar:true,alwaysOnTop:true,focusable:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'host-preload.cjs'),additionalArguments:['--pop-test-channel='+channel],contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});
    const s={win:w,knob:index,token,timer:null};current=s;

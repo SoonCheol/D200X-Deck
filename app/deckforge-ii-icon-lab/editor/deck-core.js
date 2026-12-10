@@ -268,7 +268,7 @@
   // New D200X actions stay separate from the original 24.
   const D200X_ACTION_IDS=['system-volume','system-mute','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom',
     'screenshot','clipboard-edit','window-state','window-monitor','explorer-open',
-    'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test'];
+    'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test','pop-menu'];
   const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];
   const DEFAULTS={
     'audio-play':{file:'',mode:'play-stop',fade:'none',fadeDuration:2,volume:50,output:'default'},
@@ -276,7 +276,7 @@
     brightness:{mode:'up'},sleep:{},virtual:{},
     multi:{},'multi-switch':{activeState:0},random:{},logic:{},
     'gesture-test':{single:'hotkey',double:'open-app',hold:'folder-shortcut',logEnabled:true},
-    'press-empty':{},
+    'press-empty':{},'pop-menu':{popKnob:0},
     website:{url:'',open:'default',browserPath:''},'hotkey-switch':{first:'',second:''},
     hotkey:{keys:'',source:'preset'},open:{path:'',args:''},
     'open-app':{app:'',args:'',hold:'close',foreground:true,preventDuplicate:true},close:{path:'',force:false},
@@ -559,6 +559,7 @@
     base.title=typeof value.title==='string'?value.title.slice(0,256):base.title;
     if(value.settings&&typeof value.settings==='object'&&!Array.isArray(value.settings))
       base.settings={...base.settings,...value.settings};
+    if(value.type==='pop-menu')base.settings.popKnob=[1,2,3].includes(base.settings.popKnob)?base.settings.popKnob:0;
     if(value.type==='gesture-test'){
       for(const slot of ['single','double','hold']){
         if(!GESTURE_TEST_KINDS.includes(base.settings[slot]))
@@ -568,7 +569,7 @@
     }
     // An absent pressActions value preserves legacy immediate and native hold actions.
     if(value.pressActions&&typeof value.pressActions==='object'&&!Array.isArray(value.pressActions)&&
-      !['virtual','gesture-test','multi','multi-switch','random','logic','sd-plugin'].includes(value.type)){
+      !['virtual','gesture-test','multi','multi-switch','random','logic','sd-plugin','pop-menu'].includes(value.type)){
       const bindings={double:null,hold:null};
       for(const slot of ['double','hold']){
         const candidate=value.pressActions[slot];
@@ -586,8 +587,8 @@
       !['virtual','gesture-test','multi','multi-switch','random','logic','sd-plugin','indicator','folder'].includes(value.type)){
       const enabled=value.pressMeta.enabled||{};
       base.pressMeta={
-        enabled:{single:enabled.single!==false,double:enabled.double!==false,hold:enabled.hold!==false},
-        representative:['single','double','hold'].includes(value.pressMeta.representative)
+        enabled:{single:enabled.single!==false,double:value.type!=='pop-menu'&&enabled.double!==false,hold:value.type!=='pop-menu'&&enabled.hold!==false},
+        representative:value.type!=='pop-menu'&&['single','double','hold'].includes(value.pressMeta.representative)
           ?value.pressMeta.representative:'single'
       };
     }
@@ -1995,6 +1996,7 @@
     if(action.type==='indicator'||action.type==='press-empty')return {kind:'display-only'};
     if(action.type==='profile')return {kind:'profile',profile:action.settings?.profile||'next'};
     if(action.type==='gesture-test')return {kind:'gesture-test'};
+    if(action.type==='pop-menu')return {kind:'pop-menu',knob:[1,2,3].includes(action.settings?.popKnob)?action.settings.popKnob:0};
     if(action.type==='multi')return {kind:'composite',type:'multi'};
     if(action.type==='multi-switch')return {kind:'composite',type:'multi-switch'};
     if(action.type==='random')return {kind:'composite',type:'random'};

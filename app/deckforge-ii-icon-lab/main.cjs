@@ -671,6 +671,14 @@ app.whenReady().then(async()=>{
  });
  await win.loadFile(path.join(__dirname,'editor/index.html'));
  popTest=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,version:app.getVersion(),log,getStatus:()=>deviceHost.status(),guard:async()=>{if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return null;return win.webContents.executeJavaScript("(()=>{const token=window.D200XPageEntryToken?.();return token&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.iiUpdateSafe?.()?token:null;})()");}});
+ ipcMain.handle('ii:pop-test-open',async(event,slot,knob,token)=>{
+  checked(event);
+  if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||slot<0||slot>=13||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
+  const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
+  const current=await win.webContents.executeJavaScript('window.IIPopTriggerSnapshot?.('+slot+')');
+  if(current?.token!==token||current.knob!==knob)return false;
+  return popTest.open(16+knob,token);
+ });
  ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
  frontendApi=require('./frontend-api/server.cjs').createFrontendApi({WebSocketServer,ipcMain,editor:()=>win,userData:app.getPath('userData'),log});
  const frontendStart=frontendApi.start().catch(e=>{frontendApi?.close();frontendApi=null;log('frontend-api-start-error',{message:String(e.message||e)});return null;});
@@ -693,6 +701,13 @@ app.whenReady().then(async()=>{
   assert(win.isMaximizable()&&win.isMinimizable()&&win.isResizable());
   console.log('II_EDITOR_TITLEBAR_OK: native drag region, four controls, pin state, overlay border and content fit');
   {
+   const pop=await run(`(()=>{const a=DeckCore.createAction('pop-menu');a.settings.popKnob=2;a.pressActions={double:DeckCore.createAction('hotkey')};const saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(a)));const bad=DeckCore.cleanAction({...a,settings:{popKnob:4}});return {type:saved.type,knob:saved.settings.popKnob,bad:bad.settings.popKnob,secondary:!!saved.pressActions,registered:window.iconLabSupports('pop-menu'),multi:MULTI_ALLOWED.includes('pop-menu'),secondaryAllowed:DeckCore.PRESS_ACTION_TYPES.includes('pop-menu'),plan:DeckCore.planAction(saved,0,1).kind,invalidSlot:window.IIPopTriggerSnapshot(13)===null};})()`);
+   assert.deepEqual(pop,{type:'pop-menu',knob:2,bad:0,secondary:false,registered:true,multi:false,secondaryAllowed:false,plan:'pop-menu',invalidSlot:true});
+   assert.equal(await run("window.deckBridge.popTestOpen(13,1,'ci-page')"),false);
+   assert.equal(await run("window.deckBridge.popTestOpen(0,4,'ci-page')"),false);
+   console.log('II_LCD_POP_REGISTRATION_OK: action ID, saved knob, no nesting, invalid slot and knob rejected');
+  }
+  {
    // Test the actual menu-building function, including disconnect/reconnect
    // without relying on a previously published menu object.
    const ready={connected:true,enabled:true,paused:false,inputSuspended:false};
@@ -713,7 +728,8 @@ app.whenReady().then(async()=>{
    const records=[],status={connected:true,paused:false,inputSuspended:false};
    const probe=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,version:app.getVersion(),log:(kind,value)=>records.push({kind,...value}),getStatus:()=>status,guard:async()=>'ci-pop-page',channel:'ii:pop-test-ci'});
    try{
-    assert.equal(await probe.open(17),true);
+    assert.equal(await probe.open(17,'stale-page'),false);
+    assert.equal(await probe.open(17,'ci-pop-page'),true);
     const w=probe.window;assert(w.isVisible()&&!w.isFocusable()&&w.isMovable());
     const read=()=>w.webContents.executeJavaScript("Number(document.querySelector('.slot.selected').dataset.slot)");
     assert.equal(await read(),0);
