@@ -333,6 +333,25 @@ dialog.ii-action-dialog>.fields{margin:0;padding:14px}
 #inspector .ii-icon-scale{flex:1 1 35px;min-width:24px;width:0;height:18px;margin:0;padding:0;accent-color:#4f9be1}
 #inspector .ii-icon-scale-value{flex:none;min-width:32px;padding:0;border:0;background:transparent;color:#e6e6e6;font-size:11px;line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #inspector .ii-icon-scale-value:disabled,#inspector .ii-icon-scale:disabled{opacity:.45;cursor:default}
+/* The position frame occupies the former square's footprint. Only the inner
+   preview shrinks; keep the right column width and the full-width footer. */
+.state-title-layout .sdk-state-icon .ii-icon-position-frame{grid-column:1;grid-row:3;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 9px;grid-template-rows:minmax(0,1fr) 9px;gap:1px;aspect-ratio:1/1;align-self:start}
+.state-title-layout .sdk-state-icon .ii-icon-position-frame>.sdk-state-preview{grid-column:1!important;grid-row:1!important;width:100%;height:auto;aspect-ratio:1/1;min-width:0}
+.state-title-layout .sdk-state-icon:has(.ii-icon-position-frame)>.sdk-state-buttons{align-self:stretch;min-height:0;height:auto;gap:4px}
+.state-title-layout .sdk-state-icon:has(.ii-icon-position-frame)>.sdk-state-buttons>button{flex:1 1 0;height:auto;min-height:0;padding:0 3px}
+#inspector .ii-icon-position{appearance:none;-webkit-appearance:none;background:transparent;box-sizing:border-box;margin:0;padding:0;min-width:0;min-height:0;cursor:pointer;align-self:center;justify-self:center;touch-action:none}
+#inspector .ii-icon-position-x{grid-column:1;grid-row:2;width:100%;height:9px}
+#inspector .ii-icon-position-y{grid-column:2;grid-row:1;width:9px;height:100%;writing-mode:vertical-lr;direction:ltr}
+#inspector .ii-icon-position::-webkit-slider-runnable-track{background:#59616a;border-radius:2px}
+#inspector .ii-icon-position-x::-webkit-slider-runnable-track{height:2px}
+#inspector .ii-icon-position-y::-webkit-slider-runnable-track{width:2px}
+#inspector .ii-icon-position::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;background:#98a9ba;border-radius:3px;border:0}
+#inspector .ii-icon-position-x::-webkit-slider-thumb{width:13px;height:6px;margin-top:-2px}
+#inspector .ii-icon-position-y::-webkit-slider-thumb{width:6px;height:13px;margin-left:-2px}
+#inspector .ii-icon-position:hover::-webkit-slider-thumb,#inspector .ii-icon-position:focus-visible::-webkit-slider-thumb{background:#9bceff}
+#inspector .ii-icon-position:disabled{opacity:.45;cursor:default}
+#inspector .ii-position-draggable{cursor:grab;touch-action:none}
+#inspector .ii-position-draggable:active{cursor:grabbing}
 
 /* Small source glyphs only; category colors, layout and move handles are shared. */
 #app>.library .ii-source-mark{display:inline-flex;vertical-align:-2px;width:13px;height:13px;margin-right:5px;flex:none;align-items:center;justify-content:center}

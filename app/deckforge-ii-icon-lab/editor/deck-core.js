@@ -607,6 +607,16 @@
         base.settings.indicatorDownTitleStyle=cleanTitleStyle(value.settings.indicatorDownTitleStyle,base.titleStyle);
       else delete base.settings.indicatorDownTitleStyle;
     }
+    if(base.settings.iconPositions!==undefined){
+      const raw=base.settings.iconPositions,cleaned={};
+      for(const key of ['default','first','second']){
+        const v=raw?.[key];if(v&&typeof v==='object'&&!Array.isArray(v)){
+          const axis=n=>Number.isInteger(n)?Math.max(-98,Math.min(98,n)):0;
+          const x=axis(v.x),y=axis(v.y);if(x||y)cleaned[key]={x,y};
+        }
+      }
+      if(Object.keys(cleaned).length)base.settings.iconPositions=cleaned;else delete base.settings.iconPositions;
+    }
     if(base.settings.iconScales!==undefined){
       const raw=base.settings.iconScales,cleaned={};
       for(const key of ['default','first','second'])if(Number.isInteger(raw?.[key]))cleaned[key]=Math.max(80,Math.min(120,raw[key]));
@@ -1432,7 +1442,7 @@
     target.titleStyle=copy(source.titleStyle||TITLE);
     if(source.icon)target.icon=copy(source.icon);else delete target.icon;
     target.settings??={};
-    for(const key of ['keyPressIcons','keyBackgrounds','iconScales','indicatorDownTitle','indicatorDownTitleStyle']){
+    for(const key of ['keyPressIcons','keyBackgrounds','iconScales','iconPositions','indicatorDownTitle','indicatorDownTitleStyle']){
       if(source.settings?.[key]!==undefined)target.settings[key]=copy(source.settings[key]);else delete target.settings[key];
     }
   }

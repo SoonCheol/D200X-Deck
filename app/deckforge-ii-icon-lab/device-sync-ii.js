@@ -474,7 +474,7 @@
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
       haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,marqueeDiagnostic:item.marqueeDiagnostic,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
       indicatorNumber:item.indicatorNumber,indicatorNumberStyle:visualStyle(item.indicatorNumberStyle),
-      fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),titleReserve:window.iiTitleReserve(item,index),iconScale:window.iiIconScaleFactor(item,index),titleRenderState:item.titleRenderState,
+      fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),titleReserve:window.iiTitleReserve(item,index),iconScale:window.iiIconScaleFactor(item,index),iconPosition:window.iiIconRenderPosition(item,index),titleRenderState:item.titleRenderState,
       wideNotice:item.wideNotice===true,wideOverlay:item.wideOverlay?JSON.parse(JSON.stringify(item.wideOverlay)):undefined}:null;
     const pressed=Boolean(item&&(keyPressed(index)||previewPressed||item.previewPressed===true)&&!item.keyPressAlternate);
     const time=wideMode==='clock'?Math.floor(Date.now()/1000)*1000:wideMode==='datetime'?Math.floor(Date.now()/60000)*60000:0;
@@ -719,8 +719,8 @@
     }
     if (item) {
       let indicatorArtwork=false;
-      const artworkHeight=height-(item.titleReserve||0),factor=item.iconScale||1;
-      if(factor!==1){ctx.save();ctx.beginPath();ctx.rect(0,0,width,artworkHeight);ctx.clip();ctx.translate(width/2,artworkHeight/2);ctx.scale(factor,factor);ctx.translate(-width/2,-artworkHeight/2);}
+      const artworkHeight=height-(item.titleReserve||0),factor=item.iconScale||1,position=item.iconPosition||{x:0,y:0},moved=!!(position.x||position.y),transformed=moved||factor!==1;
+      if(transformed){ctx.save();ctx.beginPath();ctx.rect(0,0,width,moved?height:artworkHeight);ctx.clip();ctx.translate(position.x+width/2,position.y+artworkHeight/2);ctx.scale(factor,factor);ctx.translate(-width/2,-artworkHeight/2);}
       if (item.icon?.kind === 'file' && typeof item.icon.value === 'string') {
         const image = await imageLoaded(item.icon.value);
         if (image) {
@@ -773,7 +773,7 @@
         ctx.fillText(item.icon?.glyph || fallback, width/2, artworkHeight/2, Math.min(172,width-12));
         indicatorArtwork=!!item.icon?.glyph;
       }
-      if(factor!==1)ctx.restore();
+      if(transformed)ctx.restore();
       if(item.type==='indicator'&&item.indicatorNumber!==undefined)drawText(ctx,item.indicatorNumber,width,height,DeckCore.indicatorNumberDisplayStyle(item.indicatorNumberStyle,baseColor,indicatorArtwork));
       // Bottom to top: button color, custom artwork, live HA readings,
       // then the existing title. Keep the live layer in the cache signature.

@@ -507,7 +507,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
    log({event:'action-settings-open',slot:state.selected,type:item.type});
    orderedMultiDialog(item,draft=>{
     if(!inspectorTargetCurrent(session,item))return;
-    const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
+    const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
     const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
     const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
     item.settings={...draft.settings,...appearance};
@@ -636,11 +636,11 @@ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=fals
    if(delay){for(let n=3;n>0;n--){status('실행까지 '+n+'초 · 대상 창으로 전환하세요');await new Promise(r=>setTimeout(r,1000));}}
    assertTarget();
    const settings=clone(item.settings||{});
-   if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item))for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales'])delete settings[key];
+   if(haKinds.has(item.type)||window.IIGitHub.isGitHub(item))for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])delete settings[key];
    if(item.type==='open-app'){
     if(typeof settings.app!=='string'||!settings.app.trim())throw Error('프로그램 경로를 지정하고 저장하세요.');
     // Appearance data is unrelated to execution; do not send large image/GIF bytes.
-    for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales'])delete settings[key];
+    for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])delete settings[key];
    }
    const received=await window.deckBridge.labRun(index,item.type,settings);
    assertTarget();

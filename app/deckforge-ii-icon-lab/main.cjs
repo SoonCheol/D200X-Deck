@@ -851,6 +851,31 @@ app.whenReady().then(async()=>{
   assert(iconScaleAudit.screen.every((v,i)=>Math.abs(v.height-146*[.8,1,1.2][i])<1&&Math.abs(v.bottom-5)<1),JSON.stringify(iconScaleAudit));
   assert.deepEqual(iconScaleAudit.pixels,[[9,255,9],[255,255,9],[255,255,9]]);assert.equal(iconScaleAudit.reset,100);assert.equal(iconScaleAudit.other,120);assert(iconScaleAudit.scroll<=1,JSON.stringify(iconScaleAudit));
   console.log('ICON_SCALE_II_OK: independent states, normalized settings, 80/100/120 DOM and Canvas, reset, existing row');
+  const iconPositionAudit=await run(`(async()=>{
+   const page=currentPage(),i=state.selected,original=page[i],session=inspectorSession,tab=activePressTab;
+   const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:196px;height:196px;z-index:-1';document.body.append(host);
+   const art=document.createElement('canvas');art.width=art.height=196;art.getContext('2d').fillStyle='#00ff00';art.getContext('2d').fillRect(0,0,196,196);
+   try{
+    const item=DeckCore.createAction('ha-toggle');item.icon={kind:'file',value:art.toDataURL('image/png')};item.title='A';page[i]=item;inspectorSession=null;activePressTab='single';renderInspector();
+    const cards=[...document.querySelectorAll('#inspector .sdk-state-icon')],controls=cards.map(c=>[c.querySelector('.ii-icon-position-x'),c.querySelector('.ii-icon-position-y')]);
+    const geometry=cards.map(c=>{const p=c.querySelector('.sdk-state-preview').getBoundingClientRect(),x=c.querySelector('.ii-icon-position-x').getBoundingClientRect(),y=c.querySelector('.ii-icon-position-y').getBoundingClientRect(),b=c.querySelector('.sdk-state-buttons').getBoundingClientRect(),r=c.querySelector('.key-background-control').getBoundingClientRect();return {square:Math.abs(p.width-p.height)<1,aligned:Math.abs(p.top-b.top)<1&&Math.abs(x.bottom-b.bottom)<1.5,axes:x.top>=p.bottom&&y.left>=p.right,footer:r.top>=x.bottom,width:b.width};});
+    const initial=controls.map(pair=>pair.map(e=>e.value));const ranges=controls.flat().map(e=>[e.min,e.max,e.step]);
+    for(const [n,axis,v] of [[0,0,20],[0,1,40],[1,0,-15],[1,1,-10]]){const e=controls[n][axis];e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}
+    const stored=clone(item.settings.iconPositions),saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(item))).settings.iconPositions,states=[false,true].map(on=>window.iconLabHAVisual(item,on).iconPosition);
+    const sample={type:'website',title:'A',titleStyle:{...DeckCore.TITLE,align:'bottom'},icon:item.icon,iconPosition:{x:20,y:40}};
+    await window.iconLabPaint(host,sample,0,false);const img=host.querySelector('.ii-image'),label=host.querySelector('.ii-label'),rect=img.getBoundingClientRect(),box=host.getBoundingClientRect();
+    const png=await window.renderDeckKeyImage(sample,0,false),im=new Image();im.src='data:image/png;base64,'+png;await im.decode();const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);
+    const pixels=[[60,10],[60,60],[60,170]].map(([x,y])=>ctx.getImageData(x,y,1,1).data[1]);
+    controls[0][0].dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));const reset=clone(item.settings.iconPositions);
+    return {initial,ranges,geometry,stored,saved,states,screen:[rect.left-box.left,rect.top-box.top,parseFloat(getComputedStyle(label).bottom)],pixels,reset,scroll:document.getElementById('inspector').scrollHeight-document.getElementById('inspector').clientHeight};
+   }finally{host.remove();page[i]=original;inspectorSession=session;activePressTab=tab;renderInspector();}
+  })()`);
+  assert.deepEqual(iconPositionAudit.initial,[['0','0'],['0','0']]);assert(iconPositionAudit.ranges.every(r=>JSON.stringify(r)==='["-98","98","1"]'));
+  assert(iconPositionAudit.geometry.every(g=>g.square&&g.aligned&&g.axes&&g.footer&&Math.abs(g.width-76)<=1),JSON.stringify(iconPositionAudit.geometry));
+  assert.deepEqual(iconPositionAudit.stored,{first:{x:20,y:40},second:{x:-15,y:-10}});assert.deepEqual(iconPositionAudit.saved,iconPositionAudit.stored);assert.deepEqual(iconPositionAudit.states,[{x:20,y:40},{x:-15,y:-10}]);
+  assert(iconPositionAudit.screen.every((n,i)=>Math.abs(n-[20,40,5][i])<1),JSON.stringify(iconPositionAudit.screen));assert.deepEqual(iconPositionAudit.pixels,[9,255,255]);
+  assert.deepEqual(iconPositionAudit.reset,{first:{x:0,y:40},second:{x:-15,y:-10}});assert(iconPositionAudit.scroll<=1,JSON.stringify(iconPositionAudit));
+  console.log('ICON_POSITION_II_OK: independent XY settings, square frame, aligned five buttons, title-band movement, reset, DOM and Canvas');
   for(const [index,selector] of keySelectors.entries()){
    const color=index===0?'#112233':'#445566';
    await chooseTestColor(selector,color,color);

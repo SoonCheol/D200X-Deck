@@ -18,6 +18,45 @@ module.exports=function patchColors(s){
   percent.addEventListener('click',event=>{event.stopPropagation();save(100);});
   refresh();return [slider,percent];
 }
+function iiIconPositionControls(preview,item,key){
+  const frame=document.createElement('div');frame.className='ii-icon-position-frame';
+  const inputs={};
+  const refresh=()=>{const p=window.iiIconPosition(item,key);for(const axis of ['x','y']){inputs[axis].value=String(p[axis]);inputs[axis].title=(axis==='x'?'가로 ':'세로 ')+p[axis]+'px · 더블클릭 중앙 복원';inputs[axis].setAttribute('aria-valuetext',p[axis]+'px');}};
+  const save=(x,y)=>{
+    if(!item||!isCurrentInspectorAction(item))return;
+    const axis=n=>Math.max(-98,Math.min(98,Math.round(n)));
+    const next={x:axis(x),y:axis(y)},old=window.iiIconPosition(item,key);
+    if(next.x===old.x&&next.y===old.y)return;
+    item.settings??={};item.settings.iconPositions??={};
+    if(next.x||next.y)item.settings.iconPositions[key]=next;else delete item.settings.iconPositions[key];
+    if(!Object.keys(item.settings.iconPositions).length)delete item.settings.iconPositions;
+    refresh();persistInspectorChange();renderGrid();refreshTitlePreview(item);
+  };
+  frame.append(preview);
+  for(const axis of ['x','y']){
+    const input=document.createElement('input');inputs[axis]=input;
+    input.type='range';input.className='ii-icon-position ii-icon-position-'+axis;input.min='-98';input.max='98';input.step='1';input.disabled=!item;
+    input.setAttribute('aria-label',axis==='x'?'아이콘 가로 위치':'아이콘 세로 위치');
+    for(const event of ['pointerdown','click','change'])input.addEventListener(event,e=>e.stopPropagation());
+    input.addEventListener('input',e=>{e.stopPropagation();save(Number(inputs.x.value),Number(inputs.y.value));});
+    input.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();const p=window.iiIconPosition(item,key);save(axis==='x'?0:p.x,axis==='y'?0:p.y);});
+    frame.append(input);
+  }
+  // Drag the actual picture only; the representative-number badge stays clickable.
+  if(item){
+    preview.classList.add('ii-position-draggable');
+    let drag=null;
+    preview.addEventListener('pointerdown',e=>{
+      if(e.button!==0||e.target.closest('button,input')||!isCurrentInspectorAction(item))return;
+      const p=window.iiIconPosition(item,key),r=preview.getBoundingClientRect();if(!r.width||!r.height)return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:p,w:r.width,h:r.height};
+      preview.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation();
+    });
+    preview.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;save(drag.start.x+(e.clientX-drag.x)*196/drag.w,drag.start.y+(e.clientY-drag.y)*196/drag.h);});
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])preview.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
+  }
+  refresh();return frame;
+}
 function bindKeyBackgroundControl(preview,item,key){
   if(!preview||state.selected>=13)return;
   const signal=inspectorListener.signal,control=document.createElement('span');
@@ -25,7 +64,7 @@ function bindKeyBackgroundControl(preview,item,key){
   const toggle=document.createElement('input'),trigger=document.createElement('button');
   toggle.type='checkbox';trigger.type='button';toggle.className='key-background-toggle';trigger.className='key-background-trigger ii-key-palette';trigger.innerHTML=II_KEY_COLOR_ICON;
   trigger.setAttribute('aria-label','단추 배경색');toggle.setAttribute('aria-label','단추 배경색 사용');
-  if(window.iiIconScaleAllowed(item,state.selected))control.append(...iiIconScaleControls(item,key));
+  if(window.iiIconScaleAllowed(item,state.selected)){control.append(...iiIconScaleControls(item,key));control._iiPositionTarget={item,key};}
   control.append(toggle,trigger);preview.append(control);
   const get=()=>item.settings?.keyBackgrounds?.[key]||(item.type==='multi-switch'?item.settings?.keyBackgrounds?.default:null)||{enabled:false,color:'#08090c'};
   const refresh=()=>{const value=get();window.IIColor.set(trigger,value.color);toggle.checked=value.enabled===true;toggle.title=value.enabled===true?'단추 배경색 끄기':'단추 배경색 켜기';};
@@ -47,7 +86,9 @@ function iiKeyPreviewCell(preview){
   if(preview.parentElement?.classList.contains('ii-key-preview-cell'))return preview.parentElement;
   const cell=document.createElement('div');cell.className='ii-key-preview-cell';
   const control=preview.querySelector(':scope > .key-background-control');
-  cell.append(preview);
+  const target=control?._iiPositionTarget;
+  const placeholder=!control&&!!preview.querySelector(':scope > .key-background-trigger:disabled');
+  cell.append(target||placeholder?iiIconPositionControls(preview,target?.item||null,target?.key||'default'):preview);
   if(control){
     const toggle=control.querySelector('.key-background-toggle'),label=document.createElement('label'),caption=document.createElement('span');
     label.className='ii-key-background-label';caption.textContent='배경색';label.append(toggle,caption);control.insertBefore(label,control.querySelector('.key-background-trigger'));
