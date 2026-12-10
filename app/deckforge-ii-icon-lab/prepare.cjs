@@ -42,12 +42,12 @@ fs.cpSync(path.join(src,'transport.cjs'),path.join(ed,'transport.cjs'));
 fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'));
 // II-owned OLE helper host; compile the independent native source in Windows CI.
 fs.copyFileSync(path.join(__dirname,'native-drop-host-ii.cjs'),path.join(ed,'native-drop-host-ii.cjs'));
-for(const n of ['deck-core.js','editor.js','fusion-batch.js','fusion-drag.cjs','fusion-press.js','fonts','ai','bundled']){
+for(const n of ['editor.js','fusion-batch.js','fusion-drag.cjs','fusion-press.js','fonts','ai','bundled']){
  const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
 }
 // Relocate existing approved UI files without changing bytes or packaged paths.
 const iiEditor=path.join(__dirname,'editor');
-for(const n of ['style.css','deckforge-dialog.js','action-panel-icons.js','index.html'])fs.copyFileSync(path.join(iiEditor,n),path.join(ed,n));
+for(const n of ['style.css','deckforge-dialog.js','action-panel-icons.js','index.html','deck-core.js'])fs.copyFileSync(path.join(iiEditor,n),path.join(ed,n));
 fs.mkdirSync(path.join(ed,'assets'),{recursive:true});
 for(const n of ['deckforge-app.png','deckforge-tray.png'])fs.copyFileSync(path.join(iiEditor,'assets',n),path.join(ed,'assets',n));
 // Preserve the existing Fusion preview asset and its original source.
