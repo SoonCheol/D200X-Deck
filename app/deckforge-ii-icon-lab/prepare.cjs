@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const src=path.join(__dirname,'../deckforge-editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
+const iiEditor=path.join(__dirname,'editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','device-policy-ii.cjs','device-worker-ii.cjs','device-host-proxy-ii.cjs','page-ii.cjs','constants-ii.cjs','sysstats-ii.cjs','gif-budget-ii.js','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','d200x-wire-adapter-ii.cjs','sleep-trace-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js','text-edit-menu.cjs','icon-pack-ii.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 // Copy only runtime files; test fixtures and development tests are not distributed.
@@ -43,23 +43,22 @@ fs.cpSync(path.join(__dirname,'device-sync-ii.js'),path.join(ed,'device-sync.js'
 // II-owned OLE helper host; compile the independent native source in Windows CI.
 fs.copyFileSync(path.join(__dirname,'native-drop-host-ii.cjs'),path.join(ed,'native-drop-host-ii.cjs'));
 for(const n of ['fusion-batch.js','fusion-drag.cjs','fusion-press.js','ai']){
- const p=path.join(src,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
+ const p=path.join(iiEditor,n);if(fs.existsSync(p))fs.cpSync(p,path.join(ed,n),{recursive:true});
 }
 // Relocate existing approved UI files without changing bytes or packaged paths.
-const iiEditor=path.join(__dirname,'editor');
 for(const n of ['style.css','deckforge-dialog.js','action-panel-icons.js','index.html','deck-core.js','editor.js'])fs.copyFileSync(path.join(iiEditor,n),path.join(ed,n));
 for(const n of ['fonts','bundled'])fs.cpSync(path.join(iiEditor,n),path.join(ed,n),{recursive:true});
 fs.mkdirSync(path.join(ed,'assets'),{recursive:true});
 for(const n of ['deckforge-app.png','deckforge-tray.png'])fs.copyFileSync(path.join(iiEditor,'assets',n),path.join(ed,'assets',n));
-// Preserve the existing Fusion preview asset and its original source.
-fs.copyFileSync(path.join(src,'assets','fusion-manager-approved-preview.jpg.base64'),path.join(ed,'assets','fusion-manager-approved-preview.jpg.base64'));
+// Preserve the existing Fusion preview asset without content changes.
+fs.copyFileSync(path.join(iiEditor,'assets','fusion-manager-approved-preview.jpg.base64'),path.join(ed,'assets','fusion-manager-approved-preview.jpg.base64'));
 // Browser script and CommonJS runtime are byte-identical copies of the II catalog.
 fs.copyFileSync(path.join(out,'hotkeys-ii.cjs'),path.join(ed,'hotkeys-ii.js'));
 const root=path.join(__dirname,'../..'),manager=path.join(out,'fusion-manager');fs.mkdirSync(manager);
 for(const n of ['main.cjs','preload.cjs','index.html','renderer.js','menu-tree.cjs','command-curation.cjs','fusion-language-catalog.cjs','HELP.md','fusion-command-english-names-v1.json'])fs.copyFileSync(path.join(root,'tools/fusion-manager',n),path.join(manager,n));
 for(const n of ['fusion-command-catalog-final.json','fusion-menu-catalog.json','fusion-ui-inventory.py'])fs.copyFileSync(path.join(root,'tools/fusion-mcp',n),path.join(manager,n));
-fs.copyFileSync(path.join(src,'fusion-drag.cjs'),path.join(manager,'fusion-drag.cjs'));
-for(const n of ['fusion-state-client.cjs','bundled-integration.cjs'])fs.copyFileSync(path.join(src,n),path.join(ed,n));
+fs.copyFileSync(path.join(iiEditor,'fusion-drag.cjs'),path.join(manager,'fusion-drag.cjs'));
+for(const n of ['fusion-state-client.cjs','bundled-integration.cjs'])fs.copyFileSync(path.join(iiEditor,n),path.join(ed,n));
 // Reuse the original initial-connection orchestration; II executes commands directly, without the legacy SDK plugin.
 const setupFile=path.join(ed,'ai','fusion-setup.js');let setupSource=fs.readFileSync(setupFile,'utf8');
 setupSource=replace(setupSource,"const plugin=await attempt(deps.plugin,'failed');","const plugin=deps.plugin?await attempt(deps.plugin,'failed'):'not-required';");
