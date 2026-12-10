@@ -20,6 +20,7 @@ function createKnobRouter(){
   if(state===0)held.delete(index);
   if(drain.has(index)){
    if(state===0)drain.delete(index);
+   if(state===2||state===3){drain.delete(index);held.delete(index);return false;}
    return true;
   }
   const session=active;

@@ -16,3 +16,5 @@ test('no capture if knob already held; cancellation restores normal route',()=>{
 test('unexpected held rotation cancels and drains; disconnection resets capture',()=>{
  const {r,calls,cb}=fixture();assert(r.begin(18,cb));assert(r.input(event(18,5)));assert.equal(r.index,null);assert(!r.begin(18,cb));assert(r.input(event(18,0)));assert(r.begin(18,cb));r.reset();assert.equal(r.index,null);assert(!r.input(event(18,3)));assert.deepEqual(calls,['unexpected-held-rotation','disconnect']);
 });
+
+test('ordinary rotation after a missing release restores route',()=>{const {r,cb}=fixture();assert(r.begin(17,cb));assert(r.input(event(17,1)));assert(!r.input(event(17,3)));assert(r.begin(17,cb));});

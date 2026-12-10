@@ -25,7 +25,7 @@ const {createFusion}=require('./fusion-host.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,quitCleanupStarted=false,selfTestPluginPackage=null;
-let frontendApi=null;
+let frontendApi=null,popTest=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host-ii.cjs');
 const nativeDropHost=new NativeDropHost(path.join(__dirname,'editor'),message=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('ii:native-drop-event',message);},(event,fields)=>{if(logFile)log('native-drop-'+event,fields);});
 const {installPluginPackage,exportPluginPackage}=require('./plugin-package.cjs');
@@ -70,7 +70,7 @@ function saveStartup(v){
 function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
 function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));});}
 function trayDeviceAction(action){void Promise.resolve().then(action).catch(e=>log('usb-tray-error',{message:String(e.message||e)}));}
-function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)trayDeviceAction(()=>deviceHost.setPaused(!deviceHost.status().paused));}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
+function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)trayDeviceAction(()=>deviceHost.setPaused(!deviceHost.status().paused));}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},{type:'separator'},{label:'POP 노브 시험',enabled:!!s.connected&&!s.paused&&!s.inputSuspended,submenu:[1,2,3].map(n=>({label:'노브 '+n,click:()=>trayDeviceAction(()=>popTest.open(16+n))}))},{label:'POP 시험 닫기',click:()=>popTest?.cancel('tray')},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
 function createTray(){const icon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));if(icon.isEmpty())throw Error('트레이 아이콘 파일 오류');tray=new Tray(icon);tray.on('click',showEditor);updateTray();}
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
@@ -432,6 +432,7 @@ app.whenReady().then(async()=>{
  });
  handler('external-reconcile',async(token,entries,options)=>{
   if(typeof token!=='string'||!token||!Array.isArray(entries))throw Error('외부 액션 페이지 형식 오류');
+  if(externalPage!==token)popTest?.cancel('external-page');
   externalPage=token;return external().reconcile(token,entries,options);
  });
  handler('external-read-settings',entries=>external().readSettings(entries));
@@ -441,6 +442,9 @@ app.whenReady().then(async()=>{
  const {statusFields}=require('./sleep-trace-ii.cjs');
  const traceUSBStatus=(event,value)=>{try{log('usb-sleep-trace',{event,...statusFields(value)});}catch{}};
  const sendUSB=(event,value)=>{
+  if(event==='status')popTest?.status(value);
+  if(event==='error-message')popTest?.cancel('device-error');
+  if(event==='key'&&popTest?.input(value))return;
   if(event==='status')traceUSBStatus('status-publish',value);
   if(event==='status'){externalRuntime?.status(value);updateTray();}
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
@@ -491,6 +495,7 @@ app.whenReady().then(async()=>{
   return unsavedRevealTask;
  });
  handler('device-sync',async(images,mode,live,token)=>{
+  popTest?.page(token);
   if(externalPage===null)return deviceHost.sync(images,mode,live,token);
   if(token!==externalPage)return false;
   const composed=await externalRuntime.compose(token,images);
@@ -509,7 +514,7 @@ app.whenReady().then(async()=>{
    log('marquee-test-image',{id,slot,cycle,format,bytes:bytes.length,ms,sha256:require('node:crypto').createHash('sha256').update(bytes).digest('hex'),file:name});
    return true;
   });
-  handler('device-sleep',()=>deviceHost.sleep());
+  handler('device-sleep',()=>{popTest?.cancel('sleep');return deviceHost.sleep();});
  handler('device-display-info',()=>deviceHost.displayPolicy());
  let displaySave=Promise.resolve();
  handler('device-display-save',value=>{
@@ -623,11 +628,11 @@ app.whenReady().then(async()=>{
  // Dispatch immediately. In isolated mode the worker writes the saved
  // sleep timer before releasing HID, without holding up Windows shutdown.
  if(process.platform==='win32')win.on('session-end',()=>{
-  quitting=true;
+  quitting=true;popTest?.cancel('session-end');
   try{if(deviceHost?.close)void deviceHost.close();else deviceHost?.detach();log('windows-session-end',{displayPolicy:deviceHost?.displayPolicy()});}
   catch(e){log('windows-session-end-error',{message:String(e.message||e)});}
  });
- win.webContents.on('render-process-gone',()=>nativeDropHost.stop());
+ win.webContents.on('render-process-gone',()=>{nativeDropHost.stop();popTest?.cancel('editor-gone');});
  if(!selfTest&&win.isVisible())nativeDropHost.warm();
  win.on('page-title-updated',event=>{event.preventDefault();win.setTitle(windowTitle);});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -641,6 +646,8 @@ app.whenReady().then(async()=>{
   }
  });
  await win.loadFile(path.join(__dirname,'editor/index.html'));
+ popTest=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,version:app.getVersion(),log,getStatus:()=>deviceHost.status(),guard:async()=>{if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return null;return win.webContents.executeJavaScript("(()=>{const token=window.D200XPageEntryToken?.();return token&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.iiUpdateSafe?.()?token:null;})()");}});
+ ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
  frontendApi=require('./frontend-api/server.cjs').createFrontendApi({WebSocketServer,ipcMain,editor:()=>win,userData:app.getPath('userData'),log});
  const frontendStart=frontendApi.start().catch(e=>{frontendApi?.close();frontendApi=null;log('frontend-api-start-error',{message:String(e.message||e)});return null;});
  win.webContents.on('render-process-gone',()=>frontendApi?.close());
@@ -661,6 +668,30 @@ app.whenReady().then(async()=>{
   await run("document.getElementById('ii-window-pin').click()");await until("document.getElementById('ii-window-pin').getAttribute('aria-pressed')==='false'");assert(!win.isAlwaysOnTop());
   assert(win.isMaximizable()&&win.isMinimizable()&&win.isResizable());
   console.log('II_EDITOR_TITLEBAR_OK: native drag region, four controls, pin state, overlay border and content fit');
+  // A separate window/controller verifies the staged POP assets and real IPC.
+  // The real USB host is never opened by this fixture.
+  {
+   const records=[],status={connected:true,paused:false,inputSuspended:false};
+   const probe=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,version:app.getVersion(),log:(kind,value)=>records.push({kind,...value}),getStatus:()=>status,guard:async()=>'ci-pop-page',channel:'ii:pop-test-ci'});
+   try{
+    assert.equal(await probe.open(17),true);
+    const w=probe.window;assert(w.isVisible()&&!w.isFocusable()&&w.isMovable());
+    const read=()=>w.webContents.executeJavaScript("Number(document.querySelector('.slot.selected').dataset.slot)");
+    assert.equal(await read(),0);
+    assert(!probe.input({index:18,state:3,kind:2}));assert(probe.input({index:17,state:3,kind:2}));
+    for(let i=0;i<50&&await read()!==1;i++)await new Promise(r=>setTimeout(r,20));
+    assert.equal(await read(),1);
+    assert(probe.input({index:17,state:2,kind:2}));
+    for(let i=0;i<50&&await read()!==0;i++)await new Promise(r=>setTimeout(r,20));
+    assert.equal(await read(),0);
+    assert(probe.input({index:17,state:1,kind:2}));assert(probe.input({index:17,state:0,kind:2}));
+    for(let i=0;i<100&&probe.window;i++)await new Promise(r=>setTimeout(r,20));
+    assert(!probe.window);assert(records.some(r=>r.kind==='pop-test-select'&&r.index===0));assert(!probe.input({index:17,state:3,kind:2}));
+    assert.equal(await probe.open(18),true);probe.page('changed');assert(!probe.window);assert(!probe.input({index:18,state:3,kind:2}));
+    assert.equal(await probe.open(19),true);probe.status({connected:false});assert(!probe.window);assert(!probe.input({index:19,state:3,kind:2}));
+    console.log('II_POP_KNOB_TEST_OK: staged window, rotary selection, one-shot confirm, other input, page/disconnect cleanup');
+   }finally{probe.dispose();}
+  }
   const fonts=await run(`(async()=>{const family='DeckForge Pretendard',sample='한글 ABC 123 온도',weights=[];for(const w of [400,500,600,700]){const faces=await document.fonts.load(w+' 13px "'+family+'"',sample);weights.push(faces.some(f=>f.family.includes(family)&&f.status==='loaded'));}const symbols=[...document.fonts].filter(f=>f.family.includes('DeckForge Noto Symbols'));await Promise.all(symbols.map(f=>f.load()));const host=document.createElement('div');host.style.cssText='position:fixed;width:196px;height:196px;left:0;top:0;z-index:-1';document.body.append(host);try{const style={...DeckCore.TITLE,family:'default',visible:true};await window.iconLabPaint(host,{type:'ha-sensor',sensorDisplay:true,title:'온도',titleStyle:style,haRows:[{name:'실내 온도',value:'23 °C'}]},0,false);const name=host.querySelector('.ii-ha-readings span'),value=host.querySelector('.ii-ha-readings strong'),title=host.querySelector('.ii-label');const match=(e,w)=>!!e&&getComputedStyle(e).fontFamily.includes(family)&&getComputedStyle(e).fontWeight===String(w);const sensor=match(name,500)&&match(value,700)&&match(title,400);await window.iconLabPaint(host,{type:'github-multi',sensorDisplay:true,title:'CI',titleStyle:style,ghDisplay:{status:'빌드 성공',number:'#123',color:'#39D98A'}},0,false);return {weights,root:getComputedStyle(document.documentElement).fontFamily.includes(family),symbols:symbols.length===2&&symbols.every(f=>f.status==='loaded'),sensor,github:[...host.querySelectorAll('.ii-ha-readings strong')].length===2&&[...host.querySelectorAll('.ii-ha-readings strong')].every(e=>match(e,700))};}finally{host.remove();}})()`);
   assert.deepEqual(fonts,{weights:[true,true,true,true],root:true,symbols:true,sensor:true,github:true});
   console.log('II_EMBEDDED_FONT_RENDER_OK: real font faces, weights 400/500/600/700, HA, GitHub and default title');
@@ -2368,6 +2399,7 @@ app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
  require('./sysstats-ii.cjs').stop(true);
  frontendApi?.close();frontendApi=null;
+ popTest?.cancel('quit');
  nativeDropHost.stop();
  if((externalRuntime||deviceHost?.close)&&!externalQuitReady){
   event.preventDefault();

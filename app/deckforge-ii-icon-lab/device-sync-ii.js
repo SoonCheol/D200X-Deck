@@ -978,6 +978,7 @@
     // when persist()->schedule() observes it before render(). Keep the device's
     // physicalDownTokens guard intact until the actual release arrives.
     window.iconLabCancelPhysical?.();
+    bridge.popTestInvalidate?.();
     if(entries.length||externalUsed){externalUsed=true;pageEntry.externalTask=external.enter(pageEntry.token,entries);}
     dirtyNativeSlots.clear();++renderSerial;fullPending=true;renderRetryCount=0;
     pressedKeys.clear();for(const timer of releaseTimers.values())clearTimeout(timer);releaseTimers.clear();
