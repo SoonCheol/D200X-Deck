@@ -1525,7 +1525,11 @@ app.whenReady().then(async()=>{
    }
    inspectedControls+=await auditModal(id);
 
-   await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+   if(id==='pop-menu'){
+    await run("Array.from(document.querySelectorAll('dialog.ii-pop-inline[open] > .ii-pop-footer > button')).find(b=>b.textContent.trim()==='취소').click()");
+   }else{
+    await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title button').click()");
+   }
    await until("!document.querySelector('dialog.ii-action-dialog')");
   }
   console.log('BASIC_CATALOG_MODAL_OK: '+ids.length+' enabled action modals');
