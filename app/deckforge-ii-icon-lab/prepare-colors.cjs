@@ -5,7 +5,21 @@ module.exports=function patchColors(s){
  const oldIcon=s.match(/const PALETTE_ICON=('[^'\r\n]+');/);
  if(!oldIcon)throw Error('Original palette SVG missing');
  span('const SHARED_COLOR_PALETTE=','// Anchor each state popup','const II_KEY_COLOR_ICON='+oldIcon[1]+';\n'+`function validPaletteColor(value){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value);}`);
- span('function positionAppearancePalette(popup,trigger){','// Prefer the action panel beside',`function iiIconScaleControls(item,key){
+ span('function positionAppearancePalette(popup,trigger){','// Prefer the action panel beside',`// Snap only pointer-driven ranges, so arrow keys retain exact 1-unit control.
+function iiRangeCenterSnap(input,center,radius){
+  let pointer=null;
+  const signal=inspectorListener.signal;
+  input.addEventListener('pointerdown',e=>{if(e.button===0)pointer=e.pointerId;},{signal});
+  const release=e=>{if(e.pointerId===pointer)pointer=null;};
+  for(const name of ['pointerup','pointercancel'])window.addEventListener(name,release,{signal,capture:true});
+  input.addEventListener('lostpointercapture',release,{signal});
+  input.addEventListener('keydown',()=>{pointer=null;},{signal});
+  return ()=>{
+    const raw=Number(input.value),value=pointer!==null&&Math.abs(raw-center)<=radius?center:raw;
+    input.value=String(value);return value;
+  };
+}
+function iiIconScaleControls(item,key){
   const slider=document.createElement('input'),percent=document.createElement('button');
   slider.type='range';slider.className='ii-icon-scale';slider.min='80';slider.max='120';slider.step='1';
   slider.title='80–120%';slider.setAttribute('aria-label','아이콘 배율');
@@ -13,7 +27,8 @@ module.exports=function patchColors(s){
   const refresh=()=>{slider.value=String(window.iiIconScalePercent(item,key));percent.textContent=slider.value+'%';};
   const save=value=>{if(!item||!isCurrentInspectorAction(item))return;item.settings??={};item.settings.iconScales??={};item.settings.iconScales[key]=value;refresh();persistInspectorChange();renderGrid();refreshTitlePreview(item);};
   slider.disabled=percent.disabled=!item;
-  slider.addEventListener('input',event=>{event.stopPropagation();save(Number(slider.value));});
+  const snapped=iiRangeCenterSnap(slider,100,2);
+  slider.addEventListener('input',event=>{event.stopPropagation();save(snapped());});
   slider.addEventListener('change',event=>event.stopPropagation());
   percent.addEventListener('click',event=>{event.stopPropagation();save(100);});
   refresh();return [slider,percent];
@@ -38,7 +53,8 @@ function iiIconPositionControls(preview,item,key){
     input.type='range';input.className='ii-icon-position ii-icon-position-'+axis;input.min='-98';input.max='98';input.step='1';input.disabled=!item;
     input.setAttribute('aria-label',axis==='x'?'아이콘 가로 위치':'아이콘 세로 위치');
     for(const event of ['pointerdown','click','change'])input.addEventListener(event,e=>e.stopPropagation());
-    input.addEventListener('input',e=>{e.stopPropagation();save(Number(inputs.x.value),Number(inputs.y.value));});
+    const snapped=iiRangeCenterSnap(input,0,4);
+    input.addEventListener('input',e=>{e.stopPropagation();const value=snapped(),p=window.iiIconPosition(item,key);save(axis==='x'?value:p.x,axis==='y'?value:p.y);});
     input.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();const p=window.iiIconPosition(item,key);save(axis==='x'?0:p.x,axis==='y'?0:p.y);});
     frame.append(input);
   }

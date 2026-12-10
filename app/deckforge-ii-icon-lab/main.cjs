@@ -876,6 +876,25 @@ app.whenReady().then(async()=>{
   assert(iconPositionAudit.screen.every((n,i)=>Math.abs(n-[20,40,5][i])<1),JSON.stringify(iconPositionAudit.screen));assert.deepEqual(iconPositionAudit.pixels,[9,255,255]);
   assert.deepEqual(iconPositionAudit.reset,{first:{x:0,y:40},second:{x:-15,y:-10}});assert(iconPositionAudit.scroll<=1,JSON.stringify(iconPositionAudit));
   console.log('ICON_POSITION_II_OK: independent XY settings, square frame, aligned five buttons, title-band movement, reset, DOM and Canvas');
+  const iconSnapAudit=await run(`(()=>{
+    const page=currentPage(),i=state.selected,original=page[i],session=inspectorSession,tab=activePressTab;
+    try{
+      const item=DeckCore.createAction('ha-toggle');page[i]=item;inspectorSession=null;activePressTab='single';renderInspector();
+      const cards=[...document.querySelectorAll('#inspector .sdk-state-icon')],first=cards[0],second=cards[1];
+      const scale=first.querySelector('.ii-icon-scale'),x=first.querySelector('.ii-icon-position-x'),y=first.querySelector('.ii-icon-position-y');
+      const other=second.querySelector('.ii-icon-position-x');
+      const edit=(input,value,pointer=true)=>{
+        if(pointer)input.dispatchEvent(new PointerEvent('pointerdown',{pointerId:7,button:0,bubbles:true}));
+        input.value=String(value);input.dispatchEvent(new Event('input',{bubbles:true}));
+        if(pointer)window.dispatchEvent(new PointerEvent('pointerup',{pointerId:7,bubbles:true}));
+        return Number(input.value);
+      };
+      const results=[edit(scale,98),edit(scale,102),edit(scale,97),edit(scale,99,false),edit(x,-4),edit(x,5),edit(x,1,false),edit(y,4),edit(y,-5),edit(y,-1,false),edit(other,3)];
+      return {results,scales:clone(item.settings.iconScales),positions:clone(item.settings.iconPositions)};
+    }finally{page[i]=original;inspectorSession=session;activePressTab=tab;renderInspector();}
+  })()`);
+  assert.deepEqual(iconSnapAudit.results,[100,100,97,99,0,5,1,0,-5,-1,0]);assert.deepEqual(iconSnapAudit.scales,{first:99});assert.deepEqual(iconSnapAudit.positions,{first:{x:1,y:-1}});
+  console.log('ICON_CENTER_SNAP_II_OK: scale 100% ±2, XY 0 ±4, pointer only, 1-unit keyboard and state isolation');
   for(const [index,selector] of keySelectors.entries()){
    const color=index===0?'#112233':'#445566';
    await chooseTestColor(selector,color,color);
