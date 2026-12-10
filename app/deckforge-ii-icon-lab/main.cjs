@@ -68,10 +68,34 @@ function saveStartup(v){
  return startupInfo();
 }
 function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
-function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));});}
-function trayDeviceAction(action){void Promise.resolve().then(action).catch(e=>log('usb-tray-error',{message:String(e.message||e)}));}
-function updateTray(){if(!tray||tray.isDestroyed())return;const s=deviceHost?.status()||{};tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));tray.setContextMenu(Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},{label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)trayDeviceAction(()=>deviceHost.setPaused(!deviceHost.status().paused));}},{label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},{type:'separator'},{label:'POP 노브 시험',enabled:!!s.connected&&!s.paused&&!s.inputSuspended,submenu:[1,2,3].map(n=>({label:'노브 '+n,click:()=>trayDeviceAction(()=>popTest.open(16+n))}))},{label:'POP 시험 닫기',click:()=>popTest?.cancel('tray')},{type:'separator'},{label:'종료',click:()=>app.quit()}]));}
-function createTray(){const icon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));if(icon.isEmpty())throw Error('트레이 아이콘 파일 오류');tray=new Tray(icon);tray.on('click',showEditor);updateTray();}
+function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));}).finally(()=>updateTray());}
+function trayDeviceAction(action){void Promise.resolve().then(action).catch(e=>log('usb-tray-error',{message:String(e.message||e)})).finally(()=>updateTray());}
+function buildTrayMenu(s){
+ return Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},
+  {id:'device-pause',label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)trayDeviceAction(()=>deviceHost.setPaused(!deviceHost.status().paused));}},
+  {id:'device-connect',label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},
+  {type:'separator'},{id:'pop-knob-test',label:'POP 노브 시험',enabled:!!s.connected&&!s.paused&&!s.inputSuspended,submenu:[1,2,3].map(n=>({label:'노브 '+n,click:()=>trayDeviceAction(()=>popTest.open(16+n))}))},
+  {label:'POP 시험 닫기',click:()=>popTest?.cancel('tray')},{type:'separator'},{label:'종료',click:()=>app.quit()}]);
+}
+function updateTray(s=deviceHost?.status()||{}){
+ if(!tray||tray.isDestroyed())return;
+ tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));
+ // On Windows, do not retain a native menu snapshot. Build a fresh one
+ // synchronously on right-click, even if a status notification was missed.
+ if(process.platform!=='win32')tray.setContextMenu(buildTrayMenu(s));
+}
+function openTrayMenu(){
+ if(!tray||tray.isDestroyed())return;
+ const s=deviceHost?.status()||{};
+ updateTray(s);
+ tray.popUpContextMenu(buildTrayMenu(s));
+}
+function createTray(){
+ const icon=nativeImage.createFromPath(path.join(__dirname,'editor','assets','deckforge-tray.png'));if(icon.isEmpty())throw Error('트레이 아이콘 파일 오류');
+ tray=new Tray(icon);tray.on('click',showEditor);
+ if(process.platform==='win32')tray.on('right-click',openTrayMenu);
+ updateTray();
+}
 const sample=gif(),gifUri='data:image/gif;base64,'+sample.toString('base64');
 const samplePack={id:'ii-test-animation',name:'DeckForge II GIF 시험',version:'1.0.0',source:'bundled',icons:[{name:'회전점 40프레임 80ms',filename:'rotation.gif',tags:['gif','animation','40'],image:gifUri}]};
 const uuid='com.deckforge.ii.iconlab',actionid=uuid+'.key';
@@ -446,7 +470,7 @@ app.whenReady().then(async()=>{
   if(event==='error-message')popTest?.cancel('device-error');
   if(event==='key'&&popTest?.input(value))return;
   if(event==='status')traceUSBStatus('status-publish',value);
-  if(event==='status'){externalRuntime?.status(value);updateTray();}
+  if(event==='status'){updateTray(value);externalRuntime?.status(value);}
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
   if(event==='key'&&externalPage!==null&&externalRuntime){
    try{if(externalRuntime.input(value,externalPage))return;}catch(e){log('external-input-error',{message:String(e.message||e)});return;}
@@ -461,9 +485,9 @@ app.whenReady().then(async()=>{
   :createDeviceHostProxy({...deviceOptions,lockRecoveryFile,fork:utilityProcess.fork.bind(utilityProcess)});
  handler('device-lock-probe-start',(delay,mode)=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeStart(delay,mode);});
  handler('device-lock-probe-unlock',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeUnlock();});
- handler('device-connect',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.attach();});
- handler('device-disconnect',()=>deviceHost.detach());
- handler('device-status',()=>{const value=deviceHost.status();traceUSBStatus('status-query',value);return value;});
+ handler('device-connect',async()=>{if(selfTest)throw Error('CI USB disabled');try{return await deviceHost.attach();}finally{updateTray();}});
+ handler('device-disconnect',async()=>{try{return await deviceHost.detach();}finally{updateTray();}});
+ handler('device-status',()=>{const value=deviceHost.status();traceUSBStatus('status-query',value);updateTray(value);return value;});
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
  let unsavedRevealTask=null;
@@ -668,6 +692,21 @@ app.whenReady().then(async()=>{
   await run("document.getElementById('ii-window-pin').click()");await until("document.getElementById('ii-window-pin').getAttribute('aria-pressed')==='false'");assert(!win.isAlwaysOnTop());
   assert(win.isMaximizable()&&win.isMinimizable()&&win.isResizable());
   console.log('II_EDITOR_TITLEBAR_OK: native drag region, four controls, pin state, overlay border and content fit');
+  {
+   // Test the actual menu-building function, including disconnect/reconnect
+   // without relying on a previously published menu object.
+   const ready={connected:true,enabled:true,paused:false,inputSuspended:false};
+   const down={connected:false,enabled:false,paused:false,inputSuspended:false};
+   const cases=[[ready,true,true,'장치 중지 (연결 해제)'],[down,false,false,'장치 시작 (연결)'],[{...down,enabled:true},false,false,'장치 중지 (연결 해제)'],[ready,true,true,'장치 중지 (연결 해제)'],[{...ready,paused:true},false,true,'장치 중지 (연결 해제)'],[{...ready,inputSuspended:true},false,true,'장치 중지 (연결 해제)'],[ready,true,true,'장치 중지 (연결 해제)']];
+   for(const [s,popEnabled,pauseEnabled,label] of cases){
+    const menu=buildTrayMenu(s);
+    assert.equal(menu.getMenuItemById('pop-knob-test').enabled,popEnabled);
+    assert.equal(menu.getMenuItemById('device-pause').enabled,pauseEnabled);
+    assert.equal(menu.getMenuItemById('device-connect').label,label);
+    assert.equal(menu.getMenuItemById('pop-knob-test').submenu.items.length,3);
+   }
+   console.log('II_TRAY_RECONNECT_MENU_OK: fresh menu uses current device snapshot, disconnect, waiting, reconnect, pause and resume');
+  }
   // A separate window/controller verifies the staged POP assets and real IPC.
   // The real USB host is never opened by this fixture.
   {
