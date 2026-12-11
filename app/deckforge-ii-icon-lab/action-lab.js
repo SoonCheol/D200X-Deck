@@ -832,7 +832,9 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
  status('Fusion 명령 실행 요청 완료');return true;
 };
 // Narrow LCD POP trigger; no executable command enters the popup.
-let popTriggerPending=false;
+let popTriggerPending=false,popSelectionSerial=0,popSelection=null;
+// Focus-sensitive input is deferred until an exact foreground-window check is verified.
+const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media']);
 window.IIPopTriggerSnapshot=index=>{
  if(!Number.isInteger(index)||index<0||index>=13||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
  const root=DeckCore.visibleActions(state)[index],token=window.D200XPageEntryToken?.();
@@ -848,7 +850,32 @@ window.IIPopDisplaySnapshot=async index=>{
  const slots=await Promise.all(items.map(async(item,i)=>item?{...initial.slots[i],image:await popSlotFrame(item)}:null));
  const current=window.IIPopTriggerSnapshot(index);
  if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
- return {...current,slots};
+ const revision=++popSelectionSerial;
+ popSelection={revision,index,token:current.token,knob:current.knob,root,signature,generation:physicalGeneration};
+ return {...current,slots,revision};
+};
+window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
+ const captured=popSelection;
+ if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=8)return false;
+ popSelection=null; // Consume exactly once, even on a rejected selection.
+ const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&DeckCore.visibleActions(state)[index]===captured.root&&JSON.stringify(captured.root)===captured.signature&&pressEnabled(captured.root,'single');
+ if(!window.iiUpdateSafe?.()||!target())return false;
+ const action=DeckCore.cleanAction(captured.root).settings.popSlots[selected];
+ if(!action)return false;
+ if(!popExecutionTypes.has(action.type)){status('POP: 단축키·상용구는 전경 창 확인 후 지원합니다.');return false;}
+ const settings=clone(action.settings||{});
+ for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])delete settings[key];
+ const runKey=DeckCore.runtimeActionKey(state,index,'down'),controller=new AbortController();
+ activeRuns.set(runKey,{controller,gate:null,physical:true});
+ try{
+  const received=await window.deckBridge.labRun(index,action.type,settings);
+  if(controller.signal.aborted||!target()||received.type!==action.type)return false;
+  const result=await executeMultiStep({...action,settings:received.settings},controller.signal,'ii-pop:'+index+':'+selected);
+  if(result===false)throw Error('실행 함수가 실패를 반환했습니다.');
+  status('POP 명령 실행 완료');log({event:'pop-action-result',slot:index,selection:selected,type:action.type,ok:true});
+  return true;
+ }catch(error){status('POP 실행 실패: '+String(error.message||error));log({event:'pop-action-result',slot:index,selection:selected,type:action.type,ok:false});return false;}
+ finally{activeRuns.delete(runKey);}
 };
 function invokePopTrigger(index,slot,physical,root){
  if(slot!=='single'||!pressEnabled(root,'single'))return true;
@@ -863,7 +890,7 @@ function invokePopTrigger(index,slot,physical,root){
    const latest=window.IIPopTriggerSnapshot(index);
    if(received.type!=='pop-menu'||received.settings?.popKnob!==target.knob||!latest||latest.token!==target.token||latest.knob!==target.knob||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature||(physical&&generation!==physicalGeneration)||(!physical&&state.selected!==index))return;
    const opened=await window.deckBridge.popTestOpen(index,target.knob,target.token);
-   status(opened?'POP 호출 시험 · 실제 명령 실행 없음':'POP 호출 불가 · 장치 상태를 확인하세요.');
+   status(opened?'POP 메뉴 호출 · 명령 선택':'POP 호출 불가 · 장치 상태를 확인하세요.');
   }catch(error){status('POP 호출 실패: '+String(error.message||error));}
   finally{popTriggerPending=false;}
  })();

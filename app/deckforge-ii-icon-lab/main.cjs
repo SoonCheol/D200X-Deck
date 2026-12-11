@@ -677,7 +677,12 @@ app.whenReady().then(async()=>{
   const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
   const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+')');
   if(current?.token!==token||current.knob!==knob)return false;
-  return popTest.open(16+knob,token,current.slots);
+  if(!Number.isSafeInteger(current.revision)||current.revision<1)return false;
+  return popTest.open(16+knob,token,current.slots,async selected=>{
+   const s=deviceHost.status();
+   if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed()||!s.connected||s.paused||s.inputSuspended)return false;
+   return win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
+  });
  });
  ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
  frontendApi=require('./frontend-api/server.cjs').createFrontendApi({WebSocketServer,ipcMain,editor:()=>win,userData:app.getPath('userData'),log});
@@ -760,7 +765,18 @@ app.whenReady().then(async()=>{
     const displayed=()=>probe.window.webContents.executeJavaScript("document.querySelector('[data-slot=\"0\"]').lastElementChild.textContent==='복사'&&document.querySelector('[data-slot=\"1\"]').lastElementChild.textContent==='미등록'");
     for(let i=0;i<50&&!await displayed();i++)await new Promise(r=>setTimeout(r,20));assert(await displayed());probe.page('changed');assert(!probe.window);assert(!probe.input({index:18,state:3,kind:2}));
     assert.equal(await probe.open(19),true);probe.status({connected:false});assert(!probe.window);assert(!probe.input({index:19,state:3,kind:2}));
-    console.log('II_POP_KNOB_TEST_OK: staged window, rotary selection, one-shot confirm, other input, page/disconnect cleanup');
+    const chosen=[],slots=[{title:'등록',glyph:'◎',image:null},...Array(7).fill(null)];
+    status.connected=true;
+    assert.equal(await probe.open(17,'ci-pop-page',slots,i=>chosen.push(i)),true);
+    const select=()=>{assert(probe.input({index:17,state:1,kind:2}));assert(probe.input({index:17,state:0,kind:2}));};
+    select();for(let i=0;i<100&&!chosen.length;i++)await new Promise(r=>setTimeout(r,20));
+    assert.deepEqual(chosen,[0]);assert(!probe.window);
+    assert.equal(await probe.open(17,'ci-pop-page',slots,i=>chosen.push(i)),true);
+    assert(probe.input({index:17,state:3,kind:2}));
+    for(let i=0;i<50&&await probe.window.webContents.executeJavaScript("Number(document.querySelector('.slot.selected').dataset.slot)")!==1;i++)await new Promise(r=>setTimeout(r,20));
+    select();for(let i=0;i<100&&probe.window;i++)await new Promise(r=>setTimeout(r,20));assert(!probe.window);assert.deepEqual(chosen,[0]);
+    assert.equal(await probe.open(17,'ci-pop-page',slots,i=>chosen.push(i)),true);probe.page('changed');assert(!probe.window);assert.deepEqual(chosen,[0]);
+    console.log('II_POP_KNOB_TEST_OK: staged window, rotary selection, one-shot confirm, empty slot, other input, page/disconnect cleanup');
    }finally{probe.dispose();}
   }
   const fonts=await run(`(async()=>{const family='DeckForge Pretendard',sample='한글 ABC 123 온도',weights=[];for(const w of [400,500,600,700]){const faces=await document.fonts.load(w+' 13px "'+family+'"',sample);weights.push(faces.some(f=>f.family.includes(family)&&f.status==='loaded'));}const symbols=[...document.fonts].filter(f=>f.family.includes('DeckForge Noto Symbols'));await Promise.all(symbols.map(f=>f.load()));const host=document.createElement('div');host.style.cssText='position:fixed;width:196px;height:196px;left:0;top:0;z-index:-1';document.body.append(host);try{const style={...DeckCore.TITLE,family:'default',visible:true};await window.iconLabPaint(host,{type:'ha-sensor',sensorDisplay:true,title:'온도',titleStyle:style,haRows:[{name:'실내 온도',value:'23 °C'}]},0,false);const name=host.querySelector('.ii-ha-readings span'),value=host.querySelector('.ii-ha-readings strong'),title=host.querySelector('.ii-label');const match=(e,w)=>!!e&&getComputedStyle(e).fontFamily.includes(family)&&getComputedStyle(e).fontWeight===String(w);const sensor=match(name,500)&&match(value,700)&&match(title,400);await window.iconLabPaint(host,{type:'github-multi',sensorDisplay:true,title:'CI',titleStyle:style,ghDisplay:{status:'빌드 성공',number:'#123',color:'#39D98A'}},0,false);return {weights,root:getComputedStyle(document.documentElement).fontFamily.includes(family),symbols:symbols.length===2&&symbols.every(f=>f.status==='loaded'),sensor,github:[...host.querySelectorAll('.ii-ha-readings strong')].length===2&&[...host.querySelectorAll('.ii-ha-readings strong')].every(e=>match(e,700))};}finally{host.remove();}})()`);
@@ -1695,6 +1711,19 @@ app.whenReady().then(async()=>{
    for(let i=0;i<100&&!hits;i++)await new Promise(r=>setTimeout(r,100));
    assert.equal(hits,1,'unselected physical key should execute once through SDK');
    assert.equal(await run("state.selected"),4);
+   // Saved POP -> physical LCD -> display-only popup -> knob selection -> official SDK -> real loopback GET.
+   const popSaved=await run("JSON.stringify(state)");
+   try{
+    await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('website');a.settings.popKnob=1;b.settings.url="+JSON.stringify('http://127.0.0.1:'+usbHTTP.address().port+'/pop')+";b.settings.open='get';a.settings.popSlots[0]=b;currentPage()[5]=a;persist(false);render();})()");
+    await until("!window.D200XPageEntryPending()&&window.iiUpdateSafe()");
+    fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+    for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
+    assert(popTest.window?.isVisible(),'Saved POP did not open');
+    fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
+    for(let i=0;i<100&&hits<2;i++)await new Promise(r=>setTimeout(r,100));assert.equal(hits,2,'POP website GET must execute once');
+    await until("window.iiUpdateSafe()");assert(!popTest.window);assert.equal(await run("state.selected"),4);
+    console.log('II_POP_EXECUTION_GET_OK: physical POP, selected saved action, real SDK, one HTTP GET');
+   }finally{popTest.cancel('ci-pop-cleanup');await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(popSaved)+"));inspectorSession=null;persist();render();true;");}
    // One physical Logic key, with independently configured GET targets.
    const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});
    await run("(()=>{const mk=p=>{const a=newAction('website');a.settings.url='http://127.0.0.1:"+usbHTTP.address().port+"/'+p;a.settings.open='get';return a;};inspectorSession=null;const logic=newAction('logic');logic.slots={single:mk('single'),double:mk('double'),hold:mk('hold')};currentPage()[6]=logic;const folder=newAction('folder');folder.title='시스템';currentPage()[7]=folder;persist(false);render();})()");

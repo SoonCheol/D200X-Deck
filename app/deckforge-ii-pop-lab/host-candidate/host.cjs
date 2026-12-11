@@ -29,10 +29,21 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
  function authorized(e){return !!current&&!current.win.isDestroyed()&&e.sender===current.win.webContents&&e.senderFrame===current.win.webContents.mainFrame;}
  ipcMain.handle(channel+':choose',(e,index)=>{
   if(!authorized(e)||!Number.isInteger(index)||index<0||index>=8)return false;
-  log('pop-test-select',{index,knob:current.knob,...(current.slots?{registered:!!current.slots[index]}:{})});cancel('selected');return true;
+  const s=current,registered=!!s.slots?.[index],execute=registered?s.onSelect:null;
+  log('pop-test-select',{index,knob:s.knob,...(s.slots?{registered}:{})});cancel('selected');
+  // Destroy the display window and restore the knob before invoking the saved action.
+  // No executable data is accepted from the popup renderer.
+  const selectedEpoch=epoch;
+  if(execute)void(async()=>{
+   try{
+    if(disposed||current||opening||!allowed()||await guard()!==s.token||epoch!==selectedEpoch||current||opening||!allowed())return;
+    await execute(index);
+   }catch(error){log('pop-select-error',{message:String(error.message||error)});}
+  })();
+  return true;
  });
  ipcMain.handle(channel+':close',e=>{if(!authorized(e))return false;cancel('mouse-close');return true;});
- async function open(index,expectedToken=null,displaySlots=null){
+ async function open(index,expectedToken=null,displaySlots=null,onSelect=null){
   if(disposed||opening||current||![17,18,19].includes(index)||!allowed())return false;
   opening=true;const mine=epoch;
   try{
@@ -40,7 +51,7 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
    if(!token||(expectedToken!==null&&token!==expectedToken)||mine!==epoch||!allowed())return false;
    const point=screen.getCursorScreenPoint(),bounds=popupBounds(point,screen.getDisplayNearestPoint(point).workArea);
    const w=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,resizable:false,movable:true,skipTaskbar:true,alwaysOnTop:true,focusable:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'host-preload.cjs'),additionalArguments:['--pop-test-channel='+channel],contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});
-   const s={win:w,knob:index,token,timer:null,slots:cleanDisplaySlots(displaySlots)};current=s;
+   const s={win:w,knob:index,token,timer:null,slots:cleanDisplaySlots(displaySlots),onSelect:typeof onSelect==='function'?onSelect:null};current=s;
    w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
    w.webContents.on('will-navigate',e=>e.preventDefault());
    w.on('closed',()=>{if(current===s)cancel('window-closed');});
