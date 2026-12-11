@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage,powerMonitor,utilityProcess}=require('electron');
+const {app,BrowserWindow,ipcMain,dialog,clipboard,ClipboardItem,screen,Menu,Tray,nativeImage,safeStorage,powerMonitor,utilityProcess,globalShortcut}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {WebSocketServer}=require('ws');
 const {pathToFileURL}=require('node:url');
@@ -670,7 +670,8 @@ app.whenReady().then(async()=>{
   }
  });
  await win.loadFile(path.join(__dirname,'editor/index.html'));
- popTest=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,version:app.getVersion(),log,getStatus:()=>deviceHost.status(),guard:async()=>{if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return null;return win.webContents.executeJavaScript("(()=>{const token=window.D200XPageEntryToken?.();return token&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.iiUpdateSafe?.()?token:null;})()");}});
+ popTest=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,escapeShortcut:globalShortcut,version:app.getVersion(),log,getStatus:()=>deviceHost.status(),guard:async()=>{if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return null;return win.webContents.executeJavaScript("(()=>{const token=window.D200XPageEntryToken?.();return token&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.iiUpdateSafe?.()?token:null;})()");}});
+ win.on('focus',()=>popTest?.raise());win.on('always-on-top-changed',()=>popTest?.raise());
  ipcMain.handle('ii:pop-test-open',async(event,slot,knob,token)=>{
   checked(event);
   if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||slot<0||slot>=13||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
@@ -678,10 +679,21 @@ app.whenReady().then(async()=>{
   const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+')');
   if(current?.token!==token||current.knob!==knob)return false;
   if(!Number.isSafeInteger(current.revision)||current.revision<1)return false;
-  return popTest.open(16+knob,token,current.slots,async selected=>{
+  let foreground=null;
+  if(current.hasHotkey===true)try{foreground=await windowsAction.capturePopForeground();}catch(error){log('pop-foreground-unavailable',{message:String(error.message||error)});}
+  // Do not direct POP shortcuts to DeckForge's own windows or an unknown target.
+  if(typeof foreground!=='string'||foreground.split(':')[1]===String(process.pid))foreground=null;
+  return popTest.open(16+knob,token,current.slots,async(selected,valid)=>{
    const s=deviceHost.status();
    if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed()||!s.connected||s.paused||s.inputSuspended)return false;
-   return win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
+   const result=await win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
+   if(result?.kind!=='pop-hotkey')return result;
+   const report=ok=>{if(!quitting&&win&&!win.isDestroyed()&&!win.webContents.isDestroyed())void win.webContents.executeJavaScript('window.IIPopHotkeyResult?.('+JSON.stringify(current.revision)+','+ok+')').catch(()=>{});};
+   try{
+    if(!valid()||quitting||!foreground)throw Error('POP 호출 대상 창이 없습니다.');
+    await windowsAction.sendPopHotkey(result.keys,foreground,()=>{if(!valid()||quitting)throw Error('POP 선택이 취소되었습니다.');});
+    log('pop-hotkey-result',{slot,selection:selected,ok:true});report(true);return true;
+   }catch(error){log('pop-hotkey-result',{slot,selection:selected,ok:false,message:String(error.message||error)});report(false);return false;}
   });
  });
  ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
@@ -745,11 +757,12 @@ app.whenReady().then(async()=>{
   // The real USB host is never opened by this fixture.
   {
    const records=[],status={connected:true,paused:false,inputSuspended:false};
-   const probe=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,version:app.getVersion(),log:(kind,value)=>records.push({kind,...value}),getStatus:()=>status,guard:async()=>'ci-pop-page',channel:'ii:pop-test-ci'});
+   const shortcuts=new Map(),escapeShortcut={isRegistered:key=>shortcuts.has(key),register:(key,fn)=>{if(shortcuts.has(key))return false;shortcuts.set(key,fn);return true;},unregister:key=>shortcuts.delete(key)};
+   const probe=require('./pop-test/host.cjs').createPopTest({BrowserWindow,screen,ipcMain,escapeShortcut,version:app.getVersion(),log:(kind,value)=>records.push({kind,...value}),getStatus:()=>status,guard:async()=>'ci-pop-page',channel:'ii:pop-test-ci'});
    try{
     assert.equal(await probe.open(17,'stale-page'),false);
     assert.equal(await probe.open(17,'ci-pop-page'),true);
-    const w=probe.window;assert(w.isVisible()&&!w.isFocusable()&&w.isMovable());
+    const w=probe.window;assert(w.isVisible()&&!w.isFocusable()&&w.isMovable()&&w.isAlwaysOnTop());assert(shortcuts.has('Escape'));
     const read=()=>w.webContents.executeJavaScript("Number(document.querySelector('.slot.selected').dataset.slot)");
     assert.equal(await read(),0);
     assert(!probe.input({index:18,state:3,kind:2}));assert(probe.input({index:17,state:3,kind:2}));
@@ -776,6 +789,12 @@ app.whenReady().then(async()=>{
     for(let i=0;i<50&&await probe.window.webContents.executeJavaScript("Number(document.querySelector('.slot.selected').dataset.slot)")!==1;i++)await new Promise(r=>setTimeout(r,20));
     select();for(let i=0;i<100&&probe.window;i++)await new Promise(r=>setTimeout(r,20));assert(!probe.window);assert.deepEqual(chosen,[0]);
     assert.equal(await probe.open(17,'ci-pop-page',slots,i=>chosen.push(i)),true);probe.page('changed');assert(!probe.window);assert.deepEqual(chosen,[0]);
+    assert(!shortcuts.has('Escape'));
+    assert.equal(await probe.open(17,'ci-pop-page',slots,i=>chosen.push(i)),true);
+    assert(shortcuts.has('Escape'));shortcuts.get('Escape')();
+    assert(!probe.window&&!shortcuts.has('Escape'));assert.deepEqual(chosen,[0]);
+    assert(!probe.input({index:17,state:3,kind:2}));
+    console.log('II_POP_ESCAPE_OK: non-focusable window, Escape registration and release, no execution');
     console.log('II_POP_KNOB_TEST_OK: staged window, rotary selection, one-shot confirm, empty slot, other input, page/disconnect cleanup');
    }finally{probe.dispose();}
   }
@@ -1723,6 +1742,24 @@ app.whenReady().then(async()=>{
     for(let i=0;i<100&&hits<2;i++)await new Promise(r=>setTimeout(r,100));assert.equal(hits,2,'POP website GET must execute once');
     await until("window.iiUpdateSafe()");assert(!popTest.window);assert.equal(await run("state.selected"),4);
     console.log('II_POP_EXECUTION_GET_OK: physical POP, selected saved action, real SDK, one HTTP GET');
+    // Exercise saved POP/hardware/SDK dispatch; mock only foreground and
+    // final Windows injection so CI cannot send keys to the runner desktop.
+    const capture=windowsAction.capturePopForeground,send=windowsAction.sendPopHotkey,forwarded=[];
+    const ticket='1:4294967295:3';
+    try{
+     windowsAction.capturePopForeground=async()=>ticket;
+     windowsAction.sendPopHotkey=async(keys,target,before)=>{before();forwarded.push({keys,target});return true;};
+     await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('hotkey');a.settings.popKnob=1;b.settings.keys='Ctrl+C';a.settings.popSlots[0]=b;currentPage()[5]=a;persist(false);render();})()");
+     await until("!window.D200XPageEntryPending()&&window.iiUpdateSafe()");
+     fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+     for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
+     assert(popTest.window?.isVisible(),'POP hotkey menu did not open');
+     fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
+     for(let i=0;i<100&&!forwarded.length;i++)await new Promise(r=>setTimeout(r,100));
+     assert.deepEqual(forwarded,[{keys:'Ctrl+C',target:ticket}]);assert(!popTest.window);
+     assert.equal(await run("state.selected"),4);
+     console.log('II_POP_HOTKEY_DISPATCH_OK: saved hotkey, physical POP, real SDK, one guarded request; OS injection mocked');
+    }finally{windowsAction.capturePopForeground=capture;windowsAction.sendPopHotkey=send;}
    }finally{popTest.cancel('ci-pop-cleanup');await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(popSaved)+"));inspectorSession=null;persist();render();true;");}
    // One physical Logic key, with independently configured GET targets.
    const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});

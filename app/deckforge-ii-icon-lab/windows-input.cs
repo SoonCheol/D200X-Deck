@@ -123,6 +123,17 @@ internal static class IIInput {
  }
  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, Input[] input, int size);
  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+ // POP-only foreground ticket, checked inside the existing worker immediately
+ // before SendInput. Never activate or restore an arbitrary target window.
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
+ static string ForegroundTicket(bool validate) {
+  if(validate)return "1:2:3";
+  IntPtr hwnd=GetForegroundWindow();if(hwnd==IntPtr.Zero)return "0";
+  uint pid,tid=GetWindowThreadProcessId(hwnd,out pid);
+  if(pid==0||tid==0)return "0";
+  return unchecked((ulong)hwnd.ToInt64()).ToString(CultureInfo.InvariantCulture)+":"+pid.ToString(CultureInfo.InvariantCulture)+":"+tid.ToString(CultureInfo.InvariantCulture);
+ }
  static int Num(string value) { return int.Parse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture); }
  static Input[] Parse(string line) {
   string[] parts=line.Split('|');
@@ -178,6 +189,15 @@ internal static class IIInput {
   while((line=Console.ReadLine())!=null) {
    try {
     if(line=="P"){Console.WriteLine("OK");continue;}
+    if(line=="F"){Console.WriteLine("F|"+ForegroundTicket(validate));continue;}
+    if(line.StartsWith("G|",StringComparison.Ordinal)) {
+     int split=line.IndexOf('|',2);
+     if(split<0)throw new FormatException();
+     string target=line.Substring(2,split-2),wire=line.Substring(split+1);
+     if(!wire.StartsWith("K|",StringComparison.Ordinal)||target=="0")throw new FormatException();
+     Input[] keys=Parse(wire);
+     Console.WriteLine(target==ForegroundTicket(validate)&&(validate||Execute(keys))?"OK":"ERR");continue;
+    }
     if(line.StartsWith("A|",StringComparison.Ordinal)) {
      int delta=IIAudio.ParseDelta(line);if(!validate)audio.Run(delta);Console.WriteLine("OK");continue;
     }

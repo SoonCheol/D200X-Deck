@@ -182,6 +182,9 @@ function createWindowsActions(window,log,deps={}){
  const adapter=createActionAdapter({...deps,app,shell,apps,resources,folder,platform,diagnostic:log});
  const guarded=fn=>(...args)=>{if(!window||!window.webContents)throw Error('허용되지 않은 호출입니다.');return fn(...args);};
  const run=createDispatcher({platform,input,apps:{run:guarded(adapter.runApp)},openLocal:guarded(adapter.openLocal),openWebsite:createWebsiteAction({shell,validatePath:localPath}),resources:{inspect:guarded(a=>resources.inspect(a)),audioUrl:guarded(a=>resources.audioUrl(a))},inspectDroppedTarget:guarded(adapter.inspectDroppedTarget),diagnostic:log});
+ // Only the trusted main-process POP callback uses these methods.
+ run.capturePopForeground=guarded(()=>input.capturePopForeground());
+ run.sendPopHotkey=guarded((keys,target,before)=>input.sendPopHotkey(keys,target,before));
  if(platform==='win32')void run.warm().catch(e=>log('native-input-warm-error',{message:String(e.message||e)}));
  return run;
 }

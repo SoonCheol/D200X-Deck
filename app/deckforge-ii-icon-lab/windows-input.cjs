@@ -108,9 +108,10 @@ function createTransport({launch=()=>spawn(physicalExe(__dirname),[],{windowsHid
    if(s.dead)return;
    const value=line.trim();
    if(!s.ready&&value==='READY'){clearTimeout(s.timer);s.ready=true;s.resolveReady(true);flush(s);return;}
-   if(!s.ready||!s.busy||!['OK','ERR'].includes(value)){retire(s,Error('잘못된 Windows 입력 응답'));return;}
+   const foreground=s.pending[0]?.wire==='F'&&/^F\|(?:0|[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9})$/.test(value);
+   if(!s.ready||!s.busy||(!foreground&&!['OK','ERR'].includes(value))){retire(s,Error('잘못된 Windows 입력 응답'));return;}
    clearTimeout(s.timer);s.busy=false;
-   const row=s.pending.shift();if(value==='OK')row.resolve(true);else row.reject(Error('Windows 입력 전송 실패'));
+   const row=s.pending.shift();if(foreground)row.resolve(value.slice(2));else if(value==='OK'&&row.wire!=='F')row.resolve(true);else row.reject(Error('Windows 입력 전송 실패'));
    flush(s);
   });
   return s;
@@ -124,6 +125,11 @@ function createInputActions({resolveHotkey,clipboard,transport=createTransport()
  return {has:name=>names.has(name),async run(name,args){
   const p=plan(name,args,resolveHotkey);if(!p)return false;
   return transport.send(p.wire,p.copy===undefined?undefined:()=>clipboard.writeText(p.copy));
+ },async capturePopForeground(){const target=await transport.send('F');return target==='0'?null:target;},
+ async sendPopHotkey(keys,target,before){
+  if(typeof target!=='string'||!/^[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(target))throw Error('POP 대상 창이 없습니다.');
+  const p=plan('send-hotkey',{keys},resolveHotkey);
+  return transport.send('G|'+target+'|'+p.wire,before);
  },warm:()=>transport.warm(),probe:()=>transport.probe(),close:()=>transport.close()};
 }
 module.exports={plan,createTransport,createInputActions,physicalExe};

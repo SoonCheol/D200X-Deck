@@ -11,12 +11,13 @@ function cleanDisplaySlots(value){
   return {title:item.title.slice(0,64),glyph:item.glyph.slice(0,8),image};
  });
 }
-function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatus,guard,channel='ii:pop-test'}){
+function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatus,guard,escapeShortcut=null,channel='ii:pop-test'}){
  const router=createKnobRouter();
- let current=null,epoch=0,opening=false,disposed=false;
+ let current=null,epoch=0,opening=false,disposed=false,escapeOwned=false;
  const allowed=()=>{const s=getStatus();return s?.connected===true&&!s.paused&&!s.inputSuspended;};
  function closeWindow(reason){
   epoch++;
+  if(escapeOwned){escapeOwned=false;escapeShortcut.unregister('Escape');}
   const s=current;current=null;
   if(!s)return;
   clearTimeout(s.timer);
@@ -37,12 +38,14 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
   if(execute)void(async()=>{
    try{
     if(disposed||current||opening||!allowed()||await guard()!==s.token||epoch!==selectedEpoch||current||opening||!allowed())return;
-    await execute(index);
+    const valid=()=>!disposed&&!current&&!opening&&allowed()&&epoch===selectedEpoch;
+    await execute(index,valid);
    }catch(error){log('pop-select-error',{message:String(error.message||error)});}
   })();
   return true;
  });
  ipcMain.handle(channel+':close',e=>{if(!authorized(e))return false;cancel('mouse-close');return true;});
+ function raise(){const w=current?.win;if(w&&!w.isDestroyed()&&w.isVisible()){w.setAlwaysOnTop(true,'pop-up-menu');w.moveTop();}}
  async function open(index,expectedToken=null,displaySlots=null,onSelect=null){
   if(disposed||opening||current||![17,18,19].includes(index)||!allowed())return false;
   opening=true;const mine=epoch;
@@ -61,7 +64,12 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
    const send=value=>{if(current===s&&!w.isDestroyed())w.webContents.send(channel+':input',value);};
    if(!router.begin(index,{rotate:delta=>send({kind:'rotate',delta}),confirm:()=>{send({kind:'confirm'});s.timer=setTimeout(()=>{if(current===s)cancel('confirm-timeout');},2000);},cancel:closeWindow})){cancel('knob-unavailable');return false;}
    if(s.slots)send({kind:'menu',slots:s.slots});
-   w.showInactive();log('pop-test-open',{knob:index});return true;
+   if(escapeShortcut&&!escapeShortcut.isRegistered('Escape')){
+    escapeOwned=escapeShortcut.register('Escape',()=>{if(current===s)cancel('escape');});
+   }
+   if(escapeShortcut&&!escapeOwned)log('pop-test-escape-unavailable',{});
+   w.on('move',()=>{if(current===s)raise();});
+   w.showInactive();raise();log('pop-test-open',{knob:index});return true;
   }catch(error){if(current)cancel('open-error');log('pop-test-error',{message:String(error.message||error)});return false;}
   finally{opening=false;}
  }
@@ -69,6 +77,6 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
  function status(value){if(!value?.connected){router.reset('disconnect');closeWindow('disconnect');}else if(value.paused||value.inputSuspended)cancel('input-paused');}
  function page(token){if(current&&current.token!==token)cancel('page-changed');}
  function dispose(){disposed=true;cancel('dispose');ipcMain.removeHandler(channel+':choose');ipcMain.removeHandler(channel+':close');}
- return {open,input,status,page,cancel,dispose,get window(){return current?.win||null;}};
+ return {open,input,status,page,cancel,dispose,raise,get window(){return current?.win||null;}};
 }
 module.exports={createPopTest};

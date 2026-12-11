@@ -106,3 +106,11 @@ AGENTS.md의 독립 감독관 직접 검수 요구에 따라 위 범위, 공식 
 
 ## 0.3.159 — 6단계 실제 실행 1차 후보
 사용자 다음 단계 진행 승인. 기존 등록 7종 유지, 첫 실행 범위는 파일/폴더/프로그램/웹사이트/미디어 제어 5종. 단축키/상용구는 전경 대상 HWND 확인·보호 미검증으로 실행 보류, 편집 데이터 유지. POP 창은 표시 자료와 선택 인덱스만 사용; 선택 승인 후 창 닫기 및 노브 복원, 메인/편집기 페이지·등록·dirty·장치·세대·일회용 선택 검증, 기존 SDK labRun과 executeMultiStep 사용. 가상 슬롯 없음; 기존 UI·일반 디스패치·USB/HID·마퀴·Fusion·Touch·외부 플러그인 불변. 빈 슬롯·트레이 시험·취소는 명령 실행 없음. 기존 CI host 창 시험에 등록/빈 슬롯/페이지 취소 검증 추가, 모의 HID→POP→선택→기존 SDK→루프백 GET 1회 시험 추가. Windows 빌드·실기 및 5종 개별 실행 검증 미확인.
+
+## 0.3.159 사용자 실기 결과 및 CI
+Windows 48756015501 success, SHA 180a34fce9ae060f87a80e59ec89d02978bbccbb, EXE artifact 16507169134 확인. 외부 PI 중복 창 정리 및 프런트엔드 스테이징 앵커 수정 후 빌드 성공. 실기 방법/결과/비고: 파일·폴더·프로그램·웹사이트·재생 제어/성공/각 명령 실행; 마우스 선택·중복 방지·빈 슬롯·노브 복원·기존 회귀/성공/없음; ESC/실패/닫히지 않음; 전면 표시/실패/편집기 뒤로 이동 및 반복 드래그 후 전면 복귀; 외부 PI/미실행/설치 플러그인 없음. 10 성공, 2 실패, 1 미실행. 조건부, 6단계 최종 합격 아님.
+
+## 0.3.160 — 사용자 승인 범위
+전면 표시/ESC 및 단축키만. POP 비활성 창 유지, Electron showInactive/setAlwaysOnTop(pop-up-menu)/moveTop, 이동·편집기 포커스/항상 위 변경 시 전면 재확인; 팝업이 열린 동안만 Escape globalShortcut 소유 및 해제. 등록 충돌 시 로그 및 기존 마우스 닫기 유지. 단축키는 기존 공식 SDK labRun 및 기존 II 입력 플래너/상주 네이티브 SendInput 사용. 호출 당시 전경 HWND/PID/TID 저장, 일회성 선택 및 페이지/장치 검사, 입력 직전 같은 전경 티켓 확인(불일치·자체 창·미확인 시 전송 금지), 강제 활성화 없음. 다른 단축키·상용구·일반 UI/USB/Fusion/Touch/마퀴 변경 없음. 전경 검사와 SendInput 사이 OS 스케줄링 경합 및 실제 ESC 등록/표시 순서는 실기 확인 필요. CI 비활성 창 Escape 소유/정리 및 native validation-mode 대상 일치/불일치 검증 추가. 상용구와 자동 인식 보류. 빌드 및 실기 미확인. 공식 API: https://www.electronjs.org/docs/latest/api/browser-window/ ; https://www.electronjs.org/docs/latest/api/global-shortcut ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid .
+
+추가 자동 시험: 모의 HID의 실제 저장 POP→선택→SDK→단축키 전송 요청 1회 검증; CI에서는 전경 조회와 OS 입력만 대역으로 치환하며 실제 키 주입은 하지 않는다.
