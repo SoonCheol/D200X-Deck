@@ -91,9 +91,12 @@ function createTransport({launch=()=>spawn(physicalExe(__dirname),[],{windowsHid
  function flush(s){
   if(s.dead||!s.ready||s.busy||!s.pending.length)return;
   const item=s.pending[0];
-  try{item.before?.();}catch(e){s.pending.shift();item.reject(e);flush(s);return;}
+  // A POP clipboard paste owns the queue through its foreground preflight
+  // and final guarded send. No unrelated request may interleave.
+  const preflight=!!item.foreground&&!item.checked;
+  if(!preflight)try{item.before?.();}catch(e){s.pending.shift();item.reject(e);flush(s);return;}
   s.busy=true;s.timer=setTimeout(()=>retire(s,Error('Windows 입력 응답 시간 초과')),responseMs);
-  s.child.stdin.write(item.wire+'\n',e=>{if(e)retire(s,e);});
+  s.child.stdin.write((preflight?'F':item.wire)+'\n',e=>{if(e)retire(s,e);});
  }
  function start(){
   if(closed)throw Error('Windows 입력 처리기 종료됨');
@@ -108,16 +111,22 @@ function createTransport({launch=()=>spawn(physicalExe(__dirname),[],{windowsHid
    if(s.dead)return;
    const value=line.trim();
    if(!s.ready&&value==='READY'){clearTimeout(s.timer);s.ready=true;s.resolveReady(true);flush(s);return;}
-   const foreground=s.pending[0]?.wire==='F'&&/^F\|(?:0|[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9})$/.test(value);
+   const item=s.pending[0],preflight=!!item?.foreground&&!item.checked;
+   const foreground=(item?.wire==='F'||preflight)&&/^F\|(?:0|[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9})$/.test(value);
    if(!s.ready||!s.busy||(!foreground&&!['OK','ERR'].includes(value))){retire(s,Error('잘못된 Windows 입력 응답'));return;}
    clearTimeout(s.timer);s.busy=false;
+   if(preflight){
+    if(foreground&&value.slice(2)===item.foreground)item.checked=true;
+    else{s.pending.shift();item.reject(Error('POP 대상 창이 변경되었습니다.'));}
+    flush(s);return;
+   }
    const row=s.pending.shift();if(foreground)row.resolve(value.slice(2));else if(value==='OK'&&row.wire!=='F')row.resolve(true);else row.reject(Error('Windows 입력 전송 실패'));
    flush(s);
   });
   return s;
  }
- async function send(wire,before){
-  const s=start();return new Promise((resolve,reject)=>{s.pending.push({wire,before,resolve,reject});flush(s);});
+ async function send(wire,before,foreground){
+  const s=start();return new Promise((resolve,reject)=>{s.pending.push({wire,before,foreground,checked:false,resolve,reject});flush(s);});
  }
  return {send,warm:async()=>start().readyPromise,probe:()=>send('P'),close(){closed=true;if(session)retire(session,Error('Windows 입력 처리기 종료됨'));}};
 }
@@ -130,6 +139,14 @@ function createInputActions({resolveHotkey,clipboard,transport=createTransport()
   if(typeof target!=='string'||!/^[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(target))throw Error('POP 대상 창이 없습니다.');
   const p=plan('send-hotkey',{keys},resolveHotkey);
   return transport.send('G|'+target+'|'+p.wire,before);
+ },async sendPopText(text,enter,mode,target,before){
+  if(typeof target!=='string'||!/^[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(target))throw Error('POP 대상 창이 없습니다.');
+  if(!['typing','clipboard'].includes(mode))bad();
+  const p=plan(mode==='clipboard'?'paste-text':'type-text',{text,enter},resolveHotkey);
+  if(!p)return false;
+  const wire='G|'+target+'|'+p.wire;
+  if(p.copy===undefined)return transport.send(wire,before);
+  return transport.send(wire,()=>{before?.();clipboard.writeText(p.copy);},target);
  },warm:()=>transport.warm(),probe:()=>transport.probe(),close:()=>transport.close()};
 }
 module.exports={plan,createTransport,createInputActions,physicalExe};

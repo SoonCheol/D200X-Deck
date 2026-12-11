@@ -185,6 +185,7 @@ function createWindowsActions(window,log,deps={}){
  // Only the trusted main-process POP callback uses these methods.
  run.capturePopForeground=guarded(()=>input.capturePopForeground());
  run.sendPopHotkey=guarded((keys,target,before)=>input.sendPopHotkey(keys,target,before));
+ run.sendPopText=guarded((text,enter,mode,target,before)=>input.sendPopText(text,enter,mode,target,before));
  if(platform==='win32')void run.warm().catch(e=>log('native-input-warm-error',{message:String(e.message||e)}));
  return run;
 }

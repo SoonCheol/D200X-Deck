@@ -55,8 +55,27 @@ test('POP foreground ticket and guarded shortcut preserve the existing input pla
   await assert.rejects(engine.sendPopHotkey('Ctrl+A','0'));
  }finally{engine.close();}
 });
+test('POP text reuses native Unicode and clipboard plans; clipboard preflight holds FIFO and blocks wrong target',async()=>{
+ const {children,commands,transport}=fake(),writes=[];
+ const engine=createInputActions({transport,resolveHotkey:()=>null,clipboard:{writeText:t=>writes.push(t)}});
+ const ticket='123:456:789';
+ try{
+  const warm=engine.warm();children[0].stdout.write('READY\n');await warm;
+  const typing=engine.sendPopText('한',true,'typing',ticket);
+  assert.equal(commands[0],'G|'+ticket+'|K|0,54620,4;0,54620,6;13,0,0;13,0,2');children[0].stdout.write('OK\n');assert(await typing);
+  const rejected=engine.sendPopText('no',false,'clipboard',ticket);
+  assert.equal(commands[1],'F');children[0].stdout.write('F|1:2:3\n');await assert.rejects(rejected);assert.deepEqual(writes,[]);
+  const cancelled=engine.sendPopText('cancel',false,'clipboard',ticket,()=>{throw Error('cancelled');});
+  assert.equal(commands[2],'F');children[0].stdout.write('F|'+ticket+'\n');await assert.rejects(cancelled,/cancelled/);assert.deepEqual(writes,[]);
+  const paste=engine.sendPopText('한글 ABC',true,'clipboard',ticket);
+  const next=engine.probe();assert.equal(commands[3],'F');assert.equal(commands.length,4);assert.deepEqual(writes,[]);
+  children[0].stdout.write('F|'+ticket+'\n');assert.deepEqual(writes,['한글 ABC']);assert.equal(commands[4],'G|'+ticket+'|K|17,0,0;86,0,0;86,0,2;17,0,2;13,0,0;13,0,2');
+  children[0].stdout.write('OK\n');assert(await paste);assert.equal(commands[5],'P');children[0].stdout.write('OK\n');assert(await next);
+  await assert.rejects(engine.sendPopText('a'.repeat(2049),false,'typing',ticket));await assert.rejects(engine.sendPopText('a',false,'other',ticket));await assert.rejects(engine.sendPopText('a',false,'typing','0'));
+ }finally{engine.close();}
+});
 test('compiled Windows helper validation-mode round trips', {skip:!process.env.II_INPUT_TEST_EXE},async()=>{
  const transport=createTransport({launch:()=>spawn(process.env.II_INPUT_TEST_EXE,['--validate'],{windowsHide:true,stdio:['pipe','pipe','pipe']})});
- try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'A|1':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));await assert.rejects(transport.send('A|3'));assert(await transport.send('A|M'));assert(await transport.probe());assert.equal(await transport.send('F'),'1:2:3');assert(await transport.send('G|1:2:3|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|4:5:6|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|1:2:3|W|2048,-120'));console.log('II_POP_FOREGROUND_GUARD_OK: validation-only matching and mismatched targets; no actual OS input');console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
+ try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'A|1':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));await assert.rejects(transport.send('A|3'));assert(await transport.send('A|M'));assert(await transport.probe());assert.equal(await transport.send('F'),'1:2:3');assert(await transport.send('G|1:2:3|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|4:5:6|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|1:2:3|W|2048,-120'));assert(await transport.send('G|1:2:3|K|0,54620,4;0,54620,6;13,0,0;13,0,2'));await assert.rejects(transport.send('G|4:5:6|K|0,54620,4;0,54620,6'));console.log('II_POP_FOREGROUND_GUARD_OK: validation-only matching and mismatched targets; no actual OS input');console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
  finally{transport.close();}
 });

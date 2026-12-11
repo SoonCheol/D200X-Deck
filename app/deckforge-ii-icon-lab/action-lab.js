@@ -833,8 +833,8 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
 };
 // Narrow LCD POP trigger; no executable command enters the popup.
 let popTriggerPending=false,popSelectionSerial=0,popSelection=null;
-// POP shortcuts are returned to the trusted main callback for a native foreground check. Text remains deferred.
-const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media','hotkey']);
+// POP input is returned only to the trusted main callback for a native foreground check.
+const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media','hotkey','text']);
 window.IIPopTriggerSnapshot=index=>{
  if(!Number.isInteger(index)||index<0||index>=13||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
  const root=DeckCore.visibleActions(state)[index],token=window.D200XPageEntryToken?.();
@@ -852,9 +852,10 @@ window.IIPopDisplaySnapshot=async index=>{
  if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
  const revision=++popSelectionSerial;
  popSelection={revision,index,token:current.token,knob:current.knob,root,signature,generation:physicalGeneration};
- return {...current,slots,revision,hasHotkey:items.some(item=>item?.type==='hotkey')};
+ return {...current,slots,revision,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text')};
 };
 window.IIPopHotkeyResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 단축키 실행 완료':'POP 단축키 실행 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
+window.IIPopTextResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 상용구 입력 완료':'POP 상용구 입력 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
 window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  const captured=popSelection;
  if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=8)return false;
@@ -863,7 +864,7 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  if(!window.iiUpdateSafe?.()||!target())return false;
  const action=DeckCore.cleanAction(captured.root).settings.popSlots[selected];
  if(!action)return false;
- if(!popExecutionTypes.has(action.type)){status('POP: 상용구는 후속 단계에서 지원합니다.');return false;}
+ if(!popExecutionTypes.has(action.type)){status('POP: 지원하지 않는 액션입니다.');return false;}
  const settings=clone(action.settings||{});
  for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])delete settings[key];
  const runKey=DeckCore.runtimeActionKey(state,index,'down'),controller=new AbortController();
@@ -875,6 +876,11 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
    const outcome=DeckCore.planAction({...action,settings:received.settings},state.page,state.pages.length);
    if(outcome.kind!=='windows-hotkey'||typeof outcome.keys!=='string'||!outcome.keys)return false;
    return {kind:'pop-hotkey',keys:outcome.keys};
+  }
+  if(action.type==='text'){
+   const outcome=DeckCore.planAction({...action,settings:received.settings},state.page,state.pages.length);
+   if(outcome.kind!=='type-text'||typeof outcome.text!=='string'||outcome.text.length>2048||typeof outcome.enter!=='boolean'||!['typing','clipboard'].includes(outcome.mode))return false;
+   return {kind:'pop-text',text:outcome.text,enter:outcome.enter,mode:outcome.mode};
   }
   const result=await executeMultiStep({...action,settings:received.settings},controller.signal,'ii-pop:'+index+':'+selected);
   if(result===false)throw Error('실행 함수가 실패를 반환했습니다.');

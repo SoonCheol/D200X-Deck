@@ -114,3 +114,9 @@ Windows 48756015501 success, SHA 180a34fce9ae060f87a80e59ec89d02978bbccbb, EXE a
 전면 표시/ESC 및 단축키만. POP 비활성 창 유지, Electron showInactive/setAlwaysOnTop(pop-up-menu)/moveTop, 이동·편집기 포커스/항상 위 변경 시 전면 재확인; 팝업이 열린 동안만 Escape globalShortcut 소유 및 해제. 등록 충돌 시 로그 및 기존 마우스 닫기 유지. 단축키는 기존 공식 SDK labRun 및 기존 II 입력 플래너/상주 네이티브 SendInput 사용. 호출 당시 전경 HWND/PID/TID 저장, 일회성 선택 및 페이지/장치 검사, 입력 직전 같은 전경 티켓 확인(불일치·자체 창·미확인 시 전송 금지), 강제 활성화 없음. 다른 단축키·상용구·일반 UI/USB/Fusion/Touch/마퀴 변경 없음. 전경 검사와 SendInput 사이 OS 스케줄링 경합 및 실제 ESC 등록/표시 순서는 실기 확인 필요. CI 비활성 창 Escape 소유/정리 및 native validation-mode 대상 일치/불일치 검증 추가. 상용구와 자동 인식 보류. 빌드 및 실기 미확인. 공식 API: https://www.electronjs.org/docs/latest/api/browser-window/ ; https://www.electronjs.org/docs/latest/api/global-shortcut ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid .
 
 추가 자동 시험: 모의 HID의 실제 저장 POP→선택→SDK→단축키 전송 요청 1회 검증; CI에서는 전경 조회와 OS 입력만 대역으로 치환하며 실제 키 주입은 하지 않는다.
+
+## 0.3.160 사용자 실기 합격
+기준 f0849f9df6ebaf30655b4d0c3afb1243479b7025, Windows 48762692579 / POP Lab 48762692568 / Action Dispatch 48762692577 모두 success, EXE artifact 16511753892 확인. 사용자 시험 방법/결과/비고: 전면 표시/성공/없음; 드래그/성공/없음; ESC/성공/없음; Ctrl+A/성공/없음; Ctrl+C/성공/없음; Ctrl+V/성공/없음; 마우스 선택/성공/없음; 전경 변경/성공/입력 안 됨; 노브 복원/성공/없음; 기존 실행/성공/없음. 10/10 합격. 외부 PI 실기 미검증 유지.
+
+## 0.3.161 — 6-4 상용구 입력 사용자 승인
+기존 상용구의 직접 입력, 클립보드에 추가(붙여넣기), Enter 추가, 최대 2048 UTF-16 코드 단위 유지. POP 저장 액션의 기존 SDK labRun 및 일회성 검증 후 기존 입력 계획 사용. 호출 전경 티켓과 동일한 HWND/PID/TID에서만 네이티브 전송; 클립보드 방식은 같은 FIFO 항목에서 사전 전경 확인→취소 검사→기존 Electron 클립보드 쓰기→네이티브 재확인·붙여넣기. 사전 검사 이후 아주 짧은 창 변경 시 붙여넣기는 차단되나 클립보드 내용은 변경될 수 있음. 일반 액션 입력·native C#·UI·POP 창/노브·단축키·USB·기타 보호 모듈은 변경하지 않음. 자동 검증 후보: FIFO 선점/대상 불일치/취소 시 클립보드 미변경, Unicode/Enter 및 두 모드 SDK 경로. 실제 Windows 입력은 사용자 실기 별도. 자동 앱 인식 제외. 빌드 미확인.

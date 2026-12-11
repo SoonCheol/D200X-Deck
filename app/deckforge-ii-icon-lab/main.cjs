@@ -680,20 +680,23 @@ app.whenReady().then(async()=>{
   if(current?.token!==token||current.knob!==knob)return false;
   if(!Number.isSafeInteger(current.revision)||current.revision<1)return false;
   let foreground=null;
-  if(current.hasHotkey===true)try{foreground=await windowsAction.capturePopForeground();}catch(error){log('pop-foreground-unavailable',{message:String(error.message||error)});}
+  if(current.hasHotkey===true||current.hasText===true)try{foreground=await windowsAction.capturePopForeground();}catch(error){log('pop-foreground-unavailable',{message:String(error.message||error)});}
   // Do not direct POP shortcuts to DeckForge's own windows or an unknown target.
   if(typeof foreground!=='string'||foreground.split(':')[1]===String(process.pid))foreground=null;
   return popTest.open(16+knob,token,current.slots,async(selected,valid)=>{
    const s=deviceHost.status();
    if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed()||!s.connected||s.paused||s.inputSuspended)return false;
    const result=await win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
-   if(result?.kind!=='pop-hotkey')return result;
-   const report=ok=>{if(!quitting&&win&&!win.isDestroyed()&&!win.webContents.isDestroyed())void win.webContents.executeJavaScript('window.IIPopHotkeyResult?.('+JSON.stringify(current.revision)+','+ok+')').catch(()=>{});};
+   if(result?.kind!=='pop-hotkey'&&result?.kind!=='pop-text')return result;
+   const isText=result.kind==='pop-text',eventName=isText?'pop-text-result':'pop-hotkey-result',callback=isText?'IIPopTextResult':'IIPopHotkeyResult';
+   const report=ok=>{if(!quitting&&win&&!win.isDestroyed()&&!win.webContents.isDestroyed())void win.webContents.executeJavaScript('window.'+callback+'?.('+JSON.stringify(current.revision)+','+ok+')').catch(()=>{});};
+   const before=()=>{if(!valid()||quitting)throw Error('POP 선택이 취소되었습니다.');};
    try{
     if(!valid()||quitting||!foreground)throw Error('POP 호출 대상 창이 없습니다.');
-    await windowsAction.sendPopHotkey(result.keys,foreground,()=>{if(!valid()||quitting)throw Error('POP 선택이 취소되었습니다.');});
-    log('pop-hotkey-result',{slot,selection:selected,ok:true});report(true);return true;
-   }catch(error){log('pop-hotkey-result',{slot,selection:selected,ok:false,message:String(error.message||error)});report(false);return false;}
+    const sent=isText?await windowsAction.sendPopText(result.text,result.enter,result.mode,foreground,before):await windowsAction.sendPopHotkey(result.keys,foreground,before);
+    if(sent!==true)throw Error('POP 입력 실행 실패');
+    log(eventName,{slot,selection:selected,ok:true});report(true);return true;
+   }catch(error){log(eventName,{slot,selection:selected,ok:false,message:String(error.message||error)});report(false);return false;}
   });
  });
  ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
@@ -1760,6 +1763,24 @@ app.whenReady().then(async()=>{
      assert.equal(await run("state.selected"),4);
      console.log('II_POP_HOTKEY_DISPATCH_OK: saved hotkey, physical POP, real SDK, one guarded request; OS injection mocked');
     }finally{windowsAction.capturePopForeground=capture;windowsAction.sendPopHotkey=send;}
+    const sendText=windowsAction.sendPopText,textForwarded=[];
+    try{
+     windowsAction.capturePopForeground=async()=>ticket;
+     windowsAction.sendPopText=async(text,enter,mode,target,before)=>{before();textForwarded.push({text,enter,mode,target});return true;};
+     for(const [mode,enter] of [['typing',false],['clipboard',true]]){
+      const count=textForwarded.length;
+      await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('text');a.settings.popKnob=1;b.settings.body='한글 ABC';b.settings.mode="+JSON.stringify(mode)+";b.settings.enter="+enter+";a.settings.popSlots[0]=b;currentPage()[5]=a;persist(false);render();})()");
+      await until("!window.D200XPageEntryPending()&&window.iiUpdateSafe()");
+      fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+      for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
+      assert(popTest.window?.isVisible(),'POP text menu did not open');
+      fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
+      for(let i=0;i<100&&textForwarded.length===count;i++)await new Promise(r=>setTimeout(r,100));
+      assert.deepEqual(textForwarded[count],{text:'한글 ABC',enter,mode,target:ticket});assert(!popTest.window);
+     }
+     assert.equal(textForwarded.length,2);
+     console.log('II_POP_TEXT_DISPATCH_OK: saved Unicode text, typing and clipboard/Enter, real SDK, guarded requests; OS injection mocked');
+    }finally{windowsAction.capturePopForeground=capture;windowsAction.sendPopText=sendText;}
    }finally{popTest.cancel('ci-pop-cleanup');await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(popSaved)+"));inspectorSession=null;persist();render();true;");}
    // One physical Logic key, with independently configured GET targets.
    const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});
