@@ -2269,6 +2269,12 @@ app.whenReady().then(async()=>{
       assert(pi,'Original settings inspector missing');
       try{
        let ready=false;for(let i=0;i<80&&!ready;i++){ready=await pi.webContents.executeJavaScript("!!document.getElementById('save')&&!document.getElementById('save').disabled");if(!ready)await new Promise(r=>setTimeout(r,50));}
+       if(!ready){
+        // Diagnose the original fixture without changing the host, original SDK,
+        // readiness deadline or required successful save.
+        const detail=await pi.webContents.executeJavaScript(`(()=>{const sdk=typeof $UD==='undefined'?null:$UD;return {documentReady:document.readyState,visibility:document.visibilityState,status:document.getElementById('status')?.textContent||null,savePresent:!!document.getElementById('save'),saveDisabled:document.getElementById('save')?.disabled??null,sdkPresent:!!sdk,socketState:sdk?.websocket?.readyState??null,portMatches:sdk?String(sdk.port)===new URL(location.href).searchParams.get('port'):null,keyMatches:sdk?sdk.key===new URL(location.href).searchParams.get('key'):null,instanceMatches:sdk?sdk.actionid===new URL(location.href).searchParams.get('actionid'):null};})()`);
+        console.error('EXTERNAL_PI_READINESS_DIAGNOSTIC:',JSON.stringify({phase:label==='Source latest'?'source':'copy',...detail}));
+       }
        assert(ready,'Original settings inspector not ready');
        await pi.webContents.executeJavaScript("document.getElementById('label').value="+JSON.stringify(label)+";document.getElementById('save').click();true;");
        let saved=false;for(let i=0;i<80&&!saved;i++){saved=externalRuntime.readSettings([descriptor(id)])[0].label===label;if(!saved)await new Promise(r=>setTimeout(r,50));}
