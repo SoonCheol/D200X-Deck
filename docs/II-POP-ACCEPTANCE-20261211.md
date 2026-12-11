@@ -138,3 +138,9 @@ Windows 48892170671 / Action Dispatch 48892170732 completed/success, 기준 ceb0
 
 ## 0.3.164 — POP Fusion 명령 연결
 기존 Fusion 명령 검색 필드(IIFusion.fields), 기존 카탈로그, 아이콘 공급자, 원래 Fusion 실행 호스트를 POP에 연결한다. 일반 Fusion 매니저/드래그/애드인/설정/카탈로그 원본 및 일반 Fusion 실행 경로 미변경. POP 슬롯 허용 목록에 fusion-command, 저장 commandId/name/tooltip, 아이콘 조회 및 기존 사용자 지정 그림/제목 유지. 기존 SDK labRun 후 선택된 commandId 동일성 확인. 메인에서 기존 readDiscovery의 PID와 호출 당시 전경 PID 일치, fusion.query의 정확 ID 및 registered, 실행 직전 전경 티켓/발견 PID·포트/선택 유효성 확인 후 기존 fusion.run 호출. 기존 호스트의 내부 health/command 요청 사이 경쟁 조건은 남으므로 실기 확인 필요. 불일치/오프라인/미등록은 실행 금지, 자동 설정/실행 없음. 등록은 기존 검색 필드를 사용하는 POP 하위 속성창; 기존 외부 매니저 직접 드래그 연결은 별도. CI mock HID→저장 앱별 POP→SDK→기존 Fusion 호스트 성공 및 PID 불일치 차단; 실제 Fusion/Windows/D200X 실기와 빌드는 미확인.
+
+## 0.3.164 빌드 및 다음 단계 승인
+Windows 48897313393 / Action Dispatch 48897313388 completed/success, 기준 246f9f5327065cc2c1ba86c21c805ce816f4af28. 0.3.162~164 실기 미검증 유지, 사용자 다음 단계 진행 승인.
+
+## 0.3.165 — POP Fusion 매니저 직접 등록
+기존 II Fusion 내장 매니저/드래그 payload/명령 카드 클릭 경로를 그대로 사용. POP 헤더 Fusion 버튼으로 동일 패널 열기/닫기. POP 전용 소유권을 현재 편집 초안·페이지·세션으로 제한, 기존 비모달 POP만 패널 숨김 예외이며 기타 모달/아이콘 창은 기존 차단. 카드 클릭은 선택 슬롯, 드래그는 놓은 슬롯에 ID/이름 등록. 기존 아이콘 ID 조회, 중복 동일 명령 유지, 교체 확인, 공통/앱별 초안 및 적용/취소 유지. POP 종료 시 패널 닫기·폭 복원, 늦은 클릭/대상 변경 거부. 일반 Fusion 매니저/호스트/애드인/카탈로그/드래그 원본은 수정하지 않고 II POP 연결과 패널 라우팅만 변경. 자동 시험 후보: 실제 매니저 카드 클릭, 합성 cross-view 드래그 payload, 저장 전 격리/취소/늦은 클릭 차단. 실제 Windows cross-view 마우스 드래그 및 화면 크기 실기 별도. Windows 빌드·실기 미확인.

@@ -165,6 +165,9 @@ change('editor.js',s=>{
  s=replace(s,'  // Device image sync is independent from the committed SDK configuration.\n  scheduleSdkSync();','  // Device image sync is independent from the committed SDK configuration.\n  scheduleSdkSync();window.scheduleDeckSync?.(0);');
  s=replace(s,"  const save=createInspectorCommand('저장',saveInspector,'inspector-save',!inspectorSession?.dirty);","  const save=createInspectorCommand('저장',()=>{saveInspector();if(!inspectorSession?.dirty&&window.IIFusion.panelOpen())void window.IIFusion.close().catch(e=>window.d200xActionStatus(String(e.message||e)));},'inspector-save',!inspectorSession?.dirty);");
  s=replace(s,"   last='';\n   if(open){observer.observe","   last='';updateInspectorSaveButtons();\n   if(open){observer.observe");
+ // POP can coexist with the manager only while its exact nonmodal editor owns the panel.
+ s=replace(s,"const blocked=[...document.querySelectorAll(overlaySelector)].some(node=>{","const blocked=[...document.querySelectorAll(overlaySelector)].some(node=>{\n     if(window.IIPopFusionPanelOwnsDialog?.(node))return false;");
+ s=replace(s,"open=value===true;panel.hidden=!open;app.classList.toggle('fusion-inline-open',open);","open=value===true;panel.hidden=!open;app.classList.toggle('fusion-inline-open',open);if(!open)window.IIPopFusionPanelClosed?.();");
  s=replace(s,"$('fusion-inline-close').addEventListener('click',()=>window.deckBridge?.closeFusionManager?.()","$('fusion-inline-close').addEventListener('click',()=>window.IIFusion.close()");
  s=replace(s,"function renderInspector(){\n  beginInspectorSession();","function renderInspector(){\n  beginInspectorSession();window.IIFusion.syncTarget();");
  s=replace(s,"    setPressSlot(state.selected,activePressTab,newAction(id),true);","    if(setPressSlot(state.selected,activePressTab,newAction(id),true)&&id==='fusion-command')window.iconLabConfigureIntegration(id,state.selected);");

@@ -417,8 +417,13 @@ function popSlotArtwork(item,host){
  void popSlotFrame(item).then(frame=>{if(img.isConnected&&frame)img.src=frame;}).catch(error=>status('POP 미리보기 실패: '+String(error.message||error)));
 }
 // POP-only edit context. The real LCD action and profile remain unchanged until confirm.
-let popInline=null;
+let popInline=null,popFusionOwner=null;
 const popEditors=new WeakMap();
+// The native Fusion manager belongs to this exact POP draft, never an LCD action.
+window.IIPopFusionPanelActive=()=>!!popFusionOwner&&popInline===popFusionOwner&&window.IIPopInspectorActive()&&scope()===popFusionOwner.scope&&inspectorTargetCurrent(popFusionOwner.session,popFusionOwner.item);
+window.IIPopFusionPanelOwnsDialog=node=>window.IIPopFusionPanelActive()&&node===popFusionOwner.dialog;
+window.IIPopFusionPanelClosed=()=>{const owner=popFusionOwner;popFusionOwner=null;owner?.editor.setFusionPanel(false);};
+window.IIPopFusionInsert=cmd=>window.IIPopFusionPanelActive()?popFusionOwner.editor.insertFusion(cmd):false;
 window.IIPopInspectorActive=()=>!!popInline&&!popInline.committing&&popInline.dialog.open;
 window.IIPopInspectorItem=()=>window.IIPopInspectorActive()?popInline.editor.item():null;
 window.IIPopDraftChanged=()=>{
@@ -480,6 +485,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
  const observer=new ResizeObserver(fit);
  const restore=(redraw=true)=>{
   if(popInline!==session)return;
+  if(popFusionOwner===session){window.IIPopFusionPanelClosed();void window.deckBridge.closeFusionManager('pop').catch(error=>status(String(error.message||error)));}
   popInline=null;editor.dismissMenu();observer.disconnect();canvas.removeEventListener('scroll',fit);
   for(const [node,inert] of locked)node.inert=inert;
   canvas.classList.remove('ii-pop-editing');
@@ -528,7 +534,19 @@ function renderPopSlots(fields,draft){
   window.addEventListener('resize',dismissMenu,{signal});
  };
  const redrawInspector=()=>{if(window.IIPopInspectorActive()&&popInline.editor===controller)renderInspector();};
- const actionMime='application/x-d200x-action',slotMime='application/x-deckforge-pop-slot';
+ const actionMime='application/x-d200x-action',slotMime='application/x-deckforge-pop-slot',fusionMime='application/x-deckforge-fusion-command';
+ const insertFusion=(cmd,index=selected)=>{
+  if(!alive()||!window.IIPopFusionPanelActive()||popInline.editor!==controller||document.querySelector('dialog[open]:modal')||!Number.isInteger(index)||index<0||index>=8)return false;
+  let command;try{command=window.DeckForgeFusionDrag.decode(window.DeckForgeFusionDrag.encode(cmd));}catch{return false;}
+  if(!command||command.id==='.'||command.id==='..')return false;
+  const list=slots(),prior=list[index];
+  if(prior?.type==='fusion-command'&&prior.settings?.commandId===command.id){selectSlot(index);return true;}
+  if(prior&&!window.confirm((index+1)+'번 명령을 교체하시겠습니까?'))return false;
+  if(!window.IIPopFusionPanelActive()||slots()!==list||list[index]!==prior)return false;
+  const item=DeckCore.createAction('fusion-command');item.settings.commandId=command.id;item.settings.commandName=command.name;item.title=command.name;
+  // Resolve artwork by command ID; never copy the manager's drag bitmap.
+  list[index]=item;dragSlot=null;selected=index;refresh();edit();redrawInspector();return true;
+ };
  const selectSlot=index=>{
   if(selected===index)return;
   selected=index;grid.querySelectorAll('[data-pop-slot]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.popSlot)===selected)));
@@ -544,10 +562,12 @@ function renderPopSlots(fields,draft){
   b.draggable=!!item;
   b.ondragstart=e=>{if(!item)return e.preventDefault();dragSlot=index;e.dataTransfer.setData(slotMime,String(index));e.dataTransfer.effectAllowed='move';};
   b.ondragend=()=>{dragSlot=null;grid.querySelectorAll('.ii-pop-drop').forEach(el=>el.classList.remove('ii-pop-drop'));};
-  b.ondragover=e=>{const types=Array.from(e.dataTransfer?.types||[]);if(types.includes(actionMime)||(dragSlot!==null&&types.includes(slotMime))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=dragSlot!==null?'move':'copy';b.classList.add('ii-pop-drop');}};
+  b.ondragover=e=>{const types=Array.from(e.dataTransfer?.types||[]);if(types.includes(actionMime)||(dragSlot!==null&&types.includes(slotMime))||(window.IIPopFusionPanelActive()&&(types.includes(fusionMime)||types.includes('text/plain')))){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect=dragSlot!==null?'move':'copy';b.classList.add('ii-pop-drop');}};
   b.ondragleave=()=>b.classList.remove('ii-pop-drop');
   b.ondrop=e=>{
    e.preventDefault();e.stopPropagation();b.classList.remove('ii-pop-drop');
+   const cmd=window.DeckForgeFusionDrag?.decode(e.dataTransfer.getData(fusionMime)||e.dataTransfer.getData('text/plain'));
+   if(cmd){insertFusion(cmd,index);return;}
    const id=e.dataTransfer.getData(actionMime);
    if(id){
     if(!DeckCore.POP_SLOT_TYPES.includes(id)){hint.textContent='지원하지 않는 액션';hint.hidden=false;return;}
@@ -615,7 +635,20 @@ function renderPopSlots(fields,draft){
   draft.settings.popApps=draft.settings.popApps.filter(x=>DeckCore.popAppKey(x.path)!==selectedApp);
   switchMenu('');
  };
- menuControls.append(automatic,menuSelect,add,remove);refreshMenus();
+ const fusionButton=document.createElement('button');fusionButton.type='button';fusionButton.textContent='Fusion';fusionButton.title='Fusion 명령 관리자 · 클릭 등록 또는 슬롯으로 드래그';fusionButton.id='ii-pop-fusion-manager';
+ const setFusionPanel=open=>{fusionButton.setAttribute('aria-pressed',String(open));};
+ setFusionPanel(false);
+ fusionButton.onclick=async()=>{
+  if(!alive()||!window.IIPopInspectorActive()||fusionButton.disabled)return;
+  const owner=popInline;
+  if(popFusionOwner===owner){window.IIPopFusionPanelClosed();try{await window.deckBridge.closeFusionManager('pop');}catch(error){status(String(error.message||error));}return;}
+  if(window.IIFusion.panelOpen()){status('기존 Fusion 명령 관리자를 먼저 닫으세요.');return;}
+  popFusionOwner=owner;setFusionPanel(true);fusionButton.disabled=true;
+  try{if(!await window.deckBridge.fusionManager('pop')&&popFusionOwner===owner)window.IIPopFusionPanelClosed();}
+  catch(error){if(popFusionOwner===owner)window.IIPopFusionPanelClosed();status(String(error.message||error));}
+  finally{fusionButton.disabled=false;}
+ };
+ menuControls.append(automatic,menuSelect,add,remove,fusionButton);refreshMenus();
  const mountChrome=dialog=>{
   const head=dialog.querySelector('.ii-action-title'),footer=dialog.querySelector(':scope > .inspector-save-bar'),knob=fields.querySelector('#ii-pop-knob')?.closest('label');
   if(!head||!footer||!knob)throw Error('POP 편집 헤더/하단 구성 누락');
@@ -626,7 +659,7 @@ function renderPopSlots(fields,draft){
   cancel.addEventListener('click',e=>{if(popInline?.dialog!==dialog)return;e.preventDefault();e.stopImmediatePropagation();popInline.close();},{capture:true});
   footer.prepend(detail);footer.classList.add('ii-pop-footer');
  };
- const controller={item:()=>slots()[selected]||null,refresh,editSettings,mountChrome,dismissMenu};
+ const controller={item:()=>slots()[selected]||null,refresh,editSettings,mountChrome,dismissMenu,insertFusion,setFusionPanel};
  popEditors.set(fields,controller);fields.append(wheelArea,detail);refresh();edit();
 }
 window.iconLabSpecialFields=(fields,draft)=>{
