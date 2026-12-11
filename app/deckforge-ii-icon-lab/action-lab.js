@@ -490,7 +490,10 @@ window.IIPopInlineOpen=(dialog,item)=>{
  try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();}catch(error){restore();dialog.remove();throw error;}
 };
 function renderPopSlots(fields,draft){
- draft.settings.popSlots=DeckCore.cleanAction(draft).settings.popSlots;
+ const cleaned=DeckCore.cleanAction(draft).settings;
+ draft.settings.popSlots=cleaned.popSlots;draft.settings.popApps=cleaned.popApps;draft.settings.popMode=cleaned.popMode;
+ let selectedApp='';
+ const slots=()=>draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp)?.slots||draft.settings.popSlots;
  const wheelArea=document.createElement('div');wheelArea.className='ii-pop-wheel-area';
  const grid=document.createElement('div');grid.className='ii-pop-slots';grid.setAttribute('aria-label','POP 명령 8개');
  wheelArea.append(grid);
@@ -505,13 +508,13 @@ function renderPopSlots(fields,draft){
  };
  const openSlotMenu=(event,index)=>{
   event.preventDefault();event.stopPropagation();dismissMenu();
-  if(!alive()||!draft.settings.popSlots[index])return;
+  if(!alive()||!slots()[index])return;
   selectSlot(index);
-  const item=draft.settings.popSlots[index],menu=document.createElement('div');menu.className='key-menu ii-pop-slot-menu';menu.setAttribute('role','menu');
+  const item=slots()[index],menu=document.createElement('div');menu.className='key-menu ii-pop-slot-menu';menu.setAttribute('role','menu');
   const remove=createInspectorCommand('삭제',()=>{
    dismissMenu();
-   if(!alive()||draft.settings.popSlots[index]!==item)return;
-   draft.settings.popSlots[index]=null;refresh();edit();redrawInspector();
+   if(!alive()||slots()[index]!==item)return;
+   slots()[index]=null;refresh();edit();redrawInspector();
   });remove.setAttribute('role','menuitem');menu.append(remove);
   document.body.append(menu);contextMenu=menu;const bounds=menu.getBoundingClientRect();
   menu.style.left=Math.max(0,Math.min(event.clientX,window.innerWidth-bounds.width))+'px';
@@ -527,7 +530,7 @@ function renderPopSlots(fields,draft){
   selected=index;grid.querySelectorAll('[data-pop-slot]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.popSlot)===selected)));
   edit();redrawInspector();
  };
- const refresh=()=>{dismissMenu();grid.replaceChildren(hub);draft.settings.popSlots.forEach((item,index)=>{
+ const refresh=()=>{dismissMenu();grid.replaceChildren(hub);slots().forEach((item,index)=>{
   const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);b.setAttribute('aria-label',(index+1)+'번 '+popSlotLabel(item));
   const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
   const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=item?String(index+1):(index+1)+'. 미등록';if(item)b.classList.add('ii-pop-slot-registered');b.append(art,name);
@@ -546,18 +549,18 @@ function renderPopSlots(fields,draft){
     if(!DeckCore.POP_SLOT_TYPES.includes(id)){hint.textContent='지원하지 않는 액션';hint.hidden=false;return;}
     if(item&&item.type===id){selected=index;refresh();edit();redrawInspector();return;}
     if(item&&!window.confirm((index+1)+'번 명령을 교체하시겠습니까?'))return;
-    draft.settings.popSlots[index]=DeckCore.createAction(id);
+    slots()[index]=DeckCore.createAction(id);
    }else if(dragSlot!==null&&e.dataTransfer.getData(slotMime)===String(dragSlot)&&dragSlot!==index){
-    [draft.settings.popSlots[dragSlot],draft.settings.popSlots[index]]=[draft.settings.popSlots[index],draft.settings.popSlots[dragSlot]];
+    [slots()[dragSlot],slots()[index]]=[slots()[index],slots()[dragSlot]];
    }else return;
    dragSlot=null;selected=index;refresh();edit();redrawInspector();
   };
   grid.append(b);
  });};
  const editSettings=()=>{
-  const index=selected,item=draft.settings.popSlots[index];if(!item||!alive()||document.querySelector('dialog.ordered-multi-dialog:modal'))return;
+  const index=selected,item=slots()[index];if(!item||!alive()||document.querySelector('dialog.ordered-multi-dialog:modal'))return;
   orderedMultiDialog(item,updated=>{
-   if(!alive()||draft.settings.popSlots[index]!==item)return;
+   if(!alive()||slots()[index]!==item)return;
    const previousKeys=item.settings?.keys;
    item.settings=updated.settings;
    if(item.type==='hotkey')iiApplyHotkeyTitle(item,previousKeys);
@@ -568,20 +571,57 @@ function renderPopSlots(fields,draft){
  const kind=document.createElement('span');kind.id='ii-pop-slot-type';
  detail.append(heading,kind,hint);
  const edit=()=>{
-  const item=draft.settings.popSlots[selected];
+  const item=slots()[selected];
   heading.textContent=(selected+1)+'번 슬롯';kind.textContent=item?(ACTIONS.get(item.type)?.label||item.type):'미등록';hint.hidden=true;
  };
+ // Only the POP header grows controls; the existing ring and inspector remain unchanged.
+ const menuControls=document.createElement('div');menuControls.className='ii-pop-menu-controls';
+ const automatic=document.createElement('label'),enabled=document.createElement('input');enabled.type='checkbox';enabled.id='ii-pop-automatic';enabled.checked=draft.settings.popMode==='foreground';
+ automatic.append(enabled,document.createTextNode(' 자동'));automatic.title='활성 프로그램에 따라 메뉴 자동 선택';
+ enabled.onchange=()=>{draft.settings.popMode=enabled.checked?'foreground':'fixed';};
+ const menuSelect=document.createElement('select');menuSelect.id='ii-pop-app-menu';menuSelect.setAttribute('aria-label','편집할 POP 메뉴');
+ const add=document.createElement('button');add.type='button';add.textContent='+';add.title='프로그램 EXE 등록';add.setAttribute('aria-label','프로그램 등록');
+ const remove=document.createElement('button');remove.type='button';remove.textContent='−';remove.title='선택한 프로그램 메뉴 삭제';remove.setAttribute('aria-label','프로그램 삭제');
+ const refreshMenus=()=>{
+  menuSelect.replaceChildren(new Option('공통 메뉴',''));
+  for(const entry of draft.settings.popApps){const option=new Option(entry.path.split('\\').pop(),DeckCore.popAppKey(entry.path));option.title=entry.path;menuSelect.add(option);}
+  menuSelect.value=selectedApp;menuSelect.title=draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp)?.path||'공통 메뉴';remove.disabled=!selectedApp;
+  enabled.checked=draft.settings.popMode==='foreground';
+ };
+ const switchMenu=key=>{dismissMenu();dragSlot=null;selectedApp=key;selected=0;refreshMenus();refresh();edit();redrawInspector();};
+ menuSelect.onchange=()=>switchMenu(menuSelect.value);
+ add.onclick=async()=>{
+  if(!alive()||add.disabled)return;
+  add.disabled=true;
+  try{
+   const file=await window.deckBridge.choosePath('pop-app');
+   if(!alive()||!file)return;
+   const key=DeckCore.popAppKey(file);
+   if(!key){hint.textContent='EXE 절대 경로를 선택하세요.';hint.hidden=false;return;}
+   if(!draft.settings.popApps.some(x=>DeckCore.popAppKey(x.path)===key)){
+    draft.settings.popApps.push({path:file,slots:Array(8).fill(null)});draft.settings.popMode='foreground';
+   }
+   switchMenu(key);
+  }catch(error){if(alive()){hint.textContent='프로그램 등록 실패';hint.hidden=false;}}
+  finally{add.disabled=false;}
+ };
+ remove.onclick=()=>{
+  if(!selectedApp||!alive()||!window.confirm('선택한 프로그램 메뉴를 삭제하시겠습니까?'))return;
+  draft.settings.popApps=draft.settings.popApps.filter(x=>DeckCore.popAppKey(x.path)!==selectedApp);
+  switchMenu('');
+ };
+ menuControls.append(automatic,menuSelect,add,remove);refreshMenus();
  const mountChrome=dialog=>{
   const head=dialog.querySelector('.ii-action-title'),footer=dialog.querySelector(':scope > .inspector-save-bar'),knob=fields.querySelector('#ii-pop-knob')?.closest('label');
   if(!head||!footer||!knob)throw Error('POP 편집 헤더/하단 구성 누락');
   // Use the same header and existing confirm/cancel handlers; only relocate POP controls.
-  head.querySelector('button[aria-label="닫기"]')?.remove();head.append(knob);
+  head.querySelector('button[aria-label="닫기"]')?.remove();head.append(menuControls,knob);
   const cancel=[...footer.children].find(b=>b.tagName==='BUTTON'&&b.textContent==='취소');
   if(!cancel)throw Error('POP 취소 버튼 누락');
   cancel.addEventListener('click',e=>{if(popInline?.dialog!==dialog)return;e.preventDefault();e.stopImmediatePropagation();popInline.close();},{capture:true});
   footer.prepend(detail);footer.classList.add('ii-pop-footer');
  };
- const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings,mountChrome,dismissMenu};
+ const controller={item:()=>slots()[selected]||null,refresh,editSettings,mountChrome,dismissMenu};
  popEditors.set(fields,controller);fields.append(wheelArea,detail);refresh();edit();
 }
 window.iconLabSpecialFields=(fields,draft)=>{
@@ -842,17 +882,17 @@ window.IIPopTriggerSnapshot=index=>{
  const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
  return {token,knob:root.settings.popKnob,slots};
 };
-window.IIPopDisplaySnapshot=async index=>{
+window.IIPopDisplaySnapshot=async (index,appPath=null)=>{
  const initial=window.IIPopTriggerSnapshot(index);
  if(!initial)return null;
  const root=DeckCore.visibleActions(state)[index],signature=JSON.stringify(root);
- const items=DeckCore.cleanAction(root).settings.popSlots;
- const slots=await Promise.all(items.map(async(item,i)=>item?{...initial.slots[i],image:await popSlotFrame(item)}:null));
+ const {items,matched}=DeckCore.selectPopMenu(root,appPath);
+ const slots=await Promise.all(items.map(async item=>item?{title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:await popSlotFrame(item)}:null));
  const current=window.IIPopTriggerSnapshot(index);
  if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
  const revision=++popSelectionSerial;
- popSelection={revision,index,token:current.token,knob:current.knob,root,signature,generation:physicalGeneration};
- return {...current,slots,revision,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text')};
+ popSelection={revision,index,token:current.token,knob:current.knob,root,signature,items,generation:physicalGeneration};
+ return {...current,slots,revision,matched,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text')};
 };
 window.IIPopHotkeyResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 단축키 실행 완료':'POP 단축키 실행 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
 window.IIPopTextResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 상용구 입력 완료':'POP 상용구 입력 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
@@ -862,7 +902,7 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  popSelection=null; // Consume exactly once, even on a rejected selection.
  const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&DeckCore.visibleActions(state)[index]===captured.root&&JSON.stringify(captured.root)===captured.signature&&pressEnabled(captured.root,'single');
  if(!window.iiUpdateSafe?.()||!target())return false;
- const action=DeckCore.cleanAction(captured.root).settings.popSlots[selected];
+ const action=captured.items[selected];
  if(!action)return false;
  if(!popExecutionTypes.has(action.type)){status('POP: 지원하지 않는 액션입니다.');return false;}
  const settings=clone(action.settings||{});

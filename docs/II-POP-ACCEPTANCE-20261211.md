@@ -126,3 +126,9 @@ Windows 48756015501 success, SHA 180a34fce9ae060f87a80e59ec89d02978bbccbb, EXE a
 
 ## 0.3.162 — 7-1 활성 프로그램 인식 기반
 사용자 다음 단계 진행 승인. 기존 II 네이티브 상주 입력 작업자에 읽기 전용 I|ticket 요청 추가. POP 호출 시 표시 렌더 전 전경 HWND/PID/TID를 조회하고 일치 시 PROCESS_QUERY_LIMITED_INFORMATION(0x1000) 및 QueryFullProcessImageNameW(Win32 경로, Unicode)로 전체 이미지 경로 획득, 조회 후 동일 티켓 재확인 및 핸들 해제. 권한/전경 변경/실패/자체 프로세스는 미인식으로 처리하고 고정 메뉴 유지. UTF-16LE Base64 FIFO 응답; 잘못된 경로 거부. 로그 pop-app-context에는 실행 파일명/인식 여부만 기록하며 전체 경로를 저장하지 않는다. 기존 G 입력 보호, SDK 호출, UI, 데이터 스키마, 노브 복원, Smart Profile, USB/HID, Fusion/Touch/와이드/마퀴 유지. 자동 메뉴 매칭·등록은 후속 7-2. 공식 API: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew ; https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid . 자동 시험 후보: Unicode 이미지, 실패/상대 경로/불일치, FIFO, 모의 HID 성공 및 미인식 고정 메뉴·입력 회귀. 실제 전경 프로그램·패키지 앱·관리자 권한 식별은 실기 별도. 빌드·실기 미확인.
+
+## 0.3.162 빌드 및 사용자 다음 단계 승인
+Windows 48776381534 / Action Dispatch 48776381536 completed/success, 기준 2005e50424bca123274288db4462e4ed97bb0704. 사용자가 현재 실기 시험 불가로 다음 단계 진행을 명시 승인함. 실기 미검증 상태 유지.
+
+## 0.3.163 — 7-2 프로그램별 POP 메뉴 등록·자동 선택
+기존 공통 popSlots 유지, 선택적 popMode(fixed/foreground)와 popApps(EXE 절대경로/독립 8슬롯) 추가. 기존 프로필 fixed, 새 프로그램 등록 시 자동 인식 활성화, 사용자가 체크 해제하면 고정 메뉴. 동일 경로 중복 제거, Windows 경로 대소문자/슬래시 정규화, basename 추측 없음. 등록/삭제/편집 대상 선택만 POP 헤더에 추가, 기존 원형 및 공통 하단 속성/적용·확인·취소 경로 유지. 메인에서 인식한 경로로 표시/실행 동일 스냅샷, 미등록·인식 실패 공통, 열린 메뉴 실시간 변경 없음. 매칭 메뉴 선택 전 전경 티켓 재확인, 기존 단축키·텍스트 native guard 유지. 앱별 데이터 저장은 기존 프로필 경로. 새 Fusion 실행·외부 플러그인·Smart Profile 변경 없음. 자동 시험 후보: 구형 데이터, 중복/상대 경로, nested 거부, 매칭/다른 경로 fallback/fixed, mock HID와 app-specific hotkey. Windows 빌드·실기 미확인. EXE 파일 직접 등록만 지원하며 패키지 앱 ID·경로 alias 해석은 별도.

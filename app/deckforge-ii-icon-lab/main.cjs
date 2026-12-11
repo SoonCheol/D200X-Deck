@@ -555,7 +555,7 @@ app.whenReady().then(async()=>{
  handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
  handler('choose-path',async kind=>{
   if(selfTest&&kind==='app'&&selfTestProgramPath)return selfTestProgramPath;
-  const filters=kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
+  const filters=kind==='pop-app'?[{name:'프로그램 EXE',extensions:['exe']}]:kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
   return pick(filters,kind==='folder'?['openDirectory']:['openFile']);
  });
  handler('native-drop-start',(id,rects,meta)=>{
@@ -684,14 +684,16 @@ app.whenReady().then(async()=>{
   if(typeof foreground!=='string'||foreground.split(':')[1]===String(process.pid))foreground=null;
   if(foreground)try{appPath=await windowsAction.readPopForegroundApp(foreground);}catch(error){log('pop-app-context-unavailable');}
   if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return false;
-  const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+')');
+  const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+','+JSON.stringify(appPath)+')');
   if(current?.token!==token||current.knob!==knob)return false;
   if(!Number.isSafeInteger(current.revision)||current.revision<1)return false;
-  // For 7-1 only: keep the full image path in memory, never in the log.
-  log('pop-app-context',{slot,recognized:!!appPath,app:appPath?path.win32.basename(appPath):null});
+  // Never persist the full path to the diagnostic log.
+  log('pop-app-context',{slot,recognized:!!appPath,app:appPath?path.win32.basename(appPath):null,matched:current.matched===true});
   return popTest.open(16+knob,token,current.slots,async(selected,valid)=>{
    const s=deviceHost.status();
    if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed()||!s.connected||s.paused||s.inputSuspended)return false;
+   // An app-specific menu is bound to the original foreground window even for non-key actions.
+   if(current.matched===true){try{if(!foreground||await windowsAction.capturePopForeground()!==foreground||!valid())return false;}catch{return false;}}
    const result=await win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
    if(result?.kind!=='pop-hotkey'&&result?.kind!=='pop-text')return result;
    const isText=result.kind==='pop-text',eventName=isText?'pop-text-result':'pop-hotkey-result',callback=isText?'IIPopTextResult':'IIPopHotkeyResult';
@@ -745,6 +747,8 @@ app.whenReady().then(async()=>{
    const popCommit=await run(`(async()=>{const saved=clone(state),session=inspectorSession,tab=activePressTab,readStored=()=>typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():{ok:true,state:JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')},stored=readStored(),raw=localStorage.getItem(STORAGE_KEY),backup=localStorage.getItem(STORAGE_KEY+'-pre-profiles-backup'),pending=backupPending;try{state.selected=0;activePressTab='single';const root=DeckCore.createAction('pop-menu');root.settings.popKnob=1;root.settings.popSlots[0]=DeckCore.createAction('hotkey');root.settings.popSlots[1]=DeckCore.createAction('text');currentPage()[0]=root;inspectorSession=null;render();document.querySelector('#ii-action-settings').click();const d=document.querySelector('dialog.ii-pop-inline[open]'),knob=d.querySelector('#ii-pop-knob'),press=label=>[...d.querySelectorAll(':scope>.ii-pop-footer>button')].find(b=>b.textContent===label).click(),setKnob=n=>{knob.value=String(n);knob.dispatchEvent(new Event('change',{bubbles:true}));},remove=n=>{d.querySelector('[data-pop-slot="'+n+'"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:100}));const menu=document.querySelector('.ii-pop-slot-menu');if(!menu)throw Error('POP slot context menu missing');menu.querySelector('button').click();};setKnob(2);remove(0);const draftOnly=root.settings.popSlots[0]?.type==='hotkey';press('적용');const applied=d.open&&window.IIPopInspectorActive()&&root.settings.popKnob===2&&root.settings.popSlots[0]===null&&!inspectorSession?.dirty;const disk=readStored(),onDisk=disk.ok&&disk.state?DeckCore.visibleActions(DeckCore.migrateState(disk.state))[0]:null;const persisted=disk.ok&&onDisk?.settings.popKnob===2&&onDisk.settings.popSlots[0]===null;setKnob(3);remove(1);const independent=root.settings.popKnob===2&&root.settings.popSlots[1]?.type==='text';press('취소');window.IIPopInlineValidate();const cancelled=!d.open&&!window.IIPopInspectorActive()&&!document.querySelector('#inspector.ii-pop-slot-inspector')&&root.settings.popKnob===2&&root.settings.popSlots[1]?.type==='text';document.querySelector('#ii-action-settings').click();const again=document.querySelector('dialog.ii-pop-inline[open]');if(!again)throw Error('POP reopen after cancel failed: '+JSON.stringify({draftOnly,applied,persisted,independent,cancelled,active:window.IIPopInspectorActive(),dirty:inspectorSession?.dirty}));const k=again.querySelector('#ii-pop-knob');k.value='3';k.dispatchEvent(new Event('change',{bubbles:true}));[...again.querySelectorAll(':scope>.ii-pop-footer>button')].find(b=>b.textContent==='적용').click();k.value='1';k.dispatchEvent(new Event('change',{bubbles:true}));[...again.querySelectorAll(':scope>.ii-pop-footer>button')].find(b=>b.textContent==='확인').click();const confirmed=!again.open&&root.settings.popKnob===1&&!inspectorSession?.dirty;return {draftOnly,applied,persisted,independent,cancelled,confirmed};}finally{document.querySelector('dialog.ii-pop-inline[open]')?.close();window.IIPopInlineValidate();state=saved;inspectorSession=session;activePressTab=tab;if(typeof window.deckBridge?.writeProfile==='function'){if(stored?.ok&&stored.state)window.deckBridge.writeProfile(stored.state);}else{for(const [key,value] of [[STORAGE_KEY,raw],[STORAGE_KEY+'-pre-profiles-backup',backup]]){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}backupPending=pending;}render();}})()`);
    assert.deepEqual(popCommit,{draftOnly:true,applied:true,persisted:true,independent:true,cancelled:true,confirmed:true});
    console.log('II_POP_APPLY_CANCEL_OK: context-menu delete, applied profile storage, detached draft, cancel since last apply, repeated apply and confirm');
+   const menus=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),common=DeckCore.createAction('text'),specific=DeckCore.createAction('hotkey'),path='C:/CI/한글.exe';a.settings.popSlots[0]=common;a.settings.popMode='foreground';a.settings.popApps=[{path,slots:[specific,DeckCore.createAction('pop-menu')]},{path:'c:/ci/한글.EXE',slots:[common]},{path:'relative.exe',slots:[common]}];const saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(a))),matched=DeckCore.selectPopMenu(saved,'c:/ci/한글.EXE'),fallback=DeckCore.selectPopMenu(saved,'D:/CI/한글.exe');const registered=saved.settings.popApps.length;const fixed=DeckCore.selectPopMenu({...saved,settings:{...saved.settings,popMode:'fixed'}},path);return {registered,matched:matched.matched,type:matched.items[0].type,invalid:matched.items[1],fallback:fallback.items[0].type,fixed:fixed.items[0].type,old:DeckCore.cleanAction({type:'pop-menu',settings:{popKnob:1}}).settings.popMode};})()`);
+   assert.deepEqual(menus,{registered:1,matched:true,type:'hotkey',invalid:null,fallback:'text',fixed:'text',old:'fixed'});
    console.log('II_POP_SLOT_EDITOR_OK: eight slots, drag assignment and movement, original wheel size within available space, shared inspector draft, common bitmap and cancellation');
   }
   {
@@ -1759,13 +1763,13 @@ app.whenReady().then(async()=>{
      windowsAction.capturePopForeground=async()=>ticket;
      windowsAction.readPopForegroundApp=async target=>{assert.equal(target,ticket);return 'C:\\CI\\한글.exe';};
      windowsAction.sendPopHotkey=async(keys,target,before)=>{before();forwarded.push({keys,target});return true;};
-     await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('hotkey');a.settings.popKnob=1;b.settings.keys='Ctrl+C';a.settings.popSlots[0]=b;currentPage()[5]=a;persist(false);render();})()");
+     await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('hotkey');a.settings.popKnob=1;b.settings.keys='Ctrl+C';a.settings.popMode='foreground';a.settings.popSlots[0]=DeckCore.createAction('text');a.settings.popApps=[{path:'C:/CI/한글.exe',slots:[b]}];currentPage()[5]=a;persist(false);render();})()");
      await until("!window.D200XPageEntryPending()&&window.iiUpdateSafe()");
      fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
      for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
      assert(popTest.window?.isVisible(),'POP hotkey menu did not open');
      const context=fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).reverse().find(x=>x.kind==='pop-app-context');
-     assert.equal(context?.recognized,true);assert.equal(context?.app,'한글.exe');assert(!Object.hasOwn(context,'path'));
+     assert.equal(context?.recognized,true);assert.equal(context?.app,'한글.exe');assert.equal(context?.matched,true);assert(!Object.hasOwn(context,'path'));
      fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
      for(let i=0;i<100&&!forwarded.length;i++)await new Promise(r=>setTimeout(r,100));
      assert.deepEqual(forwarded,[{keys:'Ctrl+C',target:ticket}]);assert(!popTest.window);
@@ -1785,7 +1789,7 @@ app.whenReady().then(async()=>{
       for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
       assert(popTest.window?.isVisible(),'POP text menu did not open');
       const context=fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).reverse().find(x=>x.kind==='pop-app-context');
-      assert.equal(context?.recognized,false);assert.equal(context?.app,null);
+      assert.equal(context?.recognized,false);assert.equal(context?.app,null);assert.equal(context?.matched,false);
       fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
       for(let i=0;i<100&&textForwarded.length===count;i++)await new Promise(r=>setTimeout(r,100));
       assert.deepEqual(textForwarded[count],{text:'한글 ABC',enter,mode,target:ticket});assert(!popTest.window);
