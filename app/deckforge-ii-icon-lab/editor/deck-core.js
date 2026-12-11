@@ -270,7 +270,7 @@
     'screenshot','clipboard-edit','window-state','window-monitor','explorer-open',
     'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test','pop-menu'];
   const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];
-  const POP_SLOT_TYPES=Object.freeze(['hotkey','file-open','folder-shortcut','open-app','website','text','media']);
+  const POP_SLOT_TYPES=Object.freeze(['hotkey','file-open','folder-shortcut','open-app','website','text','media','fusion-command']);
   const DEFAULTS={
     'audio-play':{file:'',mode:'play-stop',fade:'none',fadeDuration:2,volume:50,output:'default'},
     'audio-stop':{},timer:{seconds:30,sound:'connect',soundFile:'',soundVolume:100},

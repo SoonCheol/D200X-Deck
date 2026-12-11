@@ -132,3 +132,9 @@ Windows 48776381534 / Action Dispatch 48776381536 completed/success, 기준 2005
 
 ## 0.3.163 — 7-2 프로그램별 POP 메뉴 등록·자동 선택
 기존 공통 popSlots 유지, 선택적 popMode(fixed/foreground)와 popApps(EXE 절대경로/독립 8슬롯) 추가. 기존 프로필 fixed, 새 프로그램 등록 시 자동 인식 활성화, 사용자가 체크 해제하면 고정 메뉴. 동일 경로 중복 제거, Windows 경로 대소문자/슬래시 정규화, basename 추측 없음. 등록/삭제/편집 대상 선택만 POP 헤더에 추가, 기존 원형 및 공통 하단 속성/적용·확인·취소 경로 유지. 메인에서 인식한 경로로 표시/실행 동일 스냅샷, 미등록·인식 실패 공통, 열린 메뉴 실시간 변경 없음. 매칭 메뉴 선택 전 전경 티켓 재확인, 기존 단축키·텍스트 native guard 유지. 앱별 데이터 저장은 기존 프로필 경로. 새 Fusion 실행·외부 플러그인·Smart Profile 변경 없음. 자동 시험 후보: 구형 데이터, 중복/상대 경로, nested 거부, 매칭/다른 경로 fallback/fixed, mock HID와 app-specific hotkey. Windows 빌드·실기 미확인. EXE 파일 직접 등록만 지원하며 패키지 앱 ID·경로 alias 해석은 별도.
+
+## 0.3.163 빌드 및 다음 단계 승인
+Windows 48892170671 / Action Dispatch 48892170732 completed/success, 기준 ceb0a32238e18e2cf85319da8564245251b00942. 0.3.162~163 실기 미검증. 사용자 다음 단계 진행 승인.
+
+## 0.3.164 — POP Fusion 명령 연결
+기존 Fusion 명령 검색 필드(IIFusion.fields), 기존 카탈로그, 아이콘 공급자, 원래 Fusion 실행 호스트를 POP에 연결한다. 일반 Fusion 매니저/드래그/애드인/설정/카탈로그 원본 및 일반 Fusion 실행 경로 미변경. POP 슬롯 허용 목록에 fusion-command, 저장 commandId/name/tooltip, 아이콘 조회 및 기존 사용자 지정 그림/제목 유지. 기존 SDK labRun 후 선택된 commandId 동일성 확인. 메인에서 기존 readDiscovery의 PID와 호출 당시 전경 PID 일치, fusion.query의 정확 ID 및 registered, 실행 직전 전경 티켓/발견 PID·포트/선택 유효성 확인 후 기존 fusion.run 호출. 기존 호스트의 내부 health/command 요청 사이 경쟁 조건은 남으므로 실기 확인 필요. 불일치/오프라인/미등록은 실행 금지, 자동 설정/실행 없음. 등록은 기존 검색 필드를 사용하는 POP 하위 속성창; 기존 외부 매니저 직접 드래그 연결은 별도. CI mock HID→저장 앱별 POP→SDK→기존 Fusion 호스트 성공 및 PID 불일치 차단; 실제 Fusion/Windows/D200X 실기와 빌드는 미확인.

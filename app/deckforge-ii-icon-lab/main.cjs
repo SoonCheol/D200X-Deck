@@ -22,6 +22,8 @@ if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),
 const {createHA}=require('./ha-host.cjs');
 const {createGitHub}=require('./github-host.cjs');
 const {createFusion}=require('./fusion-host.cjs');
+const {readDiscovery:readPopFusionDiscovery}=require('./editor/fusion-state-client.cjs');
+const {safeId:validPopFusionId}=require('./editor/ai/fusion-commands.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 let externalRuntime=null,externalPage=null,externalQuitReady=false,quitCleanupStarted=false,selfTestPluginPackage=null;
@@ -358,7 +360,8 @@ app.whenReady().then(async()=>{
  fusionArtwork=artwork;handler('fusion-build-pack',buildFusionPack);
  handler('fusion-export-pack',async()=>{const info=await artwork.info();let pack=installedPacks.find(p=>p.id===info.libraryPack&&p.purpose==='fusion-original');if(!pack){await buildFusionPack();pack=installedPacks.find(p=>p.id==='fusion-original-local'&&p.purpose==='fusion-original');}if(!pack)throw Error('내보낼 원본 아이콘팩이 없습니다.');const metadata=await fusion.artworkMetadata();const tagged={...pack,icons:pack.icons.map(icon=>{const id=path.posix.basename(icon.filename).replace(/\.png$/i,''),m=metadata(id);return {...icon,name:m.name===id?icon.name:m.name,tags:[...new Set([...m.tags,...(icon.tags||[])])].slice(0,30)};})};const r=await dialog.showSaveDialog(win,{title:'Fusion 원본 아이콘팩 내보내기',defaultPath:path.join(app.getPath('downloads'),'Fusion-Original.streamDeckIconPack'),filters:[{name:'아이콘팩',extensions:['streamDeckIconPack']}]});if(r.canceled||!r.filePath)return null;const target=/\.streamDeckIconPack$/i.test(r.filePath)?r.filePath:r.filePath+'.streamDeckIconPack';await fs.promises.writeFile(target,await encodeStandardPack(tagged));return {count:tagged.icons.length,path:target};});
  handler('fusion-artwork-info',()=>artwork.info());handler('fusion-artwork-mode',mode=>artwork.setMode(mode));handler('fusion-artwork-import',async()=>{if(selfTest)throw Error('CI: dialog disabled');const file=await pick([{name:'Fusion 원본 아이콘팩',extensions:['zip']}]);return file?artwork.importPack(file):null;});
- fusion=createFusion({discoveryFile:path.join(process.env.LOCALAPPDATA||path.join(app.getPath('home'),'AppData','Local'),'FusionStreamDeck','endpoint.json'),catalogFile:path.join(fusionDir,'fusion-command-catalog-final.json'),englishFile:path.join(fusionDir,'fusion-command-english-names-v1.json'),dataDir:app.getPath('userData'),bundled:path.join(__dirname,'fusion-bundled'),appData:app.getPath('appData'),notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:fusion-collect-progress',value);},...(selfTest?{discover:async()=>({pid:1,port:12345}),fetcher:async(url,opts)=>{const route=new URL(url).pathname;const payload=route==='/health'?{ok:true,fusionVersion:'CI'}:route==='/command'?{ok:true,executed:JSON.parse(opts.body).commandId}:{ok:true,commands:[{id:'CICommand',name:'CI 명령',tooltip:'CI 설명'}]};return {ok:true,json:async()=>payload};}}:{})});
+ const fusionDiscoveryFile=path.join(process.env.LOCALAPPDATA||path.join(app.getPath('home'),'AppData','Local'),'FusionStreamDeck','endpoint.json');
+ fusion=createFusion({discoveryFile:fusionDiscoveryFile,catalogFile:path.join(fusionDir,'fusion-command-catalog-final.json'),englishFile:path.join(fusionDir,'fusion-command-english-names-v1.json'),dataDir:app.getPath('userData'),bundled:path.join(__dirname,'fusion-bundled'),appData:app.getPath('appData'),notify:value=>{if(win&&!win.isDestroyed())win.webContents.send('ii:fusion-collect-progress',value);},...(selfTest?{discover:async()=>({pid:1,port:12345}),fetcher:async(url,opts)=>{const route=new URL(url).pathname;const payload=route==='/health'?{ok:true,fusionVersion:'CI'}:route==='/command'?{ok:true,executed:JSON.parse(opts.body).commandId}:{ok:true,commands:[{id:'CICommand',name:'CI 명령',tooltip:'CI 설명'}]};return {ok:true,json:async()=>payload};}}:{})});
  await fusion.init();
  handler('fusion-info',()=>fusion.info());handler('fusion-check',()=>fusion.check());handler('fusion-enable',()=>selfTest?fusion.enable():fusion.initialConnection());handler('fusion-install',()=>{if(selfTest)throw Error('CI: installation disabled');return fusion.install();});handler('fusion-query',(q,offset,force)=>fusion.query(q,offset,force===true));handler('fusion-icon',id=>artwork.icon(id));handler('fusion-tooltip',id=>fusion.tooltip(id));handler('fusion-run',id=>fusion.run(id));handler('fusion-collect',async icons=>{const result=await fusion.collect(icons===true);if(icons===true&&!result.cancelled)try{result.pack=await buildFusionPack();}catch(e){result.packError=String(e.message||e);}return result;});handler('fusion-cancel',()=>fusion.cancel());
  let panelSession=null,panelOpening=null,panelView=null;
@@ -695,6 +698,21 @@ app.whenReady().then(async()=>{
    // An app-specific menu is bound to the original foreground window even for non-key actions.
    if(current.matched===true){try{if(!foreground||await windowsAction.capturePopForeground()!==foreground||!valid())return false;}catch{return false;}}
    const result=await win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
+   if(result?.kind==='pop-fusion'){
+    const report=ok=>{if(!quitting&&win&&!win.isDestroyed()&&!win.webContents.isDestroyed())void win.webContents.executeJavaScript('window.IIPopFusionResult?.('+JSON.stringify(current.revision)+','+ok+')').catch(()=>{});};
+    try{
+     if(!validPopFusionId(result.commandId)||!foreground||!valid()||quitting)throw Error('POP Fusion 대상 또는 명령 확인 필요');
+     const readEndpoint=()=>selfTest?Promise.resolve({pid:1,port:12345}):readPopFusionDiscovery(fusionDiscoveryFile);
+     const endpoint=await readEndpoint();
+     if(!endpoint||String(endpoint.pid)!==foreground.split(':')[1])throw Error('활성 Fusion 창이 아닙니다.');
+     const catalogue=await fusion.query(result.commandId);
+     if(!catalogue.items.some(x=>x.id===result.commandId&&x.registered===true))throw Error('Fusion 명령 등록 확인 실패');
+     const after=await readEndpoint();
+     if(!after||after.pid!==endpoint.pid||after.port!==endpoint.port||await windowsAction.capturePopForeground()!==foreground||!valid()||quitting)throw Error('POP Fusion 대상이 변경되었습니다.');
+     if(await fusion.run(result.commandId)!==true)throw Error('Fusion 명령 실행 실패');
+     log('pop-fusion-result',{slot,selection:selected,ok:true});report(true);return true;
+    }catch(error){log('pop-fusion-result',{slot,selection:selected,ok:false});report(false);return false;}
+   }
    if(result?.kind!=='pop-hotkey'&&result?.kind!=='pop-text')return result;
    const isText=result.kind==='pop-text',eventName=isText?'pop-text-result':'pop-hotkey-result',callback=isText?'IIPopTextResult':'IIPopHotkeyResult';
    const report=ok=>{if(!quitting&&win&&!win.isDestroyed()&&!win.webContents.isDestroyed())void win.webContents.executeJavaScript('window.'+callback+'?.('+JSON.stringify(current.revision)+','+ok+')').catch(()=>{});};
@@ -1797,6 +1815,27 @@ app.whenReady().then(async()=>{
      assert.equal(textForwarded.length,2);
      console.log('II_POP_TEXT_DISPATCH_OK: saved Unicode text, typing and clipboard/Enter, real SDK, guarded requests; OS injection mocked');
     }finally{windowsAction.capturePopForeground=capture;windowsAction.readPopForegroundApp=readApp;windowsAction.sendPopText=sendText;}
+    const runFusion=fusion.run,fusionCalls=[];
+    try{
+     fusion.run=async id=>{fusionCalls.push(id);return runFusion(id);};
+     windowsAction.readPopForegroundApp=async()=> 'C:\\CI\\Fusion.exe';
+     await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('fusion-command');a.settings.popKnob=1;a.settings.popMode='foreground';b.settings.commandId='CICommand';b.settings.commandName='CI 명령';a.settings.popApps=[{path:'C:/CI/Fusion.exe',slots:[b]}];currentPage()[5]=a;persist(false);render();})()");
+     await until("!window.D200XPageEntryPending()&&window.iiUpdateSafe()");
+     for(const [fg,expected] of [[ticket,false],['1:1:3',true]]){
+      windowsAction.capturePopForeground=async()=>fg;
+      const count=fs.readFileSync(logFile,'utf8').split('\n').filter(x=>x.includes('"kind":"pop-fusion-result"')).length;
+      fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+      for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
+      assert(popTest.window?.isVisible(),'POP Fusion menu did not open');
+      fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
+      let records=[];
+      for(let i=0;i<100;i++){records=fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).filter(x=>x.kind==='pop-fusion-result');if(records.length>count)break;await new Promise(r=>setTimeout(r,100));}
+      assert.equal(records.length,count+1);assert.equal(records.at(-1).ok,expected);
+      assert.equal(fusionCalls.length,expected?1:0);assert(!popTest.window);
+      await until("window.iiUpdateSafe()");
+     }
+     assert.deepEqual(fusionCalls,['CICommand']);console.log('II_POP_FUSION_OK: saved command, mock HID, SDK, existing Fusion host, PID mismatch blocked; no real Fusion');
+    }finally{fusion.run=runFusion;windowsAction.capturePopForeground=capture;windowsAction.readPopForegroundApp=readApp;}
    }finally{popTest.cancel('ci-pop-cleanup');await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(popSaved)+"));inspectorSession=null;persist();render();true;");}
    // One physical Logic key, with independently configured GET targets.
    const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});

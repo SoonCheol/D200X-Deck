@@ -395,13 +395,17 @@ function haFields(fields,draft){
  if(kind==='other'){service.onchange=()=>draft.settings.service=service.value;section.append(service);}
  fields.append(section);void refresh().catch(fail);
 }
-const popGlyphs=Object.freeze({'hotkey':'⌨','file-open':'▣','folder-shortcut':'▢','open-app':'▣','website':'◎','text':'¶','media':'♫'});
-function popSlotVisual(item){return item?resolveStateTitle(item,false,stateDisplayArtwork(item,-1,true)):null;}
+const popGlyphs=Object.freeze({'hotkey':'⌨','file-open':'▣','folder-shortcut':'▢','open-app':'▣','website':'◎','text':'¶','media':'♫','fusion-command':'◇'});
+function popSlotVisual(item){if(!item)return null;const visual=item.type==='fusion-command'?{...item,title:item.title||item.settings?.commandName||'Fusion'}:item;return resolveStateTitle(visual,false,stateDisplayArtwork(visual,-1,true));}
 function popSlotLabel(item){return popSlotVisual(item)?.title||ACTIONS.get(item?.type)?.label||'미등록';}
 // One display-only bitmap for the editor and the actual popup. No physical key send.
 async function popSlotFrame(item){
- const visual=popSlotVisual(item);
+ let visual=popSlotVisual(item);
  if(!visual)return null;
+ // Keep custom artwork; otherwise resolve Fusion's existing artwork by command ID.
+ if(item.type==='fusion-command'&&!visual.icon&&item.settings?.commandId){
+  try{const uri=await window.deckBridge.fusionIcon(item.settings.commandId);if(uri)visual={...visual,icon:{kind:'file',value:await rasterizeIcon(uri)},fusionCommandArtwork:true};}catch{}
+ }
  const png=await window.prepareDeckKeyImage({...visual,keyPressAlternate:true},0,false).render();
  return 'data:image/png;base64,'+png;
 }
@@ -561,11 +565,12 @@ function renderPopSlots(fields,draft){
   const index=selected,item=slots()[index];if(!item||!alive()||document.querySelector('dialog.ordered-multi-dialog:modal'))return;
   orderedMultiDialog(item,updated=>{
    if(!alive()||slots()[index]!==item)return;
-   const previousKeys=item.settings?.keys;
+   const previousKeys=item.settings?.keys,previousName=item.settings?.commandName;
    item.settings=updated.settings;
    if(item.type==='hotkey')iiApplyHotkeyTitle(item,previousKeys);
+   if(item.type==='fusion-command'&&item.settings.commandName&&(!item.title||item.title===previousName||item.title===ACTIONS.get(item.type)?.label))item.title=item.settings.commandName;
    refresh();edit();redrawInspector();
-  });
+  },false,item.type==='fusion-command'?{popFusion:true}:null);
  };
  const heading=document.createElement('strong');
  const kind=document.createElement('span');kind.id='ii-pop-slot-type';
@@ -874,7 +879,7 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
 // Narrow LCD POP trigger; no executable command enters the popup.
 let popTriggerPending=false,popSelectionSerial=0,popSelection=null;
 // POP input is returned only to the trusted main callback for a native foreground check.
-const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media','hotkey','text']);
+const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media','hotkey','text','fusion-command']);
 window.IIPopTriggerSnapshot=index=>{
  if(!Number.isInteger(index)||index<0||index>=13||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
  const root=DeckCore.visibleActions(state)[index],token=window.D200XPageEntryToken?.();
@@ -896,6 +901,7 @@ window.IIPopDisplaySnapshot=async (index,appPath=null)=>{
 };
 window.IIPopHotkeyResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 단축키 실행 완료':'POP 단축키 실행 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
 window.IIPopTextResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 상용구 입력 완료':'POP 상용구 입력 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
+window.IIPopFusionResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP Fusion 명령 실행 완료':'POP Fusion 명령 실행 실패 · 활성 Fusion 창 및 연결을 확인하세요.');};
 window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  const captured=popSelection;
  if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=8)return false;
@@ -921,6 +927,11 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
    const outcome=DeckCore.planAction({...action,settings:received.settings},state.page,state.pages.length);
    if(outcome.kind!=='type-text'||typeof outcome.text!=='string'||outcome.text.length>2048||typeof outcome.enter!=='boolean'||!['typing','clipboard'].includes(outcome.mode))return false;
    return {kind:'pop-text',text:outcome.text,enter:outcome.enter,mode:outcome.mode};
+  }
+  if(action.type==='fusion-command'){
+   const id=received.settings?.commandId;
+   if(typeof id!=='string'||!id||id!==settings.commandId)return false;
+   return {kind:'pop-fusion',commandId:id};
   }
   const result=await executeMultiStep({...action,settings:received.settings},controller.signal,'ii-pop:'+index+':'+selected);
   if(result===false)throw Error('실행 함수가 실패를 반환했습니다.');
