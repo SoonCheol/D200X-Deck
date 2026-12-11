@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 
 // Core Audio COM ABI: IMMDeviceEnumerator, IMMDevice and IAudioEndpointVolume.
 // https://learn.microsoft.com/windows/win32/coreaudio/endpoint-volume-controls
@@ -134,6 +135,24 @@ internal static class IIInput {
   if(pid==0||tid==0)return "0";
   return unchecked((ulong)hwnd.ToInt64()).ToString(CultureInfo.InvariantCulture)+":"+pid.ToString(CultureInfo.InvariantCulture)+":"+tid.ToString(CultureInfo.InvariantCulture);
  }
+ // Read-only POP context lookup; the same foreground ticket must hold before
+ // and after the process query. No process is opened with write permissions.
+ [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+ [DllImport("kernel32.dll",SetLastError=true,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern bool QueryFullProcessImageNameW(IntPtr process,uint flags,StringBuilder name,ref uint size);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
+ static string ForegroundImage(string target,bool validate) {
+  if(target=="0"||target!=ForegroundTicket(validate))return "0";
+  if(validate)return Convert.ToBase64String(Encoding.Unicode.GetBytes(@"C:\CI\한글.exe"));
+  uint pid;
+  if(!UInt32.TryParse(target.Split(':')[1],NumberStyles.None,CultureInfo.InvariantCulture,out pid))return "0";
+  IntPtr process=OpenProcess(0x1000,false,pid);
+  if(process==IntPtr.Zero)return "0";
+  try {
+   var image=new StringBuilder(32768);uint size=(uint)image.Capacity;
+   if(!QueryFullProcessImageNameW(process,0,image,ref size)||size==0||target!=ForegroundTicket(false))return "0";
+   return Convert.ToBase64String(Encoding.Unicode.GetBytes(image.ToString()));
+  } finally {CloseHandle(process);}
+ }
  static int Num(string value) { return int.Parse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture); }
  static Input[] Parse(string line) {
   string[] parts=line.Split('|');
@@ -190,6 +209,7 @@ internal static class IIInput {
    try {
     if(line=="P"){Console.WriteLine("OK");continue;}
     if(line=="F"){Console.WriteLine("F|"+ForegroundTicket(validate));continue;}
+    if(line.StartsWith("I|",StringComparison.Ordinal)){Console.WriteLine("I|"+ForegroundImage(line.Substring(2),validate));continue;}
     if(line.StartsWith("G|",StringComparison.Ordinal)) {
      int split=line.IndexOf('|',2);
      if(split<0)throw new FormatException();

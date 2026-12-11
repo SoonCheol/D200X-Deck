@@ -676,13 +676,19 @@ app.whenReady().then(async()=>{
   checked(event);
   if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||slot<0||slot>=13||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
   const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
+  // Capture the actual foreground window before rendering or showing POP.
+  // A missing executable path does not disable the existing fixed menu.
+  let foreground=null,appPath=null;
+  try{foreground=await windowsAction.capturePopForeground();}catch(error){log('pop-foreground-unavailable',{message:String(error.message||error)});}
+  // Do not direct POP shortcuts to DeckForge's own windows or an unknown target.
+  if(typeof foreground!=='string'||foreground.split(':')[1]===String(process.pid))foreground=null;
+  if(foreground)try{appPath=await windowsAction.readPopForegroundApp(foreground);}catch(error){log('pop-app-context-unavailable');}
+  if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return false;
   const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+')');
   if(current?.token!==token||current.knob!==knob)return false;
   if(!Number.isSafeInteger(current.revision)||current.revision<1)return false;
-  let foreground=null;
-  if(current.hasHotkey===true||current.hasText===true)try{foreground=await windowsAction.capturePopForeground();}catch(error){log('pop-foreground-unavailable',{message:String(error.message||error)});}
-  // Do not direct POP shortcuts to DeckForge's own windows or an unknown target.
-  if(typeof foreground!=='string'||foreground.split(':')[1]===String(process.pid))foreground=null;
+  // For 7-1 only: keep the full image path in memory, never in the log.
+  log('pop-app-context',{slot,recognized:!!appPath,app:appPath?path.win32.basename(appPath):null});
   return popTest.open(16+knob,token,current.slots,async(selected,valid)=>{
    const s=deviceHost.status();
    if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed()||!s.connected||s.paused||s.inputSuspended)return false;
@@ -1747,25 +1753,29 @@ app.whenReady().then(async()=>{
     console.log('II_POP_EXECUTION_GET_OK: physical POP, selected saved action, real SDK, one HTTP GET');
     // Exercise saved POP/hardware/SDK dispatch; mock only foreground and
     // final Windows injection so CI cannot send keys to the runner desktop.
-    const capture=windowsAction.capturePopForeground,send=windowsAction.sendPopHotkey,forwarded=[];
+    const capture=windowsAction.capturePopForeground,readApp=windowsAction.readPopForegroundApp,send=windowsAction.sendPopHotkey,forwarded=[];
     const ticket='1:4294967295:3';
     try{
      windowsAction.capturePopForeground=async()=>ticket;
+     windowsAction.readPopForegroundApp=async target=>{assert.equal(target,ticket);return 'C:\\CI\\한글.exe';};
      windowsAction.sendPopHotkey=async(keys,target,before)=>{before();forwarded.push({keys,target});return true;};
      await run("(()=>{inspectorSession=null;const a=newAction('pop-menu'),b=newAction('hotkey');a.settings.popKnob=1;b.settings.keys='Ctrl+C';a.settings.popSlots[0]=b;currentPage()[5]=a;persist(false);render();})()");
      await until("!window.D200XPageEntryPending()&&window.iiUpdateSafe()");
      fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
      for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
      assert(popTest.window?.isVisible(),'POP hotkey menu did not open');
+     const context=fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).reverse().find(x=>x.kind==='pop-app-context');
+     assert.equal(context?.recognized,true);assert.equal(context?.app,'한글.exe');assert(!Object.hasOwn(context,'path'));
      fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
      for(let i=0;i<100&&!forwarded.length;i++)await new Promise(r=>setTimeout(r,100));
      assert.deepEqual(forwarded,[{keys:'Ctrl+C',target:ticket}]);assert(!popTest.window);
      assert.equal(await run("state.selected"),4);
      console.log('II_POP_HOTKEY_DISPATCH_OK: saved hotkey, physical POP, real SDK, one guarded request; OS injection mocked');
-    }finally{windowsAction.capturePopForeground=capture;windowsAction.sendPopHotkey=send;}
+    }finally{windowsAction.capturePopForeground=capture;windowsAction.readPopForegroundApp=readApp;windowsAction.sendPopHotkey=send;}
     const sendText=windowsAction.sendPopText,textForwarded=[];
     try{
      windowsAction.capturePopForeground=async()=>ticket;
+     windowsAction.readPopForegroundApp=async()=>null;
      windowsAction.sendPopText=async(text,enter,mode,target,before)=>{before();textForwarded.push({text,enter,mode,target});return true;};
      for(const [mode,enter] of [['typing',false],['clipboard',true]]){
       const count=textForwarded.length;
@@ -1774,13 +1784,15 @@ app.whenReady().then(async()=>{
       fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
       for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
       assert(popTest.window?.isVisible(),'POP text menu did not open');
+      const context=fs.readFileSync(logFile,'utf8').split('\n').filter(Boolean).map(JSON.parse).reverse().find(x=>x.kind==='pop-app-context');
+      assert.equal(context?.recognized,false);assert.equal(context?.app,null);
       fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
       for(let i=0;i<100&&textForwarded.length===count;i++)await new Promise(r=>setTimeout(r,100));
       assert.deepEqual(textForwarded[count],{text:'한글 ABC',enter,mode,target:ticket});assert(!popTest.window);
      }
      assert.equal(textForwarded.length,2);
      console.log('II_POP_TEXT_DISPATCH_OK: saved Unicode text, typing and clipboard/Enter, real SDK, guarded requests; OS injection mocked');
-    }finally{windowsAction.capturePopForeground=capture;windowsAction.sendPopText=sendText;}
+    }finally{windowsAction.capturePopForeground=capture;windowsAction.readPopForegroundApp=readApp;windowsAction.sendPopText=sendText;}
    }finally{popTest.cancel('ci-pop-cleanup');await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(popSaved)+"));inspectorSession=null;persist();render();true;");}
    // One physical Logic key, with independently configured GET targets.
    const received=[];usbHTTP.removeAllListeners('request');usbHTTP.on('request',(req,res)=>{received.push(req.url);res.end('ok');});

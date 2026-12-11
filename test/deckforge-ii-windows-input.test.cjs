@@ -74,8 +74,21 @@ test('POP text reuses native Unicode and clipboard plans; clipboard preflight ho
   await assert.rejects(engine.sendPopText('a'.repeat(2049),false,'typing',ticket));await assert.rejects(engine.sendPopText('a',false,'other',ticket));await assert.rejects(engine.sendPopText('a',false,'typing','0'));
  }finally{engine.close();}
 });
+test('POP read-only foreground image preserves Unicode path and falls back safely',async()=>{
+ const {children,commands,transport}=fake(),engine=createInputActions({transport,resolveHotkey:()=>null,clipboard:{writeText(){throw Error('unexpected clipboard');}}});
+ const ticket='123:456:789',image='C:\\CI\\한글.exe';
+ try{
+  const read=engine.readPopForegroundApp(ticket);children[0].stdout.write('READY\n');
+  assert.equal(commands[0],'I|'+ticket);
+  children[0].stdout.write('I|'+Buffer.from(image,'utf16le').toString('base64')+'\n');assert.equal(await read,image);
+  const changed=engine.readPopForegroundApp(ticket);children[0].stdout.write('I|0\n');assert.equal(await changed,null);
+  const bad=engine.readPopForegroundApp(ticket);children[0].stdout.write('I|'+Buffer.from('relative.exe','utf16le').toString('base64')+'\n');assert.equal(await bad,null);
+  assert.equal(await engine.readPopForegroundApp('0'),null);assert.equal(commands.length,3);
+  const next=engine.probe();assert.equal(commands[3],'P');children[0].stdout.write('OK\n');assert(await next);
+ }finally{engine.close();}
+});
 test('compiled Windows helper validation-mode round trips', {skip:!process.env.II_INPUT_TEST_EXE},async()=>{
  const transport=createTransport({launch:()=>spawn(process.env.II_INPUT_TEST_EXE,['--validate'],{windowsHide:true,stdio:['pipe','pipe','pipe']})});
- try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'A|1':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));await assert.rejects(transport.send('A|3'));assert(await transport.send('A|M'));assert(await transport.probe());assert.equal(await transport.send('F'),'1:2:3');assert(await transport.send('G|1:2:3|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|4:5:6|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|1:2:3|W|2048,-120'));assert(await transport.send('G|1:2:3|K|0,54620,4;0,54620,6;13,0,0;13,0,2'));await assert.rejects(transport.send('G|4:5:6|K|0,54620,4;0,54620,6'));console.log('II_POP_FOREGROUND_GUARD_OK: validation-only matching and mismatched targets; no actual OS input');console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
+ try{await transport.warm();const start=performance.now();const requests=Array.from({length:200},(_,i)=>transport.send(i%2?'A|1':'W|2048,-120'));assert((await Promise.all(requests)).every(Boolean));await assert.rejects(transport.send('W|0,120'));await assert.rejects(transport.send('A|3'));assert(await transport.send('A|M'));assert(await transport.probe());assert.equal(await transport.send('F'),'1:2:3');assert.equal(Buffer.from(await transport.send('I|1:2:3'),'base64').toString('utf16le'),'C:\\CI\\한글.exe');assert.equal(await transport.send('I|4:5:6'),'0');assert(await transport.send('G|1:2:3|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|4:5:6|K|65,0,0;65,0,2'));await assert.rejects(transport.send('G|1:2:3|W|2048,-120'));assert(await transport.send('G|1:2:3|K|0,54620,4;0,54620,6;13,0,0;13,0,2'));await assert.rejects(transport.send('G|4:5:6|K|0,54620,4;0,54620,6'));console.log('II_POP_FOREGROUND_GUARD_OK: validation-only matching and mismatched targets; no actual OS input');console.log('II_NATIVE_INPUT_ROUNDTRIP_OK: 200 validated commands in '+Math.round(performance.now()-start)+'ms; no actual OS input');}
  finally{transport.close();}
 });

@@ -184,6 +184,7 @@ function createWindowsActions(window,log,deps={}){
  const run=createDispatcher({platform,input,apps:{run:guarded(adapter.runApp)},openLocal:guarded(adapter.openLocal),openWebsite:createWebsiteAction({shell,validatePath:localPath}),resources:{inspect:guarded(a=>resources.inspect(a)),audioUrl:guarded(a=>resources.audioUrl(a))},inspectDroppedTarget:guarded(adapter.inspectDroppedTarget),diagnostic:log});
  // Only the trusted main-process POP callback uses these methods.
  run.capturePopForeground=guarded(()=>input.capturePopForeground());
+ run.readPopForegroundApp=guarded(target=>input.readPopForegroundApp(target));
  run.sendPopHotkey=guarded((keys,target,before)=>input.sendPopHotkey(keys,target,before));
  run.sendPopText=guarded((text,enter,mode,target,before)=>input.sendPopText(text,enter,mode,target,before));
  if(platform==='win32')void run.warm().catch(e=>log('native-input-warm-error',{message:String(e.message||e)}));

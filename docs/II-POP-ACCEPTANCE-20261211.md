@@ -120,3 +120,9 @@ Windows 48756015501 success, SHA 180a34fce9ae060f87a80e59ec89d02978bbccbb, EXE a
 
 ## 0.3.161 — 6-4 상용구 입력 사용자 승인
 기존 상용구의 직접 입력, 클립보드에 추가(붙여넣기), Enter 추가, 최대 2048 UTF-16 코드 단위 유지. POP 저장 액션의 기존 SDK labRun 및 일회성 검증 후 기존 입력 계획 사용. 호출 전경 티켓과 동일한 HWND/PID/TID에서만 네이티브 전송; 클립보드 방식은 같은 FIFO 항목에서 사전 전경 확인→취소 검사→기존 Electron 클립보드 쓰기→네이티브 재확인·붙여넣기. 사전 검사 이후 아주 짧은 창 변경 시 붙여넣기는 차단되나 클립보드 내용은 변경될 수 있음. 일반 액션 입력·native C#·UI·POP 창/노브·단축키·USB·기타 보호 모듈은 변경하지 않음. 자동 검증 후보: FIFO 선점/대상 불일치/취소 시 클립보드 미변경, Unicode/Enter 및 두 모드 SDK 경로. 실제 Windows 입력은 사용자 실기 별도. 자동 앱 인식 제외. 빌드 미확인.
+
+## 0.3.161 사용자 실기 합격
+기준 a364b2dc413529a5c9bebf0d156b5c950b04c211, Windows 48767627128 / Action Dispatch 48767627222 completed/success. 사용자 '작동잘됨' 보고로 6-4 합격. 개별 항목 실측 및 외부 PI 실기는 미확인.
+
+## 0.3.162 — 7-1 활성 프로그램 인식 기반
+사용자 다음 단계 진행 승인. 기존 II 네이티브 상주 입력 작업자에 읽기 전용 I|ticket 요청 추가. POP 호출 시 표시 렌더 전 전경 HWND/PID/TID를 조회하고 일치 시 PROCESS_QUERY_LIMITED_INFORMATION(0x1000) 및 QueryFullProcessImageNameW(Win32 경로, Unicode)로 전체 이미지 경로 획득, 조회 후 동일 티켓 재확인 및 핸들 해제. 권한/전경 변경/실패/자체 프로세스는 미인식으로 처리하고 고정 메뉴 유지. UTF-16LE Base64 FIFO 응답; 잘못된 경로 거부. 로그 pop-app-context에는 실행 파일명/인식 여부만 기록하며 전체 경로를 저장하지 않는다. 기존 G 입력 보호, SDK 호출, UI, 데이터 스키마, 노브 복원, Smart Profile, USB/HID, Fusion/Touch/와이드/마퀴 유지. 자동 메뉴 매칭·등록은 후속 7-2. 공식 API: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew ; https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocess ; https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid . 자동 시험 후보: Unicode 이미지, 실패/상대 경로/불일치, FIFO, 모의 HID 성공 및 미인식 고정 메뉴·입력 회귀. 실제 전경 프로그램·패키지 앱·관리자 권한 식별은 실기 별도. 빌드·실기 미확인.
