@@ -44,7 +44,7 @@ let pressQueue=Promise.resolve();`);
   return s;
  });
  edit('external/external-runtime.cjs',s=>{
-  s=once(s,"const frames=new Map(),slots=new Set(),inspectors=new Set();","const frames=new Map(),slots=new Set(),inspectors=new Set(),frontendHeld=new Map();");
+  s=once(s,"const frames=new Map(),slots=new Set(),inspectors=new Map(),inspectorOpening=new Map();","const frames=new Map(),slots=new Set(),inspectors=new Map(),inspectorOpening=new Map(),frontendHeld=new Map();");
   s=once(s,"  page=token;serial++;frames.clear();slots.clear();output.clear();","  releaseFrontend();page=token;serial++;frames.clear();slots.clear();output.clear();");
   s=once(s,"  const handled=router.input(event,token);","  if(frontendHeld.has(h.slot))return true;\n  const handled=router.input(event,token);");
   s=once(s," function preview(slot,instanceId,gesture){",` function releaseFrontend(){for(const [slot,m] of frontendHeld){frontendHeld.delete(slot);if(router.active.get(slot)===m)try{routeHost.input(m.plugin,m.context,'keyup');}catch(e){log('frontend-plugin-release-error',{message:String(e.message||e)});}}}
