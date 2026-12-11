@@ -2264,9 +2264,22 @@ app.whenReady().then(async()=>{
      const source=await run("({profile:state.profileId,instance:window.IIExternalAssignments.at(state,7).instanceId})");
      const descriptor=id=>({pluginUUID:plugin,actionUUID:plugin+'.settings',instanceId:id,settings:{}});
      const saveLabel=async(id,label)=>{
-      assert(await run("window.deckBridge.externalInspector(7,"+JSON.stringify(id)+")"));
-      const pi=BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL().includes('actionid='+id));
-      assert(pi,'Original settings inspector missing');
+      const expr="window.deckBridge.externalInspector(7,"+JSON.stringify(id)+")";
+      const matches=()=>BrowserWindow.getAllWindows().filter(w=>{
+       if(w.isDestroyed()||w.webContents.isDestroyed())return false;
+       try{return new URL(w.webContents.getURL()).searchParams.get('actionid')===id;}catch{return false;}
+      });
+      assert.equal(await run(expr),true);
+      const initial=matches();
+      assert.equal(initial.length,1,'Original settings inspector must have exactly one window after automatic/explicit open');
+      // Preserve the automatic assignment path, then exercise both sequential
+      // replacement and overlapping calls on the same real PI context.
+      const prior=initial[0];
+      assert.deepEqual(await run("Promise.all(["+expr+","+expr+"])"),[true,true]);
+      const active=matches();
+      assert.equal(active.length,1,'Duplicate original settings inspector windows');
+      assert(prior.isDestroyed(),'Previous original settings inspector window was not destroyed');
+      const pi=active[0];
       try{
        let ready=false;for(let i=0;i<80&&!ready;i++){ready=await pi.webContents.executeJavaScript("!!document.getElementById('save')&&!document.getElementById('save').disabled");if(!ready)await new Promise(r=>setTimeout(r,50));}
        if(!ready){
@@ -2276,6 +2289,8 @@ app.whenReady().then(async()=>{
         console.error('EXTERNAL_PI_READINESS_DIAGNOSTIC:',JSON.stringify({phase:label==='Source latest'?'source':'copy',...detail}));
        }
        assert(ready,'Original settings inspector not ready');
+       assert.equal(await pi.webContents.executeJavaScript("$UD.websocket.readyState"),1,'Original PI WebSocket not open');
+       assert.equal(matches().length,1,'Original PI window duplicated while waiting for readiness');
        await pi.webContents.executeJavaScript("document.getElementById('label').value="+JSON.stringify(label)+";document.getElementById('save').click();true;");
        let saved=false;for(let i=0;i<80&&!saved;i++){saved=externalRuntime.readSettings([descriptor(id)])[0].label===label;if(!saved)await new Promise(r=>setTimeout(r,50));}
        assert(saved,'Original plugin settings did not persist');
@@ -2290,6 +2305,7 @@ app.whenReady().then(async()=>{
      await until("!window.D200XPageEntryPending()&&window.externalCIEvents.some(e=>e.token===window.D200XPageEntryToken()&&e.slot===7&&e.frame?.title==='Source latest')");
      await saveLabel(copied,'Copy independent');
      assert.deepEqual(externalRuntime.readSettings([descriptor(source.instance),descriptor(copied)]),[{label:'Source latest'},{label:'Copy independent'}]);
+     console.log('EXTERNAL_PI_SINGLE_WINDOW_OK: automatic/explicit open, replacement, overlapping requests, one connected window');
      console.log('EXTERNAL_PROFILE_COPY_OK: original PI settings, new ID, copied mount and independent subsequent save');
     }finally{await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(copyBefore)+"));inspectorSession=null;persist();render();true;");}
 

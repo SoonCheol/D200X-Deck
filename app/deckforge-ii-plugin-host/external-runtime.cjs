@@ -24,7 +24,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
  router.on('recovery',v=>log('external-plugin-recovery',v));
  function list(options){const result=management.list(options);return {...result,plugins:result.plugins.map(plugin=>({...plugin,format:plugin.format||'ulanzi',assignmentReady:plugin.format!=='elgato'||plugin.actions.some(a=>a.controllers.some(c=>c==='Keypad'||c==='Encoder'))}))};}
  const raster=createRasterWindow(BrowserWindow),output=createDeviceOutput({...raster,encoder,log});
- let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Set();
+ let page=null,serial=0,closed=false;const frames=new Map(),slots=new Set(),inspectors=new Map(),inspectorOpening=new Map();
  function changed(event){publish(event);}
  host.on('diagnostic',v=>log('external-host-diagnostic',v));
  host.on('unhandled',v=>log('external-host-unhandled',v));
@@ -67,11 +67,37 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   const m=router.active.get(slot);if(!m||router.token!==page||(instanceId&&m.context.actionid!==instanceId))throw Error('External action unavailable');
   const plugin=management.list().plugins.find(p=>p.uuid===m.plugin),action=plugin?.actions.find(a=>a.uuid===m.context.uuid);
   if(!plugin||!action)throw Error('External action unavailable');
-  const win=plugin.format==='elgato'
-   ?await elgatoManagement.openInspector({host:elgatoManagement.engine.host.lookup(m.plugin).host,instanceId:m.context.actionid,BrowserWindow,parent:parent(),show:showWindows,title:action.name})
-   :await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad',title:action.name});
-  if(closed||router.active.get(slot)!==m){win.destroy();throw Error('External action changed');}
-  inspectors.add(win);win.once('closed',()=>inspectors.delete(win));return true;
+  // One PI window per plugin action instance. Join concurrent opens of the
+  // same mount; a later explicit reopen replaces the previous window as well
+  // as its host-side HTTP/WebSocket handle.
+  const key=JSON.stringify([plugin.format||'ulanzi',m.plugin,m.context.actionid]),token=page;
+  const current=()=>!closed&&page===token&&router.token===token&&router.active.get(slot)===m;
+  if(!current())throw Error('External action changed');
+  const pending=inspectorOpening.get(key);
+  if(pending){
+   if(pending.mount===m&&pending.token===token)return pending.task;
+   // A previous mount may still be loading. Never let it replace a newer PI.
+   await pending.task.catch(()=>{});
+   if(!current())throw Error('External action changed');
+   return inspector(slot,instanceId);
+  }
+  const record={mount:m,token,task:null};
+  const task=Promise.resolve().then(async()=>{
+   if(!current())throw Error('External action changed');
+   const previous=inspectors.get(key);
+   if(previous&&!previous.isDestroyed())previous.destroy();
+   if(inspectors.get(key)===previous)inspectors.delete(key);
+   const win=plugin.format==='elgato'
+    ?await elgatoManagement.openInspector({host:elgatoManagement.engine.host.lookup(m.plugin).host,instanceId:m.context.actionid,BrowserWindow,parent:parent(),show:showWindows,title:action.name})
+    :await openInspectorWindow({host,uuid:m.plugin,context:m.context,BrowserWindow,parent:parent(),show:showWindows,controller:slot>=16?'Encoder':'Keypad',title:action.name});
+   if(win.isDestroyed()||!current()){if(!win.isDestroyed())win.destroy();throw Error('External action changed');}
+   inspectors.set(key,win);
+   win.once('closed',()=>{if(inspectors.get(key)===win)inspectors.delete(key);});
+   return true;
+  });
+  record.task=task.finally(()=>{if(inspectorOpening.get(key)===record)inspectorOpening.delete(key);});
+  inspectorOpening.set(key,record);
+  return record.task;
  }
  // Read the durable per-instance settings, including inactive or uninstalled plugins.
  function readSettings(entries){
@@ -95,7 +121,7 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
   trust:(uuid,trusted)=>trusted?management.setTrusted(uuid,true):router.stopOperation(uuid,()=>management.setTrusted(uuid,false)),remove:uuid=>router.stopOperation(uuid,()=>management.remove(uuid)),
   reconcile,compose,input,inspector,preview,readSettings,
   status:value=>router.status(value),displayed:token=>router.displayedPage(token),
-  async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors)if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();mixed?.close();visuals.close();output.clear();raster.close();await Promise.all([host.close(),elgatoManagement?.engine.host.close()]);}
+  async close(){if(closed)return;closed=true;page=null;serial++;for(const win of inspectors.values())if(!win.isDestroyed())win.destroy();inspectors.clear();await router.close();mixed?.close();visuals.close();output.clear();raster.close();await Promise.all([host.close(),elgatoManagement?.engine.host.close()]);}
  };
 }
 module.exports={createExternalRuntime};
