@@ -576,6 +576,9 @@ function renderPopSlots(fields,draft){
   if(!head||!footer||!knob)throw Error('POP 편집 헤더/하단 구성 누락');
   // Use the same header and existing confirm/cancel handlers; only relocate POP controls.
   head.querySelector('button[aria-label="닫기"]')?.remove();head.append(knob);
+  const cancel=[...footer.children].find(b=>b.tagName==='BUTTON'&&b.textContent==='취소');
+  if(!cancel)throw Error('POP 취소 버튼 누락');
+  cancel.addEventListener('click',e=>{if(popInline?.dialog!==dialog)return;e.preventDefault();e.stopImmediatePropagation();popInline.close();},{capture:true});
   footer.prepend(detail);footer.classList.add('ii-pop-footer');
  };
  const controller={item:()=>draft.settings.popSlots[selected]||null,refresh,editSettings,mountChrome,dismissMenu};
