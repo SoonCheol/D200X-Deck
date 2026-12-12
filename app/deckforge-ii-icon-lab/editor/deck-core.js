@@ -629,6 +629,18 @@
     for(const item of [value.slots,...value.pages].flat())if(item!==null&&!POP_SLOT_TYPES.includes(item?.type))throw Error('지원하지 않는 POP 명령입니다.');
     return {id:value.id,name:popProfileName(value.name),kind:value.kind,path,slots:cleanPopSlots(value.slots),pages:cleanPopPages(value.pages)};
   }
+  // Fusion has one well-known identity regardless of its detected install
+  // directory. Other apps currently use the verified absolute EXE path.
+  function popDedicatedKey(p){
+    return p?.kind==='fusion'?'@fusion':p?.kind==='app'?popAppKey(p.path):'';
+  }
+  function assertUniquePopDedicated(catalog,profile,except=null){
+    const key=popDedicatedKey(profile),path=popAppKey(profile.path);
+    if(!key)return;
+    if(catalog.profiles.some(p=>p.id!==except&&popDedicatedKey(p)&&
+      (popDedicatedKey(p)===key||(path&&popAppKey(p.path)===path))))
+      throw Error('이 프로그램의 전용 POP 프로필이 이미 있습니다. 기존 프로필을 편집하세요.');
+  }
   function popProfileCatalog(value){
     if(value===undefined)return {profiles:[],seq:0};
     if(!value||!Array.isArray(value.profiles)||!Number.isSafeInteger(value.seq)||value.seq<0||value.seq>999999999999999)throw Error('POP 프로필 저장소가 올바르지 않습니다.');
@@ -638,6 +650,7 @@
       if(ids.has(p.id)||names.has(name))throw Error('POP 프로필 식별자 또는 이름이 중복되었습니다.');
       ids.add(p.id);names.add(name);return p;
     });
+    for(const p of profiles)assertUniquePopDedicated({profiles},p,p.id);
     if(profiles.some(p=>Number(p.id.slice(12))>value.seq))throw Error('POP 프로필 순번이 올바르지 않습니다.');
     return {profiles,seq:value.seq};
   }
@@ -656,6 +669,7 @@
     if(!Number.isSafeInteger(catalog.seq)||catalog.seq<0||catalog.seq>=999999999999999)throw Error('POP 프로필 순번 한도입니다.');
     const seq=catalog.seq+1,profile=cleanPopProfile({id:'pop-profile-'+seq,name:label,kind,path,slots,pages});
     if(popProfileRecord(catalog,profile.id))throw Error('POP 프로필 식별자가 중복되었습니다.');
+    assertUniquePopDedicated(catalog,profile);
     catalog.seq=seq;catalog.profiles.push(profile);return profile.id;
   }
   function updatePopProfile(catalog,id,changes){
@@ -664,11 +678,13 @@
     if(changes.kind!==undefined&&changes.kind!==old.kind)throw Error('연결된 POP 프로필의 종류는 변경할 수 없습니다.');
     const next=cleanPopProfile({...old,...changes,id,kind:old.kind});
     if(catalog.profiles.some(p=>p.id!==id&&p.name.toLowerCase()===next.name.toLowerCase()))throw Error('같은 이름의 POP 프로필이 이미 있습니다.');
+    assertUniquePopDedicated(catalog,next,id);
     catalog.profiles[catalog.profiles.indexOf(old)]=next;return next;
   }
   function duplicatePopProfile(catalog,id,name){
     const old=popProfileRecord(catalog,id);
     if(!old)throw Error('복제할 POP 프로필이 없습니다.');
+    if(old.kind!=='common')throw Error('프로그램 전용 POP 프로필은 복제할 수 없습니다. 기존 프로필을 편집하세요.');
     return createPopProfile(catalog,{...copy(old),name});
   }
   function exportPopProfile(catalog,id){
@@ -696,81 +712,88 @@
     for(const key of ['slots','pressActions'])for(const gesture of ['single','double','hold'])walk(value[key]?.[gesture]);
   }
   function cleanPopProfileLinks(catalog,links){
-    if(!links||typeof links!=='object'||Array.isArray(links)||!Array.isArray(links.apps))throw Error('POP 프로필 연결 형식 오류');
-    const ids=new Set(),paths=new Set();
-    const validate=(id,kind)=>{
-      if(id===null&&kind!=='app')return null;
-      const p=popProfileRecord(catalog,id);
-      if(!p||p.kind!==kind||ids.has(id))throw Error('연결된 POP 프로필을 찾지 못했거나 종류가 다릅니다.');
-      ids.add(id);return p.id;
-    };
-    const common=validate(links.common,'common'),fusion=validate(links.fusion,'fusion');
-    const apps=links.apps.map(id=>{
-      const valid=validate(id,'app'),key=popAppKey(popProfileRecord(catalog,valid).path);
-      if(paths.has(key))throw Error('같은 실행 파일에 여러 POP 프로필이 연결되어 있습니다.');
-      paths.add(key);return valid;
-    });
-    return {common,fusion,apps};
+    if(!links||typeof links!=='object'||Array.isArray(links)||Object.keys(links).some(k=>k!=='common'))throw Error('POP 버튼에는 공용 프로필만 연결할 수 있습니다.');
+    if(links.common===null)return {common:null};
+    const p=popProfileRecord(catalog,links.common);
+    if(!p||p.kind!=='common')throw Error('연결된 공용 POP 프로필을 찾지 못했습니다.');
+    return {common:p.id};
   }
   function assignPopProfiles(root,catalog,links){
     if(root?.type!=='pop-menu')throw Error('POP 버튼이 아닙니다.');
     const next=cleanPopProfileLinks(catalog,links);
-    // Keep visual data, selection knob, and auto/fixed mode. Only the
-    // four embedded menu fields move into the independent catalog.
     const settings={...root.settings,popProfileLinks:next};
     for(const key of ['popSlots','popPages','popFusion','popApps'])delete settings[key];
     root.settings=settings;return root;
   }
   function popProfileUseCount(state,id){
+    const profile=popProfileRecord(state.popProfileCatalog,id);
+    if(!profile)return 0;
     let count=0;walkPopButtons(state,button=>{
       const links=button.settings?.popProfileLinks;
-      if(links&&(links.common===id||links.fusion===id||links.apps?.includes(id)))count++;
+      if(links&&(profile.kind==='common'?links.common===id:button.settings.popMode==='foreground'))count++;
     });return count;
   }
   function deletePopProfile(state,id){
-    if(popProfileUseCount(state,id))throw Error('사용 중인 POP 프로필입니다. 버튼 연결을 먼저 해제하세요.');
-    const catalog=state.popProfileCatalog;
-    if(!popProfileRecord(catalog,id))return false;
+    const catalog=state.popProfileCatalog,profile=popProfileRecord(catalog,id);
+    if(!profile)return false;
+    // Dedicated profiles have no persistent button references. Deletion is
+    // an explicit management operation; all automatic buttons fall back.
+    if(profile.kind==='common'&&popProfileUseCount(state,id))throw Error('사용 중인 공용 POP 프로필입니다. 버튼 연결을 먼저 해제하세요.');
     catalog.profiles=catalog.profiles.filter(p=>p.id!==id);return true;
   }
   function materializePopProfileAction(root,catalog){
     if(root?.type!=='pop-menu')return null;
     const draft=copy(root),links=draft.settings?.popProfileLinks;
     if(!links)return cleanAction(draft);
-    const {common,fusion,apps}=cleanPopProfileLinks(catalog,links);
+    const {common}=cleanPopProfileLinks(catalog,links);
     const empty=()=>({path:'',slots:Array(8).fill(null),pages:[]});
-    const menu=id=>{const p=popProfileRecord(catalog,id);return p?copy({path:p.path,slots:p.slots,pages:p.pages}):empty();};
-    const base=menu(common);
+    const menu=p=>p?copy({path:p.path,slots:p.slots,pages:p.pages}):empty();
+    const base=menu(popProfileRecord(catalog,common)),fusion=catalog.profiles.find(p=>p.kind==='fusion');
     delete draft.settings.popProfileLinks;
-    Object.assign(draft.settings,{popSlots:base.slots,popPages:base.pages,popFusion:menu(fusion),popApps:apps.map(menu)});
+    Object.assign(draft.settings,{popSlots:base.slots,popPages:base.pages,popFusion:menu(fusion),popApps:catalog.profiles.filter(p=>p.kind==='app').map(menu)});
     return cleanAction(draft);
   }
   function selectLinkedPopMenu(root,catalog,appPath,verifiedFusion=false){
     if(root?.type!=='pop-menu')return {items:[],matched:false};
     const links=root.settings?.popProfileLinks;
     if(!links)return selectPopMenu(root,appPath,verifiedFusion);
-    const {common,fusion,apps}=cleanPopProfileLinks(catalog,links),key=popAppKey(appPath);
+    const {common}=cleanPopProfileLinks(catalog,links),key=popAppKey(appPath);
+    const fusion=catalog.profiles.find(p=>p.kind==='fusion');
     const candidate=root.settings.popMode==='foreground'&&key?
-      (apps.map(id=>popProfileRecord(catalog,id)).find(p=>popAppKey(p.path)===key)||
-       (fusion&&(verifiedFusion===true||key===popAppKey(popProfileRecord(catalog,fusion).path))?popProfileRecord(catalog,fusion):null)):null;
+      ((fusion&&(verifiedFusion===true||key===popAppKey(fusion.path)))?fusion:
+        catalog.profiles.find(p=>p.kind==='app'&&popAppKey(p.path)===key)):null;
     const profile=candidate||popProfileRecord(catalog,common);
     return {items:profile?copy([...profile.slots,...profile.pages.flat()]):Array(8).fill(null),matched:!!candidate};
   }
   function migratePopProfiles(value){
-    // Return a detached next state, so failures leave the original untouched.
+    // Return a detached next state, so conflicts leave every source menu intact.
     const next=copy(value),catalog=popProfileCatalog(next.popProfileCatalog);
     let migrated=0;
+    const blank=p=>!p.slots.some(Boolean)&&p.pages.length===0;
+    const same=(a,b)=>JSON.stringify([a.slots,a.pages])===JSON.stringify([b.slots,b.pages]);
+    const make=(kind,base,data)=>createPopProfile(catalog,{name:uniquePopProfileName(catalog,base),kind,...data});
+    function dedicated(kind,base,data){
+      const key=popDedicatedKey({kind,path:data.path});
+      const old=catalog.profiles.find(p=>popDedicatedKey(p)===key);
+      if(!old){make(kind,base,data);return;}
+      // An empty default must never override populated data. Different populated
+      // menus, or different nonempty Fusion paths, require explicit resolution.
+      if(old.path&&data.path&&popAppKey(old.path)!==popAppKey(data.path))
+        throw Error('POP 이전 충돌: '+base+'의 실행 경로가 다릅니다. 원본을 유지합니다.');
+      if(!blank(old)&&!blank(data)&&!same(old,data))
+        throw Error('POP 이전 충돌: '+base+'에 서로 다른 전용 메뉴가 있습니다. 원본을 유지합니다.');
+      const content=blank(old)&&!blank(data)?data:old;
+      updatePopProfile(catalog,old.id,{path:old.path||data.path,slots:content.slots,pages:content.pages});
+    }
     walkPopButtons(next,button=>{
       if(button.settings?.popProfileLinks){
-        // Existing links are authoritative. Do not regenerate or clone them.
         assignPopProfiles(button,catalog,button.settings.popProfileLinks);return;
       }
       const s=cleanAction(button).settings;
-      const make=(kind,base,data)=>createPopProfile(catalog,{name:uniquePopProfileName(catalog,base),kind,...data});
-      const common=make('common','공통 POP',{slots:s.popSlots,pages:s.popPages});
-      const fusion=make('fusion','Fusion 360 POP',{path:s.popFusion.path,slots:s.popFusion.slots,pages:s.popFusion.pages});
-      const apps=s.popApps.map(p=>make('app',p.path.split('\\').pop()+' POP',p));
-      assignPopProfiles(button,catalog,{common,fusion,apps});migrated++;
+      const common=make('common','공용 POP',{slots:s.popSlots,pages:s.popPages});
+      dedicated('fusion','Fusion 360 POP',s.popFusion);
+      for(const p of s.popApps)dedicated('app',p.path.split('\\').pop()+' POP',p);
+      assignPopProfiles(button,catalog,{common});migrated++;
     });
     next.popProfileCatalog=catalog;
     return {next,migrated};
