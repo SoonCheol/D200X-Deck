@@ -798,6 +798,9 @@ app.whenReady().then(async()=>{
     const w=probe.window;assert(w.isVisible()&&!w.isFocusable()&&w.isMovable()&&w.isAlwaysOnTop());assert(shortcuts.has('Escape'));
     const read=()=>w.webContents.executeJavaScript("Number(document.querySelector('.slot.selected').dataset.slot)");
     assert.equal(await read(),0);
+    const wheelDisabled=await w.webContents.executeJavaScript(`(()=>{const selected=()=>Number(document.querySelector('.slot.selected').dataset.slot),before=selected();const after=[];for(const target of [document.querySelector('[data-slot="0"]'),document.querySelector('.paged-hub'),document.querySelector('.wheel')])for(const deltaY of [120,-120]){target.dispatchEvent(new WheelEvent('wheel',{deltaY,bubbles:true,cancelable:true}));after.push(selected());}return after.every(i=>i===before);})()`);
+    assert.equal(wheelDisabled,true);
+    console.log('II_POP_MOUSE_WHEEL_DISABLED_OK: mouse wheel does not select; rotary input tested below');
     assert(!probe.input({index:18,state:3,kind:2}));assert(probe.input({index:17,state:3,kind:2}));
     for(let i=0;i<50&&await read()!==1;i++)await new Promise(r=>setTimeout(r,20));
     assert.equal(await read(),1);

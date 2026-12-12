@@ -28,11 +28,12 @@ for(const button of slots){
  button.addEventListener('click',()=>{select(index);confirm();});
 }
 document.getElementById('close').addEventListener('click',cancel);
-// Native drag regions may consume mouse events. Keep the central button and
-// all action buttons as no-drag surfaces for wheel and middle-click trials.
+// Packaged DeckForge II POP must not change selection on mouse-wheel rotation.
+// The original independent lab (no page controls) retains its trial behavior.
 document.querySelector('.wheel').addEventListener('wheel',e=>{
  if(!Number.isFinite(e.deltaY)||e.deltaY===0)return;
- e.preventDefault();rotate(e.deltaY>0?1:-1);
+ e.preventDefault();
+ if(!prev)rotate(e.deltaY>0?1:-1);
 },{passive:false});
 document.querySelector('.wheel').addEventListener('auxclick',e=>{
  if(e.button===1){e.preventDefault();confirm();}
