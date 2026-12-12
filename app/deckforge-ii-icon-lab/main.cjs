@@ -679,6 +679,9 @@ app.whenReady().then(async()=>{
   checked(event);
   if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||slot<0||slot>=13||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
   const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
+  // A repeat of the owner LCD key closes before capturing or replacing the selection snapshot.
+  if(popTest.closeFromTrigger(slot,16+knob,token))return 'closed';
+  if(popTest.window)return false;
   // Capture the actual foreground window before rendering or showing POP.
   // A missing executable path does not disable the existing fixed menu.
   let foreground=null,appPath=null;
@@ -723,7 +726,7 @@ app.whenReady().then(async()=>{
     if(sent!==true)throw Error('POP 입력 실행 실패');
     log(eventName,{slot,selection:selected,ok:true});report(true);return true;
    }catch(error){log(eventName,{slot,selection:selected,ok:false,message:String(error.message||error)});report(false);return false;}
-  });
+  },slot);
  });
  ipcMain.on('ii:pop-test-invalidate',event=>{if(win&&!win.isDestroyed()&&event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame)popTest?.cancel('editor-scope-or-dirty');});
  frontendApi=require('./frontend-api/server.cjs').createFrontendApi({WebSocketServer,ipcMain,editor:()=>win,userData:app.getPath('userData'),log});
@@ -1812,6 +1815,15 @@ app.whenReady().then(async()=>{
     fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
     for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
     assert(popTest.window?.isVisible(),'Saved POP did not open');
+    await until("!popTriggerPending");
+    fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+    for(let i=0;i<100&&popTest.window;i++)await new Promise(r=>setTimeout(r,100));
+    assert(!popTest.window,'Same physical POP key must close the menu');assert.equal(hits,1,'Closing POP must not execute a command');
+    await until("!popTriggerPending&&window.iiUpdateSafe()");
+    fake.emit('key',{kind:1,index:5,state:1,pressed:true});fake.emit('key',{kind:1,index:5,state:0,pressed:false});
+    for(let i=0;i<100&&(!popTest.window||!popTest.window.isVisible());i++)await new Promise(r=>setTimeout(r,100));
+    assert(popTest.window?.isVisible(),'POP must reopen after toggle close');
+    console.log('II_POP_TRIGGER_TOGGLE_OK: same physical LCD key closes without execution, then reopens');
     fake.emit('key',{kind:2,index:17,state:1,pressed:true});fake.emit('key',{kind:2,index:17,state:0,pressed:false});
     for(let i=0;i<100&&hits<2;i++)await new Promise(r=>setTimeout(r,100));assert.equal(hits,2,'POP website GET must execute once');
     await until("window.iiUpdateSafe()");assert(!popTest.window);assert.equal(await run("state.selected"),4);

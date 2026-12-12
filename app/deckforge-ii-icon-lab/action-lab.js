@@ -1021,7 +1021,7 @@ function invokePopTrigger(index,slot,physical,root){
    const latest=window.IIPopTriggerSnapshot(index);
    if(received.type!=='pop-menu'||received.settings?.popKnob!==target.knob||!latest||latest.token!==target.token||latest.knob!==target.knob||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature||(physical&&generation!==physicalGeneration)||(!physical&&state.selected!==index))return;
    const opened=await window.deckBridge.popTestOpen(index,target.knob,target.token);
-   status(opened?'POP 메뉴 호출 · 명령 선택':'POP 호출 불가 · 장치 상태를 확인하세요.');
+   status(opened==='closed'?'POP 메뉴 닫기':opened?'POP 메뉴 호출 · 명령 선택':'POP 호출 불가 · 장치 상태를 확인하세요.');
   }catch(error){status('POP 호출 실패: '+String(error.message||error));}
   finally{popTriggerPending=false;}
  })();

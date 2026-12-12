@@ -46,7 +46,11 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
  });
  ipcMain.handle(channel+':close',e=>{if(!authorized(e))return false;cancel('mouse-close');return true;});
  function raise(){const w=current?.win;if(w&&!w.isDestroyed()&&w.isVisible()){w.setAlwaysOnTop(true,'pop-up-menu');w.moveTop();}}
- async function open(index,expectedToken=null,displaySlots=null,onSelect=null){
+ function closeFromTrigger(slot,knob,token){
+  if(!current||!Number.isInteger(slot)||current.ownerSlot!==slot||current.knob!==knob||current.token!==token)return false;
+  cancel('same-trigger');return true;
+ }
+ async function open(index,expectedToken=null,displaySlots=null,onSelect=null,ownerSlot=null){
   if(disposed||opening||current||![17,18,19].includes(index)||!allowed())return false;
   opening=true;const mine=epoch;
   try{
@@ -54,7 +58,7 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
    if(!token||(expectedToken!==null&&token!==expectedToken)||mine!==epoch||!allowed())return false;
    const point=screen.getCursorScreenPoint(),bounds=popupBounds(point,screen.getDisplayNearestPoint(point).workArea);
    const w=new BrowserWindow({...bounds,show:false,frame:false,transparent:true,resizable:false,movable:true,skipTaskbar:true,alwaysOnTop:true,focusable:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'host-preload.cjs'),additionalArguments:['--pop-test-channel='+channel],contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}});
-   const s={win:w,knob:index,token,timer:null,slots:cleanDisplaySlots(displaySlots),onSelect:typeof onSelect==='function'?onSelect:null};current=s;
+   const s={win:w,knob:index,token,ownerSlot,timer:null,slots:cleanDisplaySlots(displaySlots),onSelect:typeof onSelect==='function'?onSelect:null};current=s;
    w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
    w.webContents.on('will-navigate',e=>e.preventDefault());
    w.on('closed',()=>{if(current===s)cancel('window-closed');});
@@ -77,6 +81,6 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
  function status(value){if(!value?.connected){router.reset('disconnect');closeWindow('disconnect');}else if(value.paused||value.inputSuspended)cancel('input-paused');}
  function page(token){if(current&&current.token!==token)cancel('page-changed');}
  function dispose(){disposed=true;cancel('dispose');ipcMain.removeHandler(channel+':choose');ipcMain.removeHandler(channel+':close');}
- return {open,input,status,page,cancel,dispose,raise,get window(){return current?.win||null;}};
+ return {open,closeFromTrigger,input,status,page,cancel,dispose,raise,get window(){return current?.win||null;}};
 }
 module.exports={createPopTest};
