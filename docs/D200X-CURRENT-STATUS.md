@@ -1,5 +1,5 @@
 # DeckForge II 현재 작업 상태
-- 2026-12-12: 0.3.171 Windows 48967425819/Dispatch 48967425854 성공, Fusion 명령 전환 사용자 성공·커서 방식 실사용 중. 0.3.172 독립 POP 프로필 저장·이전 코어 후보/CI 시험만, 실제 UI/데이터 전환 미적용. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
+- 2026-12-12: 0.3.172 Windows 48974061554 실패(시험이 Fusion 등록 전 실행), Dispatch 성공. 0.3.173 실제 II 스테이징 후 시험 실행으로 수정. POP 프로필 코어 후보만, UI/데이터 전환 미적용. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
 - 2026-12-12: 0.3.163 ceb0a32 Windows 48892170671 / Dispatch 48892170732 success. 실기 미검증 유지, 사용자 다음 단계 승인. 0.3.164 POP Fusion 명령 검색·실행 연결, 기존 Fusion 호스트/매니저 무변경, 전경 PID/등록 명령/연결 확인. 빌드·실기 미확인. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
 - 2026-12-12: 0.3.162 2005e50 Windows 48776381534 / Dispatch 48776381536 success, 사용자 실기 불가·다음 단계 진행 승인(실기 미검증 유지). 0.3.163 7-2: 버튼별 공통/EXE별 8슬롯, 자동 선택, 정확 경로 매칭, 기존 POP 편집/실행 검증 유지. 빌드·실기 미확인. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
 - 2026-12-11: 0.3.161 a364b2d Windows 48767627128 / Dispatch 48767627222 성공, 사용자 정상 작동 보고로 6-4 상용구 실기 합격(개별 시험 로그 없음). 0.3.162 7-1: POP 전경 HWND/PID/TID 및 공식 QueryFullProcessImageNameW 경로 조회, 기존 고정 메뉴 유지, 로그에는 EXE 이름만. 자동 메뉴 선택·설정 UI는 후속. 빌드·실기 미확인. [POP 기록](II-POP-ACCEPTANCE-20261211.md).

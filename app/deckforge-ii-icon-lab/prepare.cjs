@@ -1,6 +1,5 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'pop-profiles-ii.test.cjs')],{stdio:'inherit'});
 const iiEditor=path.join(__dirname,'editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
 for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','device-policy-ii.cjs','device-worker-ii.cjs','device-host-proxy-ii.cjs','page-ii.cjs','constants-ii.cjs','sysstats-ii.cjs','gif-budget-ii.js','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','d200x-wire-adapter-ii.cjs','sleep-trace-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js','text-edit-menu.cjs','icon-pack-ii.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
@@ -476,6 +475,8 @@ require('./frontend-api/connect.cjs')(out);
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'frontend-api','server.test.cjs')],{stdio:'inherit'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
+// Test the actual staged core after all II action registrations, including Fusion.
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'pop-profiles-ii.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_POP_PROFILE_STAGE:out}});
 require('./prepare-actions.cjs')(out);
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'folder-navigation-ii.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_FOLDER_STAGE:out}});
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'text-edit-menu.test.cjs')],{stdio:'inherit',env:{...process.env,DF_II_TEXT_MENU_STAGE:out}});

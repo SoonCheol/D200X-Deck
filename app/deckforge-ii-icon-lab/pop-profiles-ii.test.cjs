@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const C=require('./editor/deck-core.js');
+const pathModule=require('node:path');
+if(!process.env.DF_II_POP_PROFILE_STAGE)throw Error('DF_II_POP_PROFILE_STAGE must point to the prepared II editor');
+const C=require(pathModule.resolve(process.env.DF_II_POP_PROFILE_STAGE,'editor','deck-core.js'));
 const clone=v=>JSON.parse(JSON.stringify(v));
 const path='C:\\Apps\\Fusion360.exe',other='C:\\Apps\\Other.exe';
 const make=(type,title)=>{const a=C.createAction(type);a.title=title;return a;};
