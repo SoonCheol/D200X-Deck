@@ -22,3 +22,8 @@ button:hover,button:focus-visible{background:#30557c;border-color:#91c9ff;outlin
 .paged-hub>#page-prev{left:0;padding-right:25%}.paged-hub>#page-next{right:0;padding-left:25%;border-left:2px solid #778696}
 .paged-hub>#close{left:50%;top:50%;width:45%;height:45%;transform:translate(-50%,-50%);border:2px solid #778696;border-radius:50%;background:#202933;flex-direction:column}
 .paged-hub>#close strong{font-size:4.5vmin;line-height:1.1}.paged-hub>#close small{font-size:2.8vmin;line-height:1.1}.paged-hub>#close [hidden]{display:none}.paged-hub>button:not(:disabled):hover{background:#30557c}.paged-hub>button:disabled{color:#687584;cursor:default}
+
+/* Runtime center shows one label at a time; hit area remains unchanged. */
+.paged-hub>#close small{display:none;font-size:4.5vmin;font-weight:700}
+.paged-hub>#close:hover #page-number{display:none}
+.paged-hub>#close:hover small:not([hidden]){display:block}

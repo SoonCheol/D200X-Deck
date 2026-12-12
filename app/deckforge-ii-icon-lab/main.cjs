@@ -323,6 +323,31 @@ async function packs(){
  const personal=userImagePack();return [...bundled,...installedPacks,...(personal.icons.length?[personal]:[])];
 }
 function mime(file){return ({'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp'})[path.extname(file).toLowerCase()];}
+// Autodesk webdeploy locations. Do not pick an arbitrary old version.
+function popFusionRoots(){return [...new Set([process.env.LOCALAPPDATA,process.env.ProgramFiles,process.env.ProgramW6432].filter(Boolean).map(root=>path.win32.join(root,'Autodesk','webdeploy','production')))];}
+async function popAppPathValid(file){
+ if(typeof file!=='string'||file.length>32767||!path.win32.isAbsolute(file)||!/^([a-z]:[\\/]|\\\\[^\\]+\\[^\\]+\\)/i.test(file)||!(/\.exe$/i.test(file))||/[\x00-\x1f]/.test(file)||file.split(/[\\/]/).some(part=>part==='.'||part==='..'))return false;
+ try{return (await fs.promises.stat(file)).isFile();}catch{return false;}
+}
+async function verifiedPopFusionPath(file,roots=popFusionRoots()){
+ if(typeof file!=='string'||path.win32.basename(file).toLowerCase()!=='fusion360.exe')return false;
+ const normalized=path.win32.normalize(file).toLowerCase();
+ if(!roots.some(root=>{const relative=path.win32.relative(root.toLowerCase(),normalized);return /^[^\\]+\\fusion360\.exe$/.test(relative)&&!relative.startsWith('..');}))return false;
+ return popAppPathValid(file);
+}
+async function findPopFusionPath(roots=popFusionRoots()){
+ const found=new Map();
+ for(const root of roots){
+  let entries;try{entries=await fs.promises.readdir(root,{withFileTypes:true});}catch{continue;}
+  for(const entry of entries){
+   if(!entry.isDirectory())continue;
+   const file=path.win32.join(root,entry.name,'Fusion360.exe');
+   if(await verifiedPopFusionPath(file,roots))found.set(file.toLowerCase(),file);
+   if(found.size>1)return null;
+  }
+ }
+ return found.size===1?[...found.values()][0]:null;
+}
 async function pick(filters,properties=['openFile']){const r=await dialog.showOpenDialog(win,{filters,properties});return r.canceled?null:r.filePaths[0];}
 async function register(file,folder){if(!folder&&fs.statSync(file).size>60*1024*1024)throw Error('아이콘팩 크기는 60MB 이하여야 합니다.');const pack=folder?await parseIconFolder(file):await parseIconPack(fs.readFileSync(file),undefined,path.parse(file).name);await saveLibraryPack(pack);log('pack-import',{name:pack.name,count:pack.icons.length});return pack;}
 async function saveLibraryPack(pack){if(pack.purpose==='fusion-original'&&!pack.icons.some(i=>/\.png$/i.test(i.filename)&&i.image.startsWith('data:image/png;base64,')))throw Error('Fusion 원본 PNG가 없습니다.');if(pack.purpose==='fusion-basic'){const ids=new Set();for(const i of pack.icons){if(!/^[A-Za-z0-9._-]{1,180}\.png$/.test(i.filename)||ids.has(i.filename)||!i.image.startsWith('data:image/png;base64,')||nativeImage.createFromDataURL(i.image).isEmpty())throw Error('Fusion 기본팩 PNG 또는 명령 ID 오류: '+i.filename);ids.add(i.filename);}if(!ids.size)throw Error('Fusion 기본팩이 비어 있습니다.');pack.id='fusion-basic-menu-local';}installedPacks=await registerPack(packFile,pack);if(['fusion-original','fusion-basic'].includes(pack.purpose)&&fusionArtwork)await fusionArtwork.useLibraryPack(pack);return pack;}
@@ -556,6 +581,8 @@ app.whenReady().then(async()=>{
  });
  handler('device-brightness',value=>deviceHost.brightness(value));
  handler('device-adjust',(direction,count)=>deviceHost.adjust(direction,count));
+ handler('pop-fusion-path',()=>findPopFusionPath());
+ handler('pop-app-path-valid',file=>popAppPathValid(file));
  handler('choose-path',async kind=>{
   if(selfTest&&kind==='app'&&selfTestProgramPath)return selfTestProgramPath;
   const filters=kind==='pop-app'?[{name:'프로그램 EXE',extensions:['exe']}]:kind==='app'?[{name:'프로그램',extensions:['exe','lnk']}]:kind==='audio'?[{name:'오디오',extensions:['wav','mp3','flac','ogg','m4a','aac']}]:[];
@@ -690,7 +717,9 @@ app.whenReady().then(async()=>{
   if(typeof foreground!=='string'||foreground.split(':')[1]===String(process.pid))foreground=null;
   if(foreground)try{appPath=await windowsAction.readPopForegroundApp(foreground);}catch(error){log('pop-app-context-unavailable');}
   if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return false;
-  const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+','+JSON.stringify(appPath)+')');
+  const verifiedFusion=await verifiedPopFusionPath(appPath);
+  if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed())return false;
+  const current=await win.webContents.executeJavaScript('window.IIPopDisplaySnapshot?.('+slot+','+JSON.stringify(appPath)+','+JSON.stringify(verifiedFusion)+')');
   if(current?.token!==token||current.knob!==knob)return false;
   if(!Number.isSafeInteger(current.revision)||current.revision<1)return false;
   // Never persist the full path to the diagnostic log.
@@ -772,6 +801,9 @@ app.whenReady().then(async()=>{
    assert.deepEqual(menus,{registered:1,matched:true,type:'hotkey',invalid:null,fallback:'text',fixed:'text',old:'fixed'});
    const paged=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),b=DeckCore.createAction('text'),c=DeckCore.createAction('hotkey');a.settings.popSlots[0]=b;a.settings.popPages=[[c]];a.settings.popMode='foreground';a.settings.popApps=[{path:'C:/CI/App.exe',slots:[c],pages:[[b]]}];const copy=DeckCore.cleanAction(JSON.parse(JSON.stringify(a))),common=DeckCore.selectPopMenu(copy,null),app=DeckCore.selectPopMenu(copy,'c:/ci/app.exe');return {common:common.items.map(x=>x?.type||null).filter(Boolean),app:app.items.map(x=>x?.type||null).filter(Boolean),size:common.items.length,old:DeckCore.cleanAction({type:'pop-menu',settings:{popKnob:1}}).settings.popPages.length};})()`);
    assert.deepEqual(paged,{common:['text','hotkey'],app:['hotkey','text'],size:16,old:0});
+   const fusionDefault=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),b=DeckCore.createAction('text'),c=DeckCore.createAction('hotkey');a.settings.popApps=[{path:'C:/Autodesk/old/Fusion360.exe',slots:[b],pages:[[c]]}];const saved=DeckCore.cleanAction(a),old=DeckCore.selectPopMenu(saved,'C:/Autodesk/old/Fusion360.exe'),updated=DeckCore.selectPopMenu(saved,'C:/Autodesk/new/Fusion360.exe',true),unknown=DeckCore.selectPopMenu(saved,'C:/Other/Fusion360.exe');return {defaultMode:a.settings.popMode,legacy:saved.settings.popApps.length,old:old.items[0]?.type,updated:updated.items[8]?.type,unknown:unknown.matched,empty:DeckCore.cleanAction(DeckCore.createAction('pop-menu')).settings.popFusion.slots.length};})()`);
+   assert.deepEqual(fusionDefault,{defaultMode:'foreground',legacy:0,old:'text',updated:'hotkey',unknown:false,empty:8});
+   console.log('II_POP_FUSION_DEFAULT_OK: precreated menu, legacy content preserved, trusted updated path, unknown EXE rejected');
    console.log('II_POP_SLOT_EDITOR_OK: eight slots per page, independent common/app pages, legacy migration, drag assignment and movement, original wheel size within available space, shared inspector draft, common bitmap and cancellation');
   }
   {

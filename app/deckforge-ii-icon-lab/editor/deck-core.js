@@ -277,7 +277,7 @@
     brightness:{mode:'up'},sleep:{},virtual:{},
     multi:{},'multi-switch':{activeState:0},random:{},logic:{},
     'gesture-test':{single:'hotkey',double:'open-app',hold:'folder-shortcut',logEnabled:true},
-    'press-empty':{},'pop-menu':{popKnob:0,popSlots:Array(8).fill(null),popPages:[],popMode:'fixed',popApps:[]},
+    'press-empty':{},'pop-menu':{popKnob:0,popSlots:Array(8).fill(null),popPages:[],popMode:'foreground',popApps:[],popFusion:{path:'',slots:Array(8).fill(null),pages:[]}},
     website:{url:'',open:'default',browserPath:''},'hotkey-switch':{first:'',second:''},
     hotkey:{keys:'',source:'preset'},open:{path:'',args:''},
     'open-app':{app:'',args:'',hold:'close',foreground:true,preventDuplicate:true},close:{path:'',force:false},
@@ -600,10 +600,18 @@
     }
     return apps;
   }
-  function selectPopMenu(root,appPath){
+  function cleanPopFusion(value,apps){
+    const entry={path:popAppKey(value?.path)?value.path.replaceAll('/','\\'):'',slots:cleanPopSlots(value?.slots),pages:cleanPopPages(value?.pages)};
+    const legacy=apps.filter(x=>popAppKey(x.path).endsWith('\\fusion360.exe'));
+    if(!entry.path&&!entry.slots.some(Boolean)&&entry.pages.length===0&&legacy.length===1){
+      apps.splice(apps.indexOf(legacy[0]),1);return legacy[0];
+    }
+    return entry;
+  }
+  function selectPopMenu(root,appPath,verifiedFusion=false){
     const settings=cleanAction(root)?.settings;
     if(root?.type!=='pop-menu'||!settings)return {items:[],matched:false};
-    const key=popAppKey(appPath),entry=settings.popMode==='foreground'&&key?settings.popApps.find(x=>popAppKey(x.path)===key):null;
+    const key=popAppKey(appPath),entry=settings.popMode==='foreground'&&key?(settings.popApps.find(x=>popAppKey(x.path)===key)||((key===popAppKey(settings.popFusion.path)||verifiedFusion===true)?settings.popFusion:null)):null;
     return {items:[...(entry?entry.slots:settings.popSlots),...(entry?entry.pages:settings.popPages).flat()],matched:!!entry};
   }
   function cleanAction(value){
@@ -617,8 +625,9 @@
       base.settings.popKnob=[1,2,3].includes(base.settings.popKnob)?base.settings.popKnob:0;
       base.settings.popSlots=cleanPopSlots(base.settings.popSlots);
       base.settings.popPages=cleanPopPages(base.settings.popPages);
-      base.settings.popMode=base.settings.popMode==='foreground'?'foreground':'fixed';
+      base.settings.popMode=value.settings?.popMode==='foreground'?'foreground':'fixed';
       base.settings.popApps=cleanPopApps(base.settings.popApps);
+      base.settings.popFusion=cleanPopFusion(base.settings.popFusion,base.settings.popApps);
     }
     if(value.type==='gesture-test'){
       for(const slot of ['single','double','hold']){

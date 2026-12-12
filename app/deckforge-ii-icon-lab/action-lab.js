@@ -497,13 +497,13 @@ window.IIPopInlineOpen=(dialog,item)=>{
  const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')&&$('icon-library').hidden&&$('icon-maker').hidden){e.preventDefault();e.stopImmediatePropagation();if(!editor.dismissMenu())session.close();}};
  popInline=session;dialog.classList.add('ii-pop-inline');canvas.classList.add('ii-pop-editing');
  editor.mountChrome(dialog);canvas.append(dialog);fit();dialog.addEventListener('close',()=>restore(),{once:true});window.addEventListener('keydown',onKey,true);
- try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();}catch(error){restore();dialog.remove();throw error;}
+ try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();void editor.detectFusionPath();}catch(error){restore();dialog.remove();throw error;}
 };
 function renderPopSlots(fields,draft){
  const cleaned=DeckCore.cleanAction(draft).settings;
- draft.settings.popSlots=cleaned.popSlots;draft.settings.popPages=cleaned.popPages;draft.settings.popApps=cleaned.popApps;draft.settings.popMode=cleaned.popMode;
+ draft.settings.popSlots=cleaned.popSlots;draft.settings.popPages=cleaned.popPages;draft.settings.popFusion=cleaned.popFusion;draft.settings.popApps=cleaned.popApps;draft.settings.popMode=cleaned.popMode;
  let selectedApp='',pageIndex=0;
- const appEntry=()=>draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp);
+ const appEntry=()=>selectedApp==='@fusion'?draft.settings.popFusion:draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp);
  const extraPages=()=>appEntry()?.pages||draft.settings.popPages;
  const pageCount=()=>1+extraPages().length;
  const slots=()=>pageIndex===0?(appEntry()?.slots||draft.settings.popSlots):extraPages()[pageIndex-1];
@@ -639,29 +639,48 @@ function renderPopSlots(fields,draft){
  const remove=document.createElement('button');remove.type='button';remove.textContent='−';remove.title='선택한 프로그램 메뉴 삭제';remove.setAttribute('aria-label','프로그램 삭제');
  const refreshMenus=()=>{
   menuSelect.replaceChildren(new Option('공통 메뉴',''));
+  const fusionOption=new Option('Fusion 360','@fusion');fusionOption.title=draft.settings.popFusion.path||'설치 경로 자동 감지 · 더블클릭하여 직접 지정';menuSelect.add(fusionOption);
   for(const entry of draft.settings.popApps){const option=new Option(entry.path.split('\\').pop(),DeckCore.popAppKey(entry.path));option.title=entry.path;menuSelect.add(option);}
-  menuSelect.value=selectedApp;menuSelect.title=draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp)?.path||'공통 메뉴';remove.disabled=!selectedApp;
+  menuSelect.value=selectedApp;menuSelect.title=selectedApp==='@fusion'?(draft.settings.popFusion.path||'Fusion 360 자동 감지 · 더블클릭하여 직접 지정'):(appEntry()?.path||'공통 메뉴');remove.disabled=!selectedApp||selectedApp==='@fusion';
   enabled.checked=draft.settings.popMode==='foreground';
  };
  const switchMenu=key=>{dismissMenu();dragSlot=null;selectedApp=key;pageIndex=0;selected=0;refreshMenus();refresh();edit();redrawInspector();};
  menuSelect.onchange=()=>switchMenu(menuSelect.value);
- add.onclick=async()=>{
-  if(!alive()||add.disabled)return;
-  add.disabled=true;
-  try{
-   const file=await window.deckBridge.choosePath('pop-app');
-   if(!alive()||!file)return;
-   const key=DeckCore.popAppKey(file);
-   if(!key){hint.textContent='EXE 절대 경로를 선택하세요.';hint.hidden=false;return;}
-   if(!draft.settings.popApps.some(x=>DeckCore.popAppKey(x.path)===key)){
-    draft.settings.popApps.push({path:file,slots:Array(8).fill(null),pages:[]});draft.settings.popMode='foreground';
-   }
-   switchMenu(key);
-  }catch(error){if(alive()){hint.textContent='프로그램 등록 실패';hint.hidden=false;}}
-  finally{add.disabled=false;}
+ const openAppPathDialog=(fusionOnly=false)=>{
+  if(!alive()||document.querySelector('dialog[open]:modal'))return;
+  const modal=document.createElement('dialog');modal.className='deckforge-input-dialog ordered-multi-dialog ii-pop-app-path';
+  const title=document.createElement('strong');title.textContent=fusionOnly?'Fusion 360 실행 경로':'프로그램 등록';
+  const body=document.createElement('div');body.className='fields';
+  const field=document.createElement('div');field.className='field';const label=document.createElement('label');label.htmlFor='ii-pop-exe-path';label.textContent='프로그램 경로';
+  const compound=document.createElement('div');compound.className='compound';
+  const pathInput=document.createElement('input');pathInput.id='ii-pop-exe-path';pathInput.type='text';pathInput.placeholder='EXE 경로를 붙여넣으세요';pathInput.value=fusionOnly?draft.settings.popFusion.path:'';
+  const browse=document.createElement('button');browse.type='button';browse.textContent='…';browse.title='파일 찾아보기';browse.setAttribute('aria-label','실행 파일 찾아보기');
+  const message=document.createElement('small');message.setAttribute('role','status');
+  compound.append(pathInput,browse);field.append(label,compound);body.append(field,message);
+  browse.onclick=async()=>{browse.disabled=true;try{const value=await window.deckBridge.choosePath('pop-app');if(modal.open&&value){pathInput.value=value;message.textContent='';}}catch(error){if(modal.open)message.textContent=String(error.message||error);}finally{browse.disabled=false;}};
+  const footer=document.createElement('div');footer.className='inspector-save-bar';
+  const confirm=createInspectorCommand('확인',async()=>{
+   if(confirm.disabled||!alive()||!modal.open)return;
+   const file=pathInput.value.trim().replace(/^"(.*)"$/,'$1'),key=DeckCore.popAppKey(file);
+   if(!key){message.textContent='EXE 절대 경로를 입력하세요.';return;}
+   confirm.disabled=true;try{
+    if(!await window.deckBridge.popAppPathValid(file)){message.textContent='실행 파일을 찾을 수 없습니다.';return;}
+    if(!modal.open||!alive())return;
+    if(fusionOnly||key===DeckCore.popAppKey(draft.settings.popFusion.path)){
+     draft.settings.popFusion.path=file;draft.settings.popMode='foreground';switchMenu('@fusion');
+    }else{
+     if(!draft.settings.popApps.some(x=>DeckCore.popAppKey(x.path)===key))draft.settings.popApps.push({path:file,slots:Array(8).fill(null),pages:[]});
+     draft.settings.popMode='foreground';switchMenu(key);
+    }
+    modal.close();
+   }catch(error){if(modal.open)message.textContent=String(error.message||error);}finally{confirm.disabled=false;}
+  });
+  footer.append(createInspectorCommand('취소',()=>modal.close()),confirm);modal.append(title,body,footer);document.body.append(modal);modal.addEventListener('close',()=>modal.remove(),{once:true});modal.showModal();pathInput.focus();
  };
+ add.onclick=()=>openAppPathDialog();
+ menuSelect.ondblclick=()=>{if(selectedApp==='@fusion')openAppPathDialog(true);};
  remove.onclick=()=>{
-  if(!selectedApp||!alive()||!window.confirm('선택한 프로그램 메뉴를 삭제하시겠습니까?'))return;
+  if(!selectedApp||selectedApp==='@fusion'||!alive()||!window.confirm('선택한 프로그램 메뉴를 삭제하시겠습니까?'))return;
   draft.settings.popApps=draft.settings.popApps.filter(x=>DeckCore.popAppKey(x.path)!==selectedApp);
   switchMenu('');
  };
@@ -694,7 +713,17 @@ function renderPopSlots(fields,draft){
   cancel.addEventListener('click',e=>{if(popInline?.dialog!==dialog)return;e.preventDefault();e.stopImmediatePropagation();popInline.close();},{capture:true});
   footer.prepend(detail);footer.classList.add('ii-pop-footer');
  };
- const controller={item:()=>slots()[selected]||null,refresh,editSettings,mountChrome,dismissMenu,insertFusion,setFusionPanel};
+ const detectFusionPath=async()=>{
+  const entry=draft.settings.popFusion,prior=entry.path;
+  try{
+   const found=await window.deckBridge.popFusionPath();
+   if(!alive()||draft.settings.popFusion!==entry||entry.path!==prior||!DeckCore.popAppKey(found))return;
+   if(prior&&await window.deckBridge.popAppPathValid(prior))return;
+   if(!alive()||draft.settings.popFusion!==entry||entry.path!==prior)return;
+   entry.path=found;refreshMenus();
+  }catch{}
+ };
+ const controller={item:()=>slots()[selected]||null,refresh,editSettings,mountChrome,dismissMenu,insertFusion,setFusionPanel,detectFusionPath};
  popEditors.set(fields,controller);fields.append(wheelArea,detail);refresh();edit();
 }
 window.iconLabSpecialFields=(fields,draft)=>{
@@ -955,11 +984,11 @@ window.IIPopTriggerSnapshot=index=>{
  const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
  return {token,knob:root.settings.popKnob,slots};
 };
-window.IIPopDisplaySnapshot=async (index,appPath=null)=>{
+window.IIPopDisplaySnapshot=async (index,appPath=null,verifiedFusion=false)=>{
  const initial=window.IIPopTriggerSnapshot(index);
  if(!initial)return null;
  const root=DeckCore.visibleActions(state)[index],signature=JSON.stringify(root);
- const {items,matched}=DeckCore.selectPopMenu(root,appPath);
+ const {items,matched}=DeckCore.selectPopMenu(root,appPath,verifiedFusion);
  const slots=await Promise.all(items.map(async item=>item?{title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:await popSlotFrame(item)}:null));
  const current=window.IIPopTriggerSnapshot(index);
  if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
