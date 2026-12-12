@@ -767,7 +767,9 @@ app.whenReady().then(async()=>{
    console.log('II_POP_APPLY_CANCEL_OK: context-menu delete, applied profile storage, detached draft, cancel since last apply, repeated apply and confirm');
    const menus=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),common=DeckCore.createAction('text'),specific=DeckCore.createAction('hotkey'),path='C:/CI/한글.exe';a.settings.popSlots[0]=common;a.settings.popMode='foreground';a.settings.popApps=[{path,slots:[specific,DeckCore.createAction('pop-menu')]},{path:'c:/ci/한글.EXE',slots:[common]},{path:'relative.exe',slots:[common]}];const saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(a))),matched=DeckCore.selectPopMenu(saved,'c:/ci/한글.EXE'),fallback=DeckCore.selectPopMenu(saved,'D:/CI/한글.exe');const registered=saved.settings.popApps.length;const fixed=DeckCore.selectPopMenu({...saved,settings:{...saved.settings,popMode:'fixed'}},path);return {registered,matched:matched.matched,type:matched.items[0].type,invalid:matched.items[1],fallback:fallback.items[0].type,fixed:fixed.items[0].type,old:DeckCore.cleanAction({type:'pop-menu',settings:{popKnob:1}}).settings.popMode};})()`);
    assert.deepEqual(menus,{registered:1,matched:true,type:'hotkey',invalid:null,fallback:'text',fixed:'text',old:'fixed'});
-   console.log('II_POP_SLOT_EDITOR_OK: eight slots, drag assignment and movement, original wheel size within available space, shared inspector draft, common bitmap and cancellation');
+   const paged=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),b=DeckCore.createAction('text'),c=DeckCore.createAction('hotkey');a.settings.popSlots[0]=b;a.settings.popPages=[[c]];a.settings.popMode='foreground';a.settings.popApps=[{path:'C:/CI/App.exe',slots:[c],pages:[[b]]}];const copy=DeckCore.cleanAction(JSON.parse(JSON.stringify(a))),common=DeckCore.selectPopMenu(copy,null),app=DeckCore.selectPopMenu(copy,'c:/ci/app.exe');return {common:common.items.map(x=>x?.type||null).filter(Boolean),app:app.items.map(x=>x?.type||null).filter(Boolean),size:common.items.length,old:DeckCore.cleanAction({type:'pop-menu',settings:{popKnob:1}}).settings.popPages.length};})()`);
+   assert.deepEqual(paged,{common:['text','hotkey'],app:['hotkey','text'],size:16,old:0});
+   console.log('II_POP_SLOT_EDITOR_OK: eight slots per page, independent common/app pages, legacy migration, drag assignment and movement, original wheel size within available space, shared inspector draft, common bitmap and cancellation');
   }
   {
    // Test the actual menu-building function, including disconnect/reconnect
@@ -825,6 +827,15 @@ app.whenReady().then(async()=>{
     assert(shortcuts.has('Escape'));shortcuts.get('Escape')();
     assert(!probe.window&&!shortcuts.has('Escape'));assert.deepEqual(chosen,[0]);
     assert(!probe.input({index:17,state:3,kind:2}));
+    const pageChosen=[],twoPages=[...slots,{title:'2번 페이지',glyph:'2',image:null},...Array(7).fill(null)];
+    assert.equal(await probe.open(17,'ci-pop-page',twoPages,i=>pageChosen.push(i)),true);
+    const readPage=()=>probe.window.webContents.executeJavaScript("document.getElementById('page-number').textContent");
+    for(let i=0;i<50&&await readPage()!=='1/2';i++)await new Promise(r=>setTimeout(r,20));assert.equal(await readPage(),'1/2');
+    await probe.window.webContents.executeJavaScript("document.getElementById('page-next').click()");
+    assert.equal(await readPage(),'2/2');
+    assert.equal(await probe.window.webContents.executeJavaScript("document.querySelector('[data-slot=\"0\"]').lastElementChild.textContent"),'2번 페이지');
+    select();for(let i=0;i<100&&!pageChosen.length;i++)await new Promise(r=>setTimeout(r,20));assert.deepEqual(pageChosen,[8]);assert(!probe.window);
+    console.log('II_POP_PAGES_OK: second page display and exact selection index');
     console.log('II_POP_ESCAPE_OK: non-focusable window, Escape registration and release, no execution');
     console.log('II_POP_KNOB_TEST_OK: staged window, rotary selection, one-shot confirm, empty slot, other input, page/disconnect cleanup');
    }finally{probe.dispose();}

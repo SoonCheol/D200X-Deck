@@ -511,7 +511,13 @@ body[data-ii-maximized]::after{border-radius:0}
 .ii-pop-slots [data-pop-slot="5"]{left:25.25%;top:74.75%}
 .ii-pop-slots [data-pop-slot="6"]{left:15%;top:50%}
 .ii-pop-slots [data-pop-slot="7"]{left:25.25%;top:25.25%}
-.ii-pop-hub{position:absolute;left:50%;top:50%;width:28%;height:28%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #495768;background:#2c3541;display:grid;place-items:center;font-size:clamp(14px,6cqh,24px);font-weight:700;pointer-events:none}
+.ii-pop-hub{position:absolute;left:50%;top:50%;width:32%;height:32%;transform:translate(-50%,-50%);border-radius:50%;border:1.5px solid #778696;background:#28323e;overflow:hidden}
+.ii-pop-hub>button{position:absolute;padding:0;min-width:0;min-height:0;margin:0;border:0;border-radius:0;background:#28323e;color:#e5edf5;display:flex;align-items:center;justify-content:center}
+.ii-pop-hub>#ii-pop-page-prev,.ii-pop-hub>#ii-pop-page-next{top:0;width:50%;height:100%;font-size:clamp(18px,9cqh,32px);font-weight:700}
+.ii-pop-hub>#ii-pop-page-prev{left:0;padding-right:25%}.ii-pop-hub>#ii-pop-page-next{right:0;padding-left:25%;border-left:2px solid #778696}
+.ii-pop-hub>#ii-pop-page-center{left:50%;top:50%;width:45%;height:45%;transform:translate(-50%,-50%);border:2px solid #778696;border-radius:50%;background:#202933;flex-direction:column;gap:0}
+.ii-pop-hub>#ii-pop-page-center strong{font-size:clamp(11px,4.5cqh,16px);line-height:1.1}.ii-pop-hub>#ii-pop-page-center small{font-size:clamp(7px,2.4cqh,9px);white-space:nowrap;line-height:1.1}
+.ii-pop-hub>button:not(:disabled):hover{background:#30557c}.ii-pop-hub>button:disabled{color:#687584;cursor:default}
 .ii-pop-slot-detail{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 0;white-space:nowrap;overflow:hidden}.ii-pop-slot-detail>strong{flex:none;font-size:11px;font-weight:500;color:#aaa}.ii-pop-slot-detail>#ii-pop-slot-type{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#aaa}.ii-pop-slot-detail:has(.ii-pop-message:not([hidden]))> :is(strong,#ii-pop-slot-type){display:none}.ii-pop-message{font-size:11px;color:#e3b18c;overflow:hidden;text-overflow:ellipsis}.ii-pop-message[hidden]{display:none}
 /* Only POP editing may consume unused space; ordinary device layout is unchanged. */
 .canvas.ii-pop-editing{position:relative;padding-bottom:calc(10px + var(--ii-pop-extra,0px))}

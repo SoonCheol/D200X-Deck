@@ -277,7 +277,7 @@
     brightness:{mode:'up'},sleep:{},virtual:{},
     multi:{},'multi-switch':{activeState:0},random:{},logic:{},
     'gesture-test':{single:'hotkey',double:'open-app',hold:'folder-shortcut',logEnabled:true},
-    'press-empty':{},'pop-menu':{popKnob:0,popSlots:Array(8).fill(null),popMode:'fixed',popApps:[]},
+    'press-empty':{},'pop-menu':{popKnob:0,popSlots:Array(8).fill(null),popPages:[],popMode:'fixed',popApps:[]},
     website:{url:'',open:'default',browserPath:''},'hotkey-switch':{first:'',second:''},
     hotkey:{keys:'',source:'preset'},open:{path:'',args:''},
     'open-app':{app:'',args:'',hold:'close',foreground:true,preventDuplicate:true},close:{path:'',force:false},
@@ -582,6 +582,8 @@
       return cleanAction({type:item.type,title:typeof item.title==='string'?item.title.slice(0,256):'',settings,icon:item.icon,titleStyle:item.titleStyle});
     });
   }
+  const POP_MAX_PAGES=16;
+  function cleanPopPages(value){return (Array.isArray(value)?value:[]).slice(0,POP_MAX_PAGES-1).map(cleanPopSlots);}
   // Exact Windows executable path, case insensitive; no filename-only or title guesses.
   function popAppKey(value){
     if(typeof value!=='string'||value.length>32767||/[\x00-\x1f]/.test(value))return '';
@@ -594,7 +596,7 @@
     for(const entry of Array.isArray(value)?value:[]){
       const key=popAppKey(entry?.path);
       if(!key||seen.has(key))continue;
-      seen.add(key);apps.push({path:entry.path.replace(/\//g,'\\'),slots:cleanPopSlots(entry.slots)});
+      seen.add(key);apps.push({path:entry.path.replace(/\//g,'\\'),slots:cleanPopSlots(entry.slots),pages:cleanPopPages(entry.pages)});
     }
     return apps;
   }
@@ -602,7 +604,7 @@
     const settings=cleanAction(root)?.settings;
     if(root?.type!=='pop-menu'||!settings)return {items:[],matched:false};
     const key=popAppKey(appPath),entry=settings.popMode==='foreground'&&key?settings.popApps.find(x=>popAppKey(x.path)===key):null;
-    return {items:entry?entry.slots:settings.popSlots,matched:!!entry};
+    return {items:[...(entry?entry.slots:settings.popSlots),...(entry?entry.pages:settings.popPages).flat()],matched:!!entry};
   }
   function cleanAction(value){
     if(!value||!validId(value.type))return null;
@@ -614,6 +616,7 @@
     if(value.type==='pop-menu'){
       base.settings.popKnob=[1,2,3].includes(base.settings.popKnob)?base.settings.popKnob:0;
       base.settings.popSlots=cleanPopSlots(base.settings.popSlots);
+      base.settings.popPages=cleanPopPages(base.settings.popPages);
       base.settings.popMode=base.settings.popMode==='foreground'?'foreground':'fixed';
       base.settings.popApps=cleanPopApps(base.settings.popApps);
     }
@@ -2139,5 +2142,5 @@
       url:action.settings?.url||'',mode:action.settings?.open||'default',browserPath:action.settings?.browserPath||''};
     return {kind:'unsupported',message:'이 동작의 실행 기능은 아직 구현되지 않았습니다.'};
   }
-  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,popAppKey,selectPopMenu,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
+  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
 });

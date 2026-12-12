@@ -501,13 +501,19 @@ window.IIPopInlineOpen=(dialog,item)=>{
 };
 function renderPopSlots(fields,draft){
  const cleaned=DeckCore.cleanAction(draft).settings;
- draft.settings.popSlots=cleaned.popSlots;draft.settings.popApps=cleaned.popApps;draft.settings.popMode=cleaned.popMode;
- let selectedApp='';
- const slots=()=>draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp)?.slots||draft.settings.popSlots;
+ draft.settings.popSlots=cleaned.popSlots;draft.settings.popPages=cleaned.popPages;draft.settings.popApps=cleaned.popApps;draft.settings.popMode=cleaned.popMode;
+ let selectedApp='',pageIndex=0;
+ const appEntry=()=>draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp);
+ const extraPages=()=>appEntry()?.pages||draft.settings.popPages;
+ const pageCount=()=>1+extraPages().length;
+ const slots=()=>pageIndex===0?(appEntry()?.slots||draft.settings.popSlots):extraPages()[pageIndex-1];
  const wheelArea=document.createElement('div');wheelArea.className='ii-pop-wheel-area';
  const grid=document.createElement('div');grid.className='ii-pop-slots';grid.setAttribute('aria-label','POP 명령 8개');
  wheelArea.append(grid);
- const hub=document.createElement('div');hub.className='ii-pop-hub';hub.textContent='POP';hub.setAttribute('aria-hidden','true');
+ const hub=document.createElement('div');hub.className='ii-pop-hub';
+ const pageButton=(id,label,caption)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=label;b.title=caption;b.setAttribute('aria-label',caption);return b;};
+ const previous=pageButton('ii-pop-page-prev','‹','이전 POP 페이지'),next=pageButton('ii-pop-page-next','›','다음 POP 페이지'),center=pageButton('ii-pop-page-center','','POP 페이지 관리');
+ const pageNumber=document.createElement('strong'),pageLabel=document.createElement('small');pageLabel.textContent='페이지 관리';center.append(pageNumber,pageLabel);hub.append(previous,next,center);
  const detail=document.createElement('section');detail.className='ii-pop-slot-detail';
  const hint=document.createElement('span');hint.className='ii-pop-message';hint.setAttribute('role','status');hint.hidden=true;
  let selected=0,dragSlot=null,contextMenu=null,contextController=null;
@@ -534,6 +540,23 @@ function renderPopSlots(fields,draft){
   window.addEventListener('resize',dismissMenu,{signal});
  };
  const redrawInspector=()=>{if(window.IIPopInspectorActive()&&popInline.editor===controller)renderInspector();};
+ const switchPage=index=>{if(!Number.isInteger(index)||index<0||index>=pageCount())return;dismissMenu();pageIndex=index;selected=0;dragSlot=null;refresh();edit();redrawInspector();};
+ previous.onclick=()=>switchPage(pageIndex-1);next.onclick=()=>switchPage(pageIndex+1);
+ center.onclick=center.oncontextmenu=event=>{
+  event.preventDefault();event.stopPropagation();dismissMenu();
+  if(!alive())return;
+  const menu=document.createElement('div');menu.className='key-menu ii-pop-slot-menu';menu.setAttribute('role','menu');
+  const addPage=createInspectorCommand('페이지 추가',()=>{if(!alive()||pageCount()>=DeckCore.POP_MAX_PAGES)return;extraPages().push(Array(8).fill(null));switchPage(pageCount()-1);});
+  addPage.disabled=pageCount()>=DeckCore.POP_MAX_PAGES;
+  const deletePage=createInspectorCommand('현재 페이지 삭제',()=>{if(!alive()||pageCount()===1)return;if(!window.confirm((pageIndex+1)+'번 POP 페이지의 모든 명령을 삭제하시겠습니까?'))return;
+   if(pageIndex===0){const first=extraPages().shift(),entry=appEntry();if(entry)entry.slots=first;else draft.settings.popSlots=first;}else extraPages().splice(pageIndex-1,1);
+   switchPage(Math.min(pageIndex,pageCount()-1));
+  });deletePage.disabled=pageCount()===1;
+  menu.append(addPage,deletePage);document.body.append(menu);contextMenu=menu;const b=center.getBoundingClientRect(),m=menu.getBoundingClientRect();
+  menu.style.left=Math.max(0,Math.min(b.left,window.innerWidth-m.width))+'px';menu.style.top=Math.max(0,Math.min(b.bottom,window.innerHeight-m.height))+'px';
+  contextController=new AbortController();const signal=contextController.signal;
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))dismissMenu();},{signal,capture:true});window.addEventListener('resize',dismissMenu,{signal});
+ };
  const actionMime='application/x-d200x-action',slotMime='application/x-deckforge-pop-slot',fusionMime='application/x-deckforge-fusion-command';
  const insertFusion=(cmd,index=selected)=>{
   if(!alive()||!window.IIPopFusionPanelActive()||popInline.editor!==controller||document.querySelector('dialog[open]:modal')||!Number.isInteger(index)||index<0||index>=8)return false;
@@ -559,7 +582,7 @@ function renderPopSlots(fields,draft){
   selected=index;grid.querySelectorAll('[data-pop-slot]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.popSlot)===selected)));
   edit();redrawInspector();
  };
- const refresh=()=>{dismissMenu();grid.replaceChildren(hub);slots().forEach((item,index)=>{
+ const refresh=()=>{dismissMenu();pageNumber.textContent=(pageIndex+1)+'/'+pageCount();previous.disabled=pageIndex===0;next.disabled=pageIndex===pageCount()-1;grid.replaceChildren(hub);slots().forEach((item,index)=>{
   const b=document.createElement('button');b.type='button';b.className='ii-pop-slot';b.dataset.popSlot=String(index);b.setAttribute('aria-pressed',String(index===selected));b.title=popSlotLabel(item);b.setAttribute('aria-label',(index+1)+'번 '+popSlotLabel(item));
   const art=document.createElement('span');art.className='ii-pop-slot-art';popSlotArtwork(item,art);
   const name=document.createElement('span');name.className='ii-pop-slot-name';name.textContent=item?String(index+1):(index+1)+'. 미등록';if(item)b.classList.add('ii-pop-slot-registered');b.append(art,name);
@@ -620,7 +643,7 @@ function renderPopSlots(fields,draft){
   menuSelect.value=selectedApp;menuSelect.title=draft.settings.popApps.find(x=>DeckCore.popAppKey(x.path)===selectedApp)?.path||'공통 메뉴';remove.disabled=!selectedApp;
   enabled.checked=draft.settings.popMode==='foreground';
  };
- const switchMenu=key=>{dismissMenu();dragSlot=null;selectedApp=key;selected=0;refreshMenus();refresh();edit();redrawInspector();};
+ const switchMenu=key=>{dismissMenu();dragSlot=null;selectedApp=key;pageIndex=0;selected=0;refreshMenus();refresh();edit();redrawInspector();};
  menuSelect.onchange=()=>switchMenu(menuSelect.value);
  add.onclick=async()=>{
   if(!alive()||add.disabled)return;
@@ -631,7 +654,7 @@ function renderPopSlots(fields,draft){
    const key=DeckCore.popAppKey(file);
    if(!key){hint.textContent='EXE 절대 경로를 선택하세요.';hint.hidden=false;return;}
    if(!draft.settings.popApps.some(x=>DeckCore.popAppKey(x.path)===key)){
-    draft.settings.popApps.push({path:file,slots:Array(8).fill(null)});draft.settings.popMode='foreground';
+    draft.settings.popApps.push({path:file,slots:Array(8).fill(null),pages:[]});draft.settings.popMode='foreground';
    }
    switchMenu(key);
   }catch(error){if(alive()){hint.textContent='프로그램 등록 실패';hint.hidden=false;}}
@@ -949,7 +972,7 @@ window.IIPopTextResult=(revision,ok)=>{if(revision===popSelectionSerial)status(o
 window.IIPopFusionResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP Fusion 명령 실행 완료':'POP Fusion 명령 실행 실패 · 활성 Fusion 창 및 연결을 확인하세요.');};
 window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  const captured=popSelection;
- if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=8)return false;
+ if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=captured.items.length)return false;
  popSelection=null; // Consume exactly once, even on a rejected selection.
  const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&DeckCore.visibleActions(state)[index]===captured.root&&JSON.stringify(captured.root)===captured.signature&&pressEnabled(captured.root,'single');
  if(!window.iiUpdateSafe?.()||!target())return false;

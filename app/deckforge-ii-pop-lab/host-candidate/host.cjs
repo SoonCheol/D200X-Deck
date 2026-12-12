@@ -4,7 +4,7 @@ const {popupBounds}=require('./geometry.cjs');
 const {createKnobRouter}=require('./knob-router.cjs');
 // The popup receives display-only data. Never pass action settings or execute commands here.
 function cleanDisplaySlots(value){
- if(!Array.isArray(value)||value.length!==8)return null;
+ if(!Array.isArray(value)||value.length<8||value.length>128||value.length%8!==0)return null;
  return value.map(item=>{
   if(!item||typeof item.title!=='string'||typeof item.glyph!=='string')return null;
   const image=typeof item.image==='string'&&item.image.length<1024*1024&&/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(item.image)?item.image:null;
@@ -29,7 +29,7 @@ function createPopTest({BrowserWindow,screen,ipcMain,version,log=()=>{},getStatu
  }
  function authorized(e){return !!current&&!current.win.isDestroyed()&&e.sender===current.win.webContents&&e.senderFrame===current.win.webContents.mainFrame;}
  ipcMain.handle(channel+':choose',(e,index)=>{
-  if(!authorized(e)||!Number.isInteger(index)||index<0||index>=8)return false;
+  if(!authorized(e)||!Number.isInteger(index)||index<0||index>=(current.slots?.length||8))return false;
   const s=current,registered=!!s.slots?.[index],execute=registered?s.onSelect:null;
   log('pop-test-select',{index,knob:s.knob,...(s.slots?{registered}:{})});cancel('selected');
   // Destroy the display window and restore the knob before invoking the saved action.
