@@ -543,7 +543,14 @@ function renderPopSlots(fields,draft){
   if(prior?.type==='fusion-command'&&prior.settings?.commandId===command.id){selectSlot(index);return true;}
   if(prior&&!window.confirm((index+1)+'번 명령을 교체하시겠습니까?'))return false;
   if(!window.IIPopFusionPanelActive()||slots()!==list||list[index]!==prior)return false;
-  const item=DeckCore.createAction('fusion-command');item.settings.commandId=command.id;item.settings.commandName=command.name;item.title=command.name;
+  // Editing an existing Fusion slot changes only its command, preserving custom visuals.
+  const item=prior?.type==='fusion-command'?prior:DeckCore.createAction('fusion-command');
+  const previousName=item.settings.commandName;
+  const autoTitle=!prior||prior.type!=='fusion-command'||!item.title||item.title===previousName||item.title===ACTIONS.get(item.type)?.label;
+  const autoName=value=>!value||value===previousName||value===ACTIONS.get(item.type)?.label;
+  item.settings.commandId=command.id;item.settings.commandName=command.name;item.settings.tooltip='';
+  if(autoTitle)item.title=command.name;
+  for(const entry of Object.values(item.settings.stateTitles||{}))if(entry&&autoName(entry.title))entry.title=command.name;
   // Resolve artwork by command ID; never copy the manager's drag bitmap.
   list[index]=item;dragSlot=null;selected=index;refresh();edit();redrawInspector();return true;
  };
@@ -583,14 +590,14 @@ function renderPopSlots(fields,draft){
  });};
  const editSettings=()=>{
   const index=selected,item=slots()[index];if(!item||!alive()||document.querySelector('dialog.ordered-multi-dialog:modal'))return;
+  if(item.type==='fusion-command'){void openFusionPanel();return;}
   orderedMultiDialog(item,updated=>{
    if(!alive()||slots()[index]!==item)return;
-   const previousKeys=item.settings?.keys,previousName=item.settings?.commandName;
+   const previousKeys=item.settings?.keys;
    item.settings=updated.settings;
    if(item.type==='hotkey')iiApplyHotkeyTitle(item,previousKeys);
-   if(item.type==='fusion-command'&&item.settings.commandName&&(!item.title||item.title===previousName||item.title===ACTIONS.get(item.type)?.label))item.title=item.settings.commandName;
    refresh();edit();redrawInspector();
-  },false,item.type==='fusion-command'?{popFusion:true}:null);
+  });
  };
  const heading=document.createElement('strong');
  const kind=document.createElement('span');kind.id='ii-pop-slot-type';
@@ -638,15 +645,20 @@ function renderPopSlots(fields,draft){
  const fusionButton=document.createElement('button');fusionButton.type='button';fusionButton.textContent='Fusion';fusionButton.title='Fusion 명령 관리자 · 클릭 등록 또는 슬롯으로 드래그';fusionButton.id='ii-pop-fusion-manager';
  const setFusionPanel=open=>{fusionButton.setAttribute('aria-pressed',String(open));};
  setFusionPanel(false);
- fusionButton.onclick=async()=>{
+ const openFusionPanel=async()=>{
   if(!alive()||!window.IIPopInspectorActive()||fusionButton.disabled)return;
   const owner=popInline;
-  if(popFusionOwner===owner){window.IIPopFusionPanelClosed();try{await window.deckBridge.closeFusionManager('pop');}catch(error){status(String(error.message||error));}return;}
+  if(popFusionOwner===owner)return; // Property editing never toggles an open manager closed.
   if(window.IIFusion.panelOpen()){status('기존 Fusion 명령 관리자를 먼저 닫으세요.');return;}
   popFusionOwner=owner;setFusionPanel(true);fusionButton.disabled=true;
   try{if(!await window.deckBridge.fusionManager('pop')&&popFusionOwner===owner)window.IIPopFusionPanelClosed();}
   catch(error){if(popFusionOwner===owner)window.IIPopFusionPanelClosed();status(String(error.message||error));}
   finally{fusionButton.disabled=false;}
+ };
+ fusionButton.onclick=async()=>{
+  if(!alive()||!window.IIPopInspectorActive()||fusionButton.disabled)return;
+  if(popFusionOwner===popInline){window.IIPopFusionPanelClosed();try{await window.deckBridge.closeFusionManager('pop');}catch(error){status(String(error.message||error));}return;}
+  await openFusionPanel();
  };
  menuControls.append(automatic,menuSelect,add,remove,fusionButton);refreshMenus();
  const mountChrome=dialog=>{

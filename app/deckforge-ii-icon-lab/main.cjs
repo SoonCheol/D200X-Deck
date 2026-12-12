@@ -1457,11 +1457,24 @@ app.whenReady().then(async()=>{
    await until("window.IIPopInspectorItem()?.settings.commandId==='ShapeRectangleTwoPoint'");
    const drop=await run(`(()=>{const d=document.querySelector('dialog.ii-pop-inline[open]'),slot=d.querySelector('[data-pop-slot="1"]'),data=new DataTransfer();data.setData('text/plain',window.DeckForgeFusionDrag.encode({id:'CICommand',name:'CI 명령'}));const hover=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:data});slot.dispatchEvent(hover);slot.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));return {accepted:hover.defaultPrevented,id:window.IIPopInspectorItem()?.settings.commandId,isolated:currentPage()[5].settings.popSlots.every(x=>x===null),sameOwner:window.IIPopFusionPanelOwnsDialog(d)};})()`);
    assert.deepEqual(drop,{accepted:true,id:'CICommand',isolated:true,sameOwner:true});
+   // Double-click and the lower property button must open only the existing manager.
+   await run("document.querySelector('#fusion-inline-close').click()");
+   await until("!window.IIPopFusionPanelActive()&&!document.getElementById('app').classList.contains('fusion-inline-open')");
+   await run("document.querySelector('dialog.ii-pop-inline [data-pop-slot=\"1\"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}))");
+   await until("window.IIPopFusionPanelActive()&&document.getElementById('app').classList.contains('fusion-inline-open')");
+   assert.equal(await run("!!document.querySelector('dialog.ordered-multi-dialog:modal')"),false);
+   await run("document.querySelector('#inspector #ii-action-settings').click()");
+   assert.equal(await run("window.IIPopFusionPanelActive()&&!document.querySelector('dialog.ordered-multi-dialog:modal')"),true);
+   await run("document.querySelector('#fusion-inline-close').click()");
+   await until("!window.IIPopFusionPanelActive()&&!document.getElementById('app').classList.contains('fusion-inline-open')");
+   await run("document.querySelector('#inspector #ii-action-settings').click()");
+   await until("window.IIPopFusionPanelActive()&&document.getElementById('app').classList.contains('fusion-inline-open')");
+   assert.equal(await run("!!document.querySelector('dialog.ordered-multi-dialog:modal')"),false);
    await run("[...document.querySelectorAll('dialog.ii-pop-inline[open]>.ii-pop-footer>button')].find(b=>b.textContent==='취소').click()");
    await until("!window.IIPopFusionPanelActive()&&!document.getElementById('app').classList.contains('fusion-inline-open')");
    assert.equal(await run("window.IIPopFusionInsert({id:'CICommand',name:'CI 명령'})"),false);
    assert.equal(await run("currentPage()[5].settings.popSlots.every(x=>x===null)"),true);
-   console.log('II_POP_FUSION_MANAGER_OK: actual manager click, synthetic drag, draft isolation, cancel and late insert rejection');
+   console.log('II_POP_FUSION_MANAGER_OK: actual manager click, synthetic drag, double-click and property button use existing manager only, draft isolation, cancel and late insert rejection');
   }finally{await run("document.querySelector('dialog.ii-pop-inline[open]')?.close();window.IIPopInlineValidate();true;");if(panelSession?.pop)await closePanel();await run("state=DeckCore.migrateState(JSON.parse("+JSON.stringify(popManagerSaved)+"));inspectorSession=null;render();true;");}
   assert.equal(await fusion.run('CICommand'),true);
   assert.equal(await fusion.tooltip('CICommand'),'CI 설명');
