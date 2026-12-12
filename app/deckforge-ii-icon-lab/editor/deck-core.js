@@ -608,6 +608,173 @@
     }
     return entry;
   }
+  // Independent POP profile storage candidate. Migration is explicit and
+  // transactional; ordinary deck migration and the existing UI remain unchanged
+  // until the profile assignment/management UI is connected.
+  const POP_PROFILE_FORMAT='deckforge-ii-pop-profile-v1';
+  const validPopProfileId=id=>typeof id==='string'&&/^pop-profile-[1-9]\d{0,14}$/.test(id);
+  function popProfileName(value){
+    if(typeof value!=='string'||!value.trim()||value.trim().length>80||/[\x00-\x1f\x7f]/.test(value))throw Error('POP 프로필 이름은 1~80자입니다.');
+    return value.trim();
+  }
+  function cleanPopProfile(value){
+    if(!value||!validPopProfileId(value.id)||!['common','fusion','app'].includes(value.kind))throw Error('POP 프로필 데이터가 올바르지 않습니다.');
+    const path=popAppKey(value.path)?value.path.replaceAll('/','\\'):'';
+    if(value.kind==='app'&&!path)throw Error('프로그램 실행 경로가 올바르지 않습니다.');
+    if(value.kind==='common'&&value.path)throw Error('공통 POP 프로필에 프로그램 경로를 지정할 수 없습니다.');
+    if(value.kind==='fusion'&&value.path&&!path)throw Error('Fusion 실행 경로가 올바르지 않습니다.');
+    if(!Array.isArray(value.slots)||value.slots.length!==8||!Array.isArray(value.pages)||value.pages.length>=POP_MAX_PAGES||value.pages.some(row=>!Array.isArray(row)||row.length!==8))throw Error('POP 페이지 데이터가 올바르지 않습니다.');
+    // Reject unsupported nonempty slots on independent profile import rather
+    // than silently losing their content. Use the existing POP action cleaner.
+    for(const item of [value.slots,...value.pages].flat())if(item!==null&&!POP_SLOT_TYPES.includes(item?.type))throw Error('지원하지 않는 POP 명령입니다.');
+    return {id:value.id,name:popProfileName(value.name),kind:value.kind,path,slots:cleanPopSlots(value.slots),pages:cleanPopPages(value.pages)};
+  }
+  function popProfileCatalog(value){
+    if(value===undefined)return {profiles:[],seq:0};
+    if(!value||!Array.isArray(value.profiles)||!Number.isSafeInteger(value.seq)||value.seq<0||value.seq>999999999999999)throw Error('POP 프로필 저장소가 올바르지 않습니다.');
+    const ids=new Set(),names=new Set();
+    const profiles=value.profiles.map(record=>{
+      const p=cleanPopProfile(record),name=p.name.toLowerCase();
+      if(ids.has(p.id)||names.has(name))throw Error('POP 프로필 식별자 또는 이름이 중복되었습니다.');
+      ids.add(p.id);names.add(name);return p;
+    });
+    if(profiles.some(p=>Number(p.id.slice(12))>value.seq))throw Error('POP 프로필 순번이 올바르지 않습니다.');
+    return {profiles,seq:value.seq};
+  }
+  function popProfileRecord(catalog,id){
+    return catalog?.profiles?.find(p=>p.id===id)||null;
+  }
+  function uniquePopProfileName(catalog,base){
+    const prefix=String(base||'POP 프로필').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,70)||'POP 프로필';
+    let name=prefix,n=1;
+    while(catalog.profiles.some(p=>p.name.toLowerCase()===name.toLowerCase()))name=prefix+' '+(++n);
+    return name;
+  }
+  function createPopProfile(catalog,{name,kind='common',path='',slots=Array(8).fill(null),pages=[]}={}){
+    const label=popProfileName(name);
+    if(catalog.profiles.some(p=>p.name.toLowerCase()===label.toLowerCase()))throw Error('같은 이름의 POP 프로필이 이미 있습니다.');
+    if(!Number.isSafeInteger(catalog.seq)||catalog.seq<0||catalog.seq>=999999999999999)throw Error('POP 프로필 순번 한도입니다.');
+    const seq=catalog.seq+1,profile=cleanPopProfile({id:'pop-profile-'+seq,name:label,kind,path,slots,pages});
+    if(popProfileRecord(catalog,profile.id))throw Error('POP 프로필 식별자가 중복되었습니다.');
+    catalog.seq=seq;catalog.profiles.push(profile);return profile.id;
+  }
+  function updatePopProfile(catalog,id,changes){
+    const old=popProfileRecord(catalog,id);
+    if(!old)throw Error('POP 프로필을 찾지 못했습니다.');
+    if(changes.kind!==undefined&&changes.kind!==old.kind)throw Error('연결된 POP 프로필의 종류는 변경할 수 없습니다.');
+    const next=cleanPopProfile({...old,...changes,id,kind:old.kind});
+    if(catalog.profiles.some(p=>p.id!==id&&p.name.toLowerCase()===next.name.toLowerCase()))throw Error('같은 이름의 POP 프로필이 이미 있습니다.');
+    catalog.profiles[catalog.profiles.indexOf(old)]=next;return next;
+  }
+  function duplicatePopProfile(catalog,id,name){
+    const old=popProfileRecord(catalog,id);
+    if(!old)throw Error('복제할 POP 프로필이 없습니다.');
+    return createPopProfile(catalog,{...copy(old),name});
+  }
+  function exportPopProfile(catalog,id){
+    const p=popProfileRecord(catalog,id);
+    if(!p)throw Error('내보낼 POP 프로필이 없습니다.');
+    const {id:_,...profile}=copy(p);
+    return {format:POP_PROFILE_FORMAT,profile};
+  }
+  function importPopProfile(catalog,payload,name){
+    if(payload?.format!==POP_PROFILE_FORMAT||!payload.profile||typeof payload.profile!=='object')throw Error('POP 프로필 파일 형식 오류');
+    const p=payload.profile;
+    // Validate all pages before allocating an ID or modifying the catalog.
+    const clean=cleanPopProfile({...p,id:'pop-profile-1',name:name??p.name});
+    return createPopProfile(catalog,clean);
+  }
+  function walkPopButtons(value,visit,seen=new WeakSet()){
+    if(!value||typeof value!=='object'||seen.has(value))return;
+    seen.add(value);
+    const walk=v=>walkPopButtons(v,visit,seen);
+    if(Array.isArray(value)){value.forEach(walk);return;}
+    if(value.type==='pop-menu'){visit(value);return;}
+    // Active/inactive deck snapshots, pinned buttons, nested folders,
+    // templates and controls. Never traverse icon/settings data.
+    for(const key of ['pages','pinned','controls','global','inactiveProfiles','profileTemplates','snapshot','children','sequences','down','sideHold','left','right','holdLeft','holdRight'])walk(value[key]);
+    for(const key of ['slots','pressActions'])for(const gesture of ['single','double','hold'])walk(value[key]?.[gesture]);
+  }
+  function cleanPopProfileLinks(catalog,links){
+    if(!links||typeof links!=='object'||Array.isArray(links)||!Array.isArray(links.apps))throw Error('POP 프로필 연결 형식 오류');
+    const ids=new Set(),paths=new Set();
+    const validate=(id,kind)=>{
+      if(id===null&&kind!=='app')return null;
+      const p=popProfileRecord(catalog,id);
+      if(!p||p.kind!==kind||ids.has(id))throw Error('연결된 POP 프로필을 찾지 못했거나 종류가 다릅니다.');
+      ids.add(id);return p.id;
+    };
+    const common=validate(links.common,'common'),fusion=validate(links.fusion,'fusion');
+    const apps=links.apps.map(id=>{
+      const valid=validate(id,'app'),key=popAppKey(popProfileRecord(catalog,valid).path);
+      if(paths.has(key))throw Error('같은 실행 파일에 여러 POP 프로필이 연결되어 있습니다.');
+      paths.add(key);return valid;
+    });
+    return {common,fusion,apps};
+  }
+  function assignPopProfiles(root,catalog,links){
+    if(root?.type!=='pop-menu')throw Error('POP 버튼이 아닙니다.');
+    const next=cleanPopProfileLinks(catalog,links);
+    // Keep visual data, selection knob, and auto/fixed mode. Only the
+    // four embedded menu fields move into the independent catalog.
+    const settings={...root.settings,popProfileLinks:next};
+    for(const key of ['popSlots','popPages','popFusion','popApps'])delete settings[key];
+    root.settings=settings;return root;
+  }
+  function popProfileUseCount(state,id){
+    let count=0;walkPopButtons(state,button=>{
+      const links=button.settings?.popProfileLinks;
+      if(links&&(links.common===id||links.fusion===id||links.apps?.includes(id)))count++;
+    });return count;
+  }
+  function deletePopProfile(state,id){
+    if(popProfileUseCount(state,id))throw Error('사용 중인 POP 프로필입니다. 버튼 연결을 먼저 해제하세요.');
+    const catalog=state.popProfileCatalog;
+    if(!popProfileRecord(catalog,id))return false;
+    catalog.profiles=catalog.profiles.filter(p=>p.id!==id);return true;
+  }
+  function materializePopProfileAction(root,catalog){
+    if(root?.type!=='pop-menu')return null;
+    const draft=copy(root),links=draft.settings?.popProfileLinks;
+    if(!links)return cleanAction(draft);
+    const {common,fusion,apps}=cleanPopProfileLinks(catalog,links);
+    const empty=()=>({path:'',slots:Array(8).fill(null),pages:[]});
+    const menu=id=>{const p=popProfileRecord(catalog,id);return p?copy({path:p.path,slots:p.slots,pages:p.pages}):empty();};
+    const base=menu(common);
+    delete draft.settings.popProfileLinks;
+    Object.assign(draft.settings,{popSlots:base.slots,popPages:base.pages,popFusion:menu(fusion),popApps:apps.map(menu)});
+    return cleanAction(draft);
+  }
+  function selectLinkedPopMenu(root,catalog,appPath,verifiedFusion=false){
+    if(root?.type!=='pop-menu')return {items:[],matched:false};
+    const links=root.settings?.popProfileLinks;
+    if(!links)return selectPopMenu(root,appPath,verifiedFusion);
+    const {common,fusion,apps}=cleanPopProfileLinks(catalog,links),key=popAppKey(appPath);
+    const candidate=root.settings.popMode==='foreground'&&key?
+      (apps.map(id=>popProfileRecord(catalog,id)).find(p=>popAppKey(p.path)===key)||
+       (fusion&&(verifiedFusion===true||key===popAppKey(popProfileRecord(catalog,fusion).path))?popProfileRecord(catalog,fusion):null)):null;
+    const profile=candidate||popProfileRecord(catalog,common);
+    return {items:profile?copy([...profile.slots,...profile.pages.flat()]):Array(8).fill(null),matched:!!candidate};
+  }
+  function migratePopProfiles(value){
+    // Return a detached next state, so failures leave the original untouched.
+    const next=copy(value),catalog=popProfileCatalog(next.popProfileCatalog);
+    let migrated=0;
+    walkPopButtons(next,button=>{
+      if(button.settings?.popProfileLinks){
+        // Existing links are authoritative. Do not regenerate or clone them.
+        assignPopProfiles(button,catalog,button.settings.popProfileLinks);return;
+      }
+      const s=cleanAction(button).settings;
+      const make=(kind,base,data)=>createPopProfile(catalog,{name:uniquePopProfileName(catalog,base),kind,...data});
+      const common=make('common','공통 POP',{slots:s.popSlots,pages:s.popPages});
+      const fusion=make('fusion','Fusion 360 POP',{path:s.popFusion.path,slots:s.popFusion.slots,pages:s.popFusion.pages});
+      const apps=s.popApps.map(p=>make('app',p.path.split('\\').pop()+' POP',p));
+      assignPopProfiles(button,catalog,{common,fusion,apps});migrated++;
+    });
+    next.popProfileCatalog=catalog;
+    return {next,migrated};
+  }
   function selectPopMenu(root,appPath,verifiedFusion=false){
     const settings=cleanAction(root)?.settings;
     if(root?.type!=='pop-menu'||!settings)return {items:[],matched:false};
@@ -2151,5 +2318,5 @@
       url:action.settings?.url||'',mode:action.settings?.open||'default',browserPath:action.settings?.browserPath||''};
     return {kind:'unsupported',message:'이 동작의 실행 기능은 아직 구현되지 않았습니다.'};
   }
-  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
+  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,popProfileCatalog,createPopProfile,updatePopProfile,duplicatePopProfile,exportPopProfile,importPopProfile,assignPopProfiles,popProfileUseCount,deletePopProfile,materializePopProfileAction,selectLinkedPopMenu,migratePopProfiles,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
 });

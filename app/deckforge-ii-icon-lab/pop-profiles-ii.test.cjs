@@ -1,0 +1,76 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const C=require('./editor/deck-core.js');
+const clone=v=>JSON.parse(JSON.stringify(v));
+const path='C:\\Apps\\Fusion360.exe',other='C:\\Apps\\Other.exe';
+const make=(type,title)=>{const a=C.createAction(type);a.title=title;return a;};
+const page=(type,title)=>[make(type,title),...Array(7).fill(null)];
+function legacy(){
+ const b=C.createAction('pop-menu');b.settings.popKnob=2;b.settings.popMode='foreground';
+ b.settings.popSlots=page('hotkey','공통 1');b.settings.popPages=[page('text','공통 2')];
+ b.settings.popFusion={path,slots:page('fusion-command','선'),pages:[page('fusion-command','원')]};
+ b.settings.popApps=[{path:other,slots:page('file-open','파일'),pages:[page('text','상용구')]}];
+ return b;
+}
+test('transactional migration preserves active, inactive, pinned, folder and template menus',()=>{
+ const b=legacy(),folder=C.createAction('folder');folder.children=[legacy()];
+ const source={pages:[[b,folder]],pinned:[legacy()],inactiveProfiles:[{pages:[[legacy()]]}],profileTemplates:[{snapshot:{pages:[[legacy()]]}}]};
+ const before=clone(source),{next,migrated}=C.migratePopProfiles(source);
+ assert.equal(migrated,5);assert.deepEqual(source,before);
+ assert.equal(next.popProfileCatalog.profiles.length,15);
+ const button=next.pages[0][0],links=button.settings.popProfileLinks;
+ assert.equal(button.settings.popKnob,2);
+ for(const field of ['popSlots','popPages','popFusion','popApps'])assert(!Object.hasOwn(button.settings,field));
+ assert.deepEqual(C.materializePopProfileAction(button,next.popProfileCatalog),C.cleanAction(b));
+ assert.equal(C.selectLinkedPopMenu(button,next.popProfileCatalog,path,true).items[8].title,'원');
+ assert.equal(C.selectLinkedPopMenu(button,next.popProfileCatalog,other).items[8].title,'상용구');
+ assert.equal(C.selectLinkedPopMenu(button,next.popProfileCatalog,'C:\\Unknown.exe').items[8].title,'공통 2');
+ const again=C.migratePopProfiles(next);assert.equal(again.migrated,0);assert.deepEqual(again.next,next);
+ assert.equal(C.popProfileUseCount(next,links.common),1);
+});
+test('two buttons share a complete profile; removing all buttons preserves it',()=>{
+ const {next}=C.migratePopProfiles({pages:[[legacy()]]});
+ const a=next.pages[0][0],links=clone(a.settings.popProfileLinks),catalog=next.popProfileCatalog;
+ const b=C.createAction('pop-menu');b.settings.popKnob=3;C.assignPopProfiles(b,catalog,links);next.pages[0].push(b);
+ assert.equal(C.popProfileUseCount(next,links.fusion),2);
+ C.updatePopProfile(catalog,links.fusion,{pages:[page('fusion-command','사각형')]});
+ for(const item of [a,b])assert.equal(C.selectLinkedPopMenu(item,catalog,path,true).items[8].title,'사각형');
+ assert.equal(b.settings.popKnob,3);
+ assert.throws(()=>C.deletePopProfile(next,links.fusion),/사용 중/);
+ next.pages[0]=[];
+ assert.equal(C.popProfileUseCount(next,links.fusion),0);
+ const restored=C.migratePopProfiles(clone(next)).next;
+ assert.equal(restored.popProfileCatalog.profiles.length,3);
+ const c=C.createAction('pop-menu');C.assignPopProfiles(c,restored.popProfileCatalog,links);
+ assert.equal(C.selectLinkedPopMenu(c,restored.popProfileCatalog,path,true).items[8].title,'사각형');
+});
+test('create, rename, duplicate, import/export, independent delete and invalid data rejection',()=>{
+ const state={pages:[],popProfileCatalog:C.popProfileCatalog()},catalog=state.popProfileCatalog;
+ const id=C.createPopProfile(catalog,{name:'기본',slots:page('hotkey','복사'),pages:[page('text','페이지 2')]});
+ C.updatePopProfile(catalog,id,{name:'공통'});
+ const copy=C.duplicatePopProfile(catalog,id,'복사본');
+ C.updatePopProfile(catalog,copy,{slots:page('text','다른 명령')});
+ const payload=C.exportPopProfile(catalog,id);
+ const imported=C.importPopProfile(catalog,payload,'가져온 프로필');
+ assert.deepEqual(C.exportPopProfile(catalog,imported).profile,{...payload.profile,name:'가져온 프로필'});
+ assert.equal(C.exportPopProfile(catalog,id).profile.slots[0].title,'복사');
+ assert.throws(()=>C.createPopProfile(catalog,{name:'공통'}),/같은 이름/);
+ const before=clone(catalog);
+ assert.throws(()=>C.importPopProfile(catalog,{format:payload.format,profile:{...payload.profile,name:'잘못된',pages:[[null]]}}),/페이지/);
+ assert.deepEqual(catalog,before);
+ assert(C.deletePopProfile(state,copy));assert.equal(catalog.profiles.length,2);
+});
+test('no unlinked Fusion menu, fixed mode and invalid links fail closed',()=>{
+ const catalog=C.popProfileCatalog(),b=C.createAction('pop-menu');
+ const common=C.createPopProfile(catalog,{name:'공통',slots:page('text','공통')});
+ C.assignPopProfiles(b,catalog,{common,fusion:null,apps:[]});
+ assert.equal(C.selectLinkedPopMenu(b,catalog,path,true).matched,false);
+ assert.equal(C.selectLinkedPopMenu(b,catalog,path,true).items[0].title,'공통');
+ const fusion=C.createPopProfile(catalog,{name:'Fusion',kind:'fusion',path,slots:page('fusion-command','선')});
+ C.assignPopProfiles(b,catalog,{common,fusion,apps:[]});b.settings.popMode='fixed';
+ assert.equal(C.selectLinkedPopMenu(b,catalog,path,true).matched,false);
+ const before=clone(b);
+ assert.throws(()=>C.assignPopProfiles(b,catalog,{common:fusion,fusion:null,apps:[]}),/종류/);
+ assert.deepEqual(b,before);
+ assert.throws(()=>C.migratePopProfiles({pages:[[b]],popProfileCatalog:{profiles:[],seq:0}}),/찾지 못했거나/);
+});

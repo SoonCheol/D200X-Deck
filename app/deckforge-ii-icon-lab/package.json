@@ -1,7 +1,7 @@
 {
   "name": "deckforge-ii",
   "productName": "DeckForge II",
-  "version": "0.3.171",
+  "version": "0.3.172",
   "private": true,
   "main": "main.cjs",
   "dependencies": {
