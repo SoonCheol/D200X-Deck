@@ -184,6 +184,9 @@ function createWindowsActions(window,log,deps={}){
  const run=createDispatcher({platform,input,apps:{run:guarded(adapter.runApp)},openLocal:guarded(adapter.openLocal),openWebsite:createWebsiteAction({shell,validatePath:localPath}),resources:{inspect:guarded(a=>resources.inspect(a)),audioUrl:guarded(a=>resources.audioUrl(a))},inspectDroppedTarget:guarded(adapter.inspectDroppedTarget),diagnostic:log});
  // Only the trusted main-process POP callback uses these methods.
  run.capturePopForeground=guarded(()=>input.capturePopForeground());
+ run.capturePopTarget=guarded(()=>input.capturePopTarget());
+ run.readPopTargetApp=guarded(target=>input.readPopTargetApp(target));
+ run.activatePopTarget=guarded((target,original,before)=>input.activatePopTarget(target,original,before));
  run.readPopForegroundApp=guarded(target=>input.readPopForegroundApp(target));
  run.sendPopHotkey=guarded((keys,target,before)=>input.sendPopHotkey(keys,target,before));
  run.sendPopText=guarded((text,enter,mode,target,before)=>input.sendPopText(text,enter,mode,target,before));

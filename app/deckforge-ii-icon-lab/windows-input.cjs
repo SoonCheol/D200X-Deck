@@ -112,8 +112,8 @@ function createTransport({launch=()=>spawn(physicalExe(__dirname),[],{windowsHid
    const value=line.trim();
    if(!s.ready&&value==='READY'){clearTimeout(s.timer);s.ready=true;s.resolveReady(true);flush(s);return;}
    const item=s.pending[0],preflight=!!item?.foreground&&!item.checked;
-   const foreground=(item?.wire==='F'||preflight)&&/^F\|(?:0|[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9})$/.test(value);
-   const imageReply=!preflight&&item?.wire.startsWith('I|')&&value.length<=87400&&/^I\|(?:0|[A-Za-z0-9+/]+={0,2})$/.test(value);
+   const foreground=(item?.wire==='F'||item?.wire==='C'||preflight)&&/^F\|(?:0|[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9})$/.test(value);
+   const imageReply=!preflight&&(item?.wire.startsWith('I|')||item?.wire.startsWith('J|'))&&value.length<=87400&&/^I\|(?:0|[A-Za-z0-9+/]+={0,2})$/.test(value);
    if(!s.ready||!s.busy||(!foreground&&!imageReply&&!['OK','ERR'].includes(value))){retire(s,Error('잘못된 Windows 입력 응답'));return;}
    clearTimeout(s.timer);s.busy=false;
    if(preflight){
@@ -121,7 +121,7 @@ function createTransport({launch=()=>spawn(physicalExe(__dirname),[],{windowsHid
     else{s.pending.shift();item.reject(Error('POP 대상 창이 변경되었습니다.'));}
     flush(s);return;
    }
-   const row=s.pending.shift();if(foreground||imageReply)row.resolve(value.slice(2));else if(value==='OK'&&row.wire!=='F'&&!row.wire.startsWith('I|'))row.resolve(true);else row.reject(Error('Windows 입력 전송 실패'));
+   const row=s.pending.shift();if(foreground||imageReply)row.resolve(value.slice(2));else if(value==='OK'&&row.wire!=='F'&&row.wire!=='C'&&!row.wire.startsWith('I|')&&!row.wire.startsWith('J|'))row.resolve(true);else row.reject(Error('Windows 입력 전송 실패'));
    flush(s);
   });
   return s;
@@ -139,11 +139,15 @@ function decodePopImage(encoded){
  if(!/^(?:[a-z]:\\|\\\\)/i.test(image)||image.includes('\0')||image.length>32767)return null;
  return image;
 }
+function validPopTicket(target){return typeof target==='string'&&/^[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(target);}
 function createInputActions({resolveHotkey,clipboard,transport=createTransport()}){
  return {has:name=>names.has(name),async run(name,args){
   const p=plan(name,args,resolveHotkey);if(!p)return false;
   return transport.send(p.wire,p.copy===undefined?undefined:()=>clipboard.writeText(p.copy));
  },async capturePopForeground(){const target=await transport.send('F');return target==='0'?null:target;},
+ async capturePopTarget(){const target=await transport.send('C');return target==='0'?null:target;},
+ async readPopTargetApp(target){if(!validPopTicket(target))return null;return decodePopImage(await transport.send('J|'+target));},
+ async activatePopTarget(target,original,before){if(!validPopTicket(target)||!validPopTicket(original))return false;return transport.send('T|'+target+'|'+original,before);},
  async readPopForegroundApp(target){
   if(typeof target!=='string'||!/^[1-9][0-9]{0,19}:[1-9][0-9]{0,9}:[1-9][0-9]{0,9}$/.test(target))return null;
   return decodePopImage(await transport.send('I|'+target));

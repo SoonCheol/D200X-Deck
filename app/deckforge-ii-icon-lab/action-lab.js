@@ -975,6 +975,7 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
 };
 // Narrow LCD POP trigger; no executable command enters the popup.
 let popTriggerPending=false,popSelectionSerial=0,popSelection=null;
+window.IIPopTriggerIdle=()=>!popTriggerPending;
 // POP input is returned only to the trusted main callback for a native foreground check.
 const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media','hotkey','text','fusion-command']);
 window.IIPopTriggerSnapshot=index=>{

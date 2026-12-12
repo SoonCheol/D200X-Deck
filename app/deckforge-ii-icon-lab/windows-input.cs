@@ -124,24 +124,59 @@ internal static class IIInput {
  }
  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, Input[] input, int size);
  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
- // POP-only foreground ticket, checked inside the existing worker immediately
- // before SendInput. Never activate or restore an arbitrary target window.
+ // POP-only cursor target; retain foreground validation immediately before SendInput.
+ [StructLayout(LayoutKind.Sequential)] struct Point { public int x,y; }
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
- static string ForegroundTicket(bool validate) {
-  if(validate)return "1:2:3";
-  IntPtr hwnd=GetForegroundWindow();if(hwnd==IntPtr.Zero)return "0";
+ [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+ [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+ [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+ [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+ [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+ [DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
+ static string WindowTicket(IntPtr hwnd) {
+  if(hwnd==IntPtr.Zero||!IsWindow(hwnd))return "0";
   uint pid,tid=GetWindowThreadProcessId(hwnd,out pid);
   if(pid==0||tid==0)return "0";
   return unchecked((ulong)hwnd.ToInt64()).ToString(CultureInfo.InvariantCulture)+":"+pid.ToString(CultureInfo.InvariantCulture)+":"+tid.ToString(CultureInfo.InvariantCulture);
+ }
+ static string ForegroundTicket(bool validate) {
+  return validate?"1:2:3":WindowTicket(GetForegroundWindow());
+ }
+ static string CursorTicket(bool validate) {
+  if(validate)return "4:5:6";
+  Point point;if(!GetCursorPos(out point))return "0";
+  IntPtr hwnd=GetAncestor(WindowFromPoint(point),2);
+  if(hwnd==IntPtr.Zero||hwnd==GetShellWindow()||hwnd==GetDesktopWindow()||!IsWindowVisible(hwnd)||!IsWindowEnabled(hwnd)||IsIconic(hwnd))return "0";
+  return WindowTicket(hwnd);
+ }
+ static IntPtr TicketWindow(string target) {
+  ulong value;string[] parts=target.Split(':');
+  if(parts.Length!=3||!UInt64.TryParse(parts[0],NumberStyles.None,CultureInfo.InvariantCulture,out value)||value==0)return IntPtr.Zero;
+  IntPtr hwnd=new IntPtr(unchecked((long)value));
+  return WindowTicket(hwnd)==target?hwnd:IntPtr.Zero;
+ }
+ static bool ActivateTicket(string target,string original,bool validate) {
+  if(validate)return target=="4:5:6"&&original=="1:2:3";
+  if(ForegroundTicket(false)!=original)return false;
+  IntPtr hwnd=TicketWindow(target);
+  if(hwnd==IntPtr.Zero||!IsWindowVisible(hwnd)||!IsWindowEnabled(hwnd)||IsIconic(hwnd))return false;
+  if(target==original)return true;
+  if(!SetForegroundWindow(hwnd))return false;
+  for(int i=0;i<20;i++){if(ForegroundTicket(false)==target&&TicketWindow(target)!=IntPtr.Zero)return true;System.Threading.Thread.Sleep(10);}
+  return false;
  }
  // Read-only POP context lookup; the same foreground ticket must hold before
  // and after the process query. No process is opened with write permissions.
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
  [DllImport("kernel32.dll",SetLastError=true,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern bool QueryFullProcessImageNameW(IntPtr process,uint flags,StringBuilder name,ref uint size);
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr handle);
- static string ForegroundImage(string target,bool validate) {
-  if(target=="0"||target!=ForegroundTicket(validate))return "0";
+ static string ForegroundImage(string target,bool validate,bool cursor=false) {
+  if(target=="0"||(cursor?(validate?target!="4:5:6":TicketWindow(target)==IntPtr.Zero):target!=ForegroundTicket(validate)))return "0";
   if(validate)return Convert.ToBase64String(Encoding.Unicode.GetBytes(@"C:\CI\한글.exe"));
   uint pid;
   if(!UInt32.TryParse(target.Split(':')[1],NumberStyles.None,CultureInfo.InvariantCulture,out pid))return "0";
@@ -149,7 +184,7 @@ internal static class IIInput {
   if(process==IntPtr.Zero)return "0";
   try {
    var image=new StringBuilder(32768);uint size=(uint)image.Capacity;
-   if(!QueryFullProcessImageNameW(process,0,image,ref size)||size==0||target!=ForegroundTicket(false))return "0";
+   if(!QueryFullProcessImageNameW(process,0,image,ref size)||size==0||(cursor?TicketWindow(target)==IntPtr.Zero:target!=ForegroundTicket(false)))return "0";
    return Convert.ToBase64String(Encoding.Unicode.GetBytes(image.ToString()));
   } finally {CloseHandle(process);}
  }
@@ -209,7 +244,13 @@ internal static class IIInput {
    try {
     if(line=="P"){Console.WriteLine("OK");continue;}
     if(line=="F"){Console.WriteLine("F|"+ForegroundTicket(validate));continue;}
+    if(line=="C"){Console.WriteLine("F|"+CursorTicket(validate));continue;}
     if(line.StartsWith("I|",StringComparison.Ordinal)){Console.WriteLine("I|"+ForegroundImage(line.Substring(2),validate));continue;}
+    if(line.StartsWith("J|",StringComparison.Ordinal)){Console.WriteLine("I|"+ForegroundImage(line.Substring(2),validate,true));continue;}
+    if(line.StartsWith("T|",StringComparison.Ordinal)){
+     string[] request=line.Split('|');if(request.Length!=3)throw new FormatException();
+     Console.WriteLine(ActivateTicket(request[1],request[2],validate)?"OK":"ERR");continue;
+    }
     if(line.StartsWith("G|",StringComparison.Ordinal)) {
      int split=line.IndexOf('|',2);
      if(split<0)throw new FormatException();
