@@ -12,28 +12,28 @@ function loadLayout(){
  vm.runInNewContext(read('view.js'),{window,document});
  return window.iiHASensorLayout;
 }
-test('values-only HA layout reserves the device-name title and groups two readings compactly',()=>{
+test('values-only HA layout groups temperature and humidity as one compact, larger item',()=>{
  const layout=loadLayout()(2,'실외',{visible:true},true);
- assert.equal(layout.top,.34);
+ assert.equal(layout.top,.39);
  close(layout.bottom,.22);
- close(layout.step,.22);
- assert.equal(layout.icon.left,.29);
- assert.equal(layout.icon.top,.02);
- assert.equal(layout.icon.width,.42);
- assert.equal(layout.icon.height,.30);
- close(layout.valueSize,Math.min(.173,.22*.68));
+ close(layout.step,.195);
+ assert.equal(Object.hasOwn(layout,'icon'),false);
+ close(layout.valueSize,.185);
 });
-test('values-only HA layout remains compact when the title is hidden',()=>{
+test('values-only HA readings remain grouped when the title is hidden',()=>{
  const layout=loadLayout()(2,'',{visible:false},true);
- assert.equal(layout.top,.34);
+ assert.equal(layout.top,.45);
  close(layout.bottom,.12);
- close(layout.step,.27);
+ close(layout.step,.215);
+ close(layout.valueSize,.185);
 });
-test('single selected reading stays centered below the action icon',()=>{
+test('single selected reading stays centered without action artwork',()=>{
  const layout=loadLayout()(1,'실외',{visible:true},true);
  assert.equal(layout.top,.52);
  close(layout.bottom,.22);
  close(layout.step,.26);
+ close(layout.valueSize,.21);
+ assert.equal(Object.hasOwn(layout,'icon'),false);
 });
 test('ordinary HA sensor layout remains unchanged',()=>{
  const layout=loadLayout()(2,'일반 센서',{visible:true},false);
@@ -41,14 +41,15 @@ test('ordinary HA sensor layout remains unchanged',()=>{
  close(layout.bottom,.22);
  close(layout.step,.36);
 });
-test('preview and D200X compositor use the same values-only geometry and mode',()=>{
+test('preview and D200X compositor hide action artwork and move/scale the readings as one group',()=>{
  const view=read('view.js'),device=read('device-sync-ii.js');
  assert.match(view,/haSensorLayout\(rows\.length,p\.text,p\.style,p\.haValuesOnly===true\)/);
+ assert.match(view,/img\.hidden=p\.haValuesOnly===true/);
+ assert.match(view,/readings\.style\.transform=p\.haValuesOnly\?/);
  assert.match(device,/haValuesOnly:item\.haValuesOnly===true/);
- assert.match(device,/iiHASensorLayout\(item\.haRows\?\.length\|\|0,item\.title,item\.titleStyle,true\)/);
  assert.match(device,/if\(item\.haValuesOnly\)/);
- assert.match(device,/Math\.min\(width\*iconBox\.width,height\*iconBox\.height\)\*\(152\/196\)/);
- assert.match(device,/100\*iconBox\.height/);
+ assert.match(device,/const valuesTransform=item\.haValuesOnly&&\(factor!==1\|\|moved\)/);
+ assert.match(device,/ctx\.translate\(width\/2\+position\.x,height\/2\+position\.y\);ctx\.scale\(factor,factor\)/);
 });
 test('independent HA action keeps its default artwork and title presentation',()=>{
  const action=read('action-lab.js');
