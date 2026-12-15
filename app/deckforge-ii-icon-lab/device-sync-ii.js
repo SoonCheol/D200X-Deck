@@ -719,10 +719,12 @@
     }
     if (item) {
       let indicatorArtwork=false;
-      const layout=item.iconTitleLayout,artworkHeight=layout?.height||height,artworkTop=layout?.top||0,factor=item.iconScale||1,position=item.iconPosition||{x:0,y:0},moved=!!(position.x||position.y),transformed=!!artworkTop||moved||factor!==1;
+      const layout=item.iconTitleLayout,artworkHeight=layout?.height||height,artworkTop=layout?.top||0,factor=item.iconScale||1,position=item.iconPosition||{x:0,y:0},moved=!!(position.x||position.y),transformed=!item.haValuesOnly&&(!!artworkTop||moved||factor!==1);
       const sensorLayout=item.haValuesOnly?window.iiHASensorLayout(item.haRows?.length||0,item.title,item.titleStyle,true):null,iconBox=sensorLayout?.icon;
       if(transformed){ctx.save();ctx.beginPath();ctx.rect(0,moved?0:artworkTop,width,moved?height:artworkHeight);ctx.clip();ctx.translate(position.x+width/2,artworkTop+position.y+artworkHeight/2);ctx.scale(factor,factor);ctx.translate(-width/2,-artworkHeight/2);}
-      if (item.icon?.kind === 'file' && typeof item.icon.value === 'string') {
+      if(item.haValuesOnly){
+        // The selected temperature/humidity readings replace the action artwork.
+      } else if (item.icon?.kind === 'file' && typeof item.icon.value === 'string') {
         const image = await imageLoaded(item.icon.value);
         if (image) {
           const sensorIcon=!!(item.haValuesOnly&&iconBox),artworkScale=item.artworkLayout?.scale||1;
@@ -787,6 +789,8 @@
       }
       if(item.haRows?.length&&!wide){
         const layout=sensorLayout||window.iiHASensorLayout(item.haRows.length,item.title,item.titleStyle);
+        const valuesTransform=item.haValuesOnly&&(factor!==1||moved);
+        if(valuesTransform){ctx.save();ctx.translate(width/2+position.x,height/2+position.y);ctx.scale(factor,factor);ctx.translate(-width/2,-height/2);}
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#000';ctx.fillStyle='#ffffff';
         for(const [i,row] of item.haRows.entries()){
           const top=height*(layout.top+layout.step*i),step=height*layout.step;
@@ -802,6 +806,7 @@
             ctx.strokeText(row.value,width/2,top+step*.75,width-12);ctx.fillText(row.value,width/2,top+step*.75,width-12);
           }
         }
+        if(valuesTransform)ctx.restore();
       }
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}
       if(item.ghDisplay&&!wide){const d=item.ghDisplay,bar=Number.isFinite(d.progress);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 35px "DeckForge Pretendard",sans-serif';ctx.fillStyle=d.color;ctx.fillText(d.status,width/2,bar?height*.47:100,width-12);ctx.font='700 32px "DeckForge Pretendard",sans-serif';ctx.fillStyle='#fff';ctx.fillText(d.number,width/2,bar?height*.74:160,width-12);if(bar){const x=width*.07,y=height*.91,w=width*.86,h=height*.04;ctx.fillStyle='#454545';ctx.fillRect(x,y,w,h);ctx.fillStyle=d.color;ctx.fillRect(x,y,w*Math.min(1,Math.max(0,d.progress)),h);}}
