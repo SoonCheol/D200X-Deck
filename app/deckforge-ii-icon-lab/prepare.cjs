@@ -220,7 +220,7 @@ change('editor.js',s=>{
  // Replace only the appearance color controls with the standard Qt dialog.
  s=require('./prepare-colors.cjs')(s);
 
- s=replace(s,"if(!String(id).startsWith('sd::'))return DeckCore.createAction(id);",`if(!String(id).startsWith('sd::')){const item=DeckCore.createAction(id);if(!item.title)item.title=ACTIONS.get(id)?.label||'';if(['open','open-app','file-open','folder-shortcut'].includes(id))item.settings.autoAppTitle=item.title;return item;}`);
+  s=replace(s,"if(!String(id).startsWith('sd::')){\n    const item=DeckCore.createAction(id);\n    if(id==='ha-temp-humidity'){\n      item.title='';item.titleStyle.visible=false;\n      const style={...DeckCore.TITLE,visible:true};\n      item.settings.stateTitles={first:{enabled:true,title:'',style:{...style}},second:{enabled:true,title:'',style:{...style}}};\n    }\n    return item;\n  }",`if(!String(id).startsWith('sd::')){const item=DeckCore.createAction(id);if(id!=='ha-temp-humidity'&&!item.title)item.title=ACTIONS.get(id)?.label||'';if(['open','open-app','file-open','folder-shortcut'].includes(id))item.settings.autoAppTitle=item.title;if(id==='ha-temp-humidity'){item.title='';item.titleStyle.visible=false;const style={...DeckCore.TITLE,visible:true};item.settings.stateTitles={first:{enabled:true,title:'',style:{...style}},second:{enabled:true,title:'',style:{...style}}};}return item;}`);
  s=replace(s,'const STORAGE_KEY="d200x-streamdeck-editor-prototype-v1";','const STORAGE_KEY="deckforge-ii-icon-lab-v1";');
  s=replace(s,'const pageVisitTracker=DeckCore.createPageVisitTracker();',`if(window.deckBridge.labSelfTest){
     for(let i=0;i<4;i++){
