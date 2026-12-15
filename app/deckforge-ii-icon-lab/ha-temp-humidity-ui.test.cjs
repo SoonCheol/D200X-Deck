@@ -81,3 +81,18 @@ test('selected HA device name auto-fills untouched Key Up and Key Down titles',(
  assert.match(action,/const selectedName=String\(item\.settings\.selectedDeviceName\|\|''\)\.trim\(\)/);
  assert.match(action,/item\.settings\.autoEntityTitle=selectedName/);
 });
+
+test('independent HA visibility options are left-first circular controls in one row and bind in the main inspector',()=>{
+ const editor=read('editor/editor.js'),css=read('editor/style.css');
+ assert.match(editor,/const leadingCheck=\(field,label\)=>/);
+ assert.ok(editor.includes('class="ha-temp-humidity-option"><input'));
+ assert.ok(editor.includes('<div class="ha-temp-humidity-display"><strong class="ha-temp-humidity-display-title">온습도 표시</strong>'));
+ assert.ok(editor.includes('<div class="ha-temp-humidity-options-row" role="group" aria-label="온습도 표시">'));
+ assert.ok(editor.includes('leadingCheck("showTemperature","온도 표시")+leadingCheck("showHumidity","습도 표시")'));
+ assert.ok(editor.includes("if(item.type==='ha-temp-humidity')bindHaTempHumidityFields(root,item,root);"));
+ assert.ok(editor.includes('const alive=()=>picker.isConnected&&(!dialog||dialog.open!==false);'));
+ assert.ok(css.includes('.ha-temp-humidity-options-row{display:flex;flex-direction:row;flex-wrap:nowrap;'));
+ assert.ok(css.includes('width:18px!important;height:18px!important;min-width:18px;'));
+ assert.ok(css.includes('border-radius:50%!important;background:#272d35!important'));
+ assert.ok(css.includes(':checked{border-color:#9acfff!important;background:#2676c1 url('));
+});

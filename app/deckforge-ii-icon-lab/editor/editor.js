@@ -2444,6 +2444,7 @@ const pathPicker=(field,label,kind='file')=>
     ? '<button type="button" data-path-picker="'+field+'" data-path-kind="folder" title="폴더 선택">▣</button>' : '')+
   '</div></div>';
 const check=(field,label,invert=false)=>`<div class="field checkbox-setting-field"><label for="s-${field}">${label}</label><input id="s-${field}" type="checkbox" data-field="${field}" ${invert?'data-inverted="true"':''} ${invert?!valueOf(active,field)?"checked":"":valueOf(active,field)?"checked":""}></div>`;
+const leadingCheck=(field,label)=>`<label class="ha-temp-humidity-option"><input id="s-${field}" type="checkbox" data-field="${field}" ${valueOf(active,field)?"checked":""}><span>${label}</span></label>`;
 const fieldChecked=node=>node.dataset.textClipboard==='true'?(node.checked?'clipboard':'typing'):node.dataset.inverted==="true"?!node.checked:node.checked;
 // Shared data-field binding; the owning editor decides when to persist.
 function readActionField(node){
@@ -2479,7 +2480,7 @@ function actionFields(item){
       '<div class="field"><label>엔티티</label><button type="button" data-ha-entities>목록에서 선택</button></div>';
     case "ha-temp-humidity":return '<div class="ha-temp-humidity-fields">'+select("deviceId","HA 기기",[["","기기 선택"]])+
       '<div class="field ha-device-refresh"><span></span><div><button type="button" data-ha-device-refresh>기기 목록 새로고침</button><span class="hint" data-ha-device-status aria-live="polite"></span></div></div>'+
-      check("showTemperature","온도 표시")+check("showHumidity","습도 표시")+'</div>';
+      '<div class="ha-temp-humidity-display"><strong class="ha-temp-humidity-display-title">온습도 표시</strong><div class="ha-temp-humidity-options-row" role="group" aria-label="온습도 표시">'+leadingCheck("showTemperature","온도 표시")+leadingCheck("showHumidity","습도 표시")+'</div></div></div>';
     case "audio-stop": case "previous": case "next": case "indicator":return "";
     case "timer":return `<div class="field"><label for="s-seconds">지속</label><div class="compound"><input type="number" min="1" max="86400" id="s-seconds" data-field="seconds" value="${valueOf(item,"seconds",30)}"><span>초</span></div></div>`+select("sound","사운드",[["none","없음"],["connect","접속"],["disconnect","접속 끊김"],["release","접속 해제"],["find","찾기"],["other","기타"],["custom","사용자 지정"]])+pathPicker("soundFile","알림음 파일","audio")+`<div class="field"><label for="s-soundVolume">알림음 음량</label><div class="compound"><input id="s-soundVolume" type="range" min="0" max="100" data-field="soundVolume" value="${timerVolume(item.settings)}"><output id="timer-sound-volume-display">${timerVolume(item.settings)}%</output></div></div>`;
     case "brightness":return select("mode","동작",[["up","밝게"],["down","어둡게"],["max","최대"],["high","높음"],["medium","중간"],["low","낮음"],["min","최소"]]);
@@ -5771,6 +5772,7 @@ function renderInspector(){
   refreshTitlePreview(item);
   $("key-title").addEventListener("input",ev=>{item.title=ev.target.value;if(DeckCore.isLegacyHaControl?.(item))item.settings.haManualTitle=true;if(nativeTitlePolicyFor(item))item.settings.nativeTitleExplicit=true;persist();renderGrid();refreshTitlePreview(item);});
   bindExtendedActionFields(root,item);
+  if(item.type==='ha-temp-humidity')bindHaTempHumidityFields(root,item,root);
   bindShortcutOptionPreviews(root,item);
   groupCompactActionFields(root,item.type);
   bindInspectorShortcut(root,item);
@@ -8327,7 +8329,7 @@ function bindHaTempHumidityFields(fields,draft,dialog){
   const status=fields.querySelector('[data-ha-device-status]');
   if(!picker||!temperature||!humidity||!refreshButton||!status)return;
   let entities=[];
-  const alive=()=>dialog?.isConnected&&dialog.open;
+  const alive=()=>picker.isConnected&&(!dialog||dialog.open!==false);
   const groups=()=>{
     const map=new Map();
     for(const entity of entities){
