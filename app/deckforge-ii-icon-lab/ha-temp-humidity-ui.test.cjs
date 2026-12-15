@@ -47,6 +47,8 @@ test('preview and D200X compositor use the same values-only geometry and mode',(
  assert.match(device,/haValuesOnly:item\.haValuesOnly===true/);
  assert.match(device,/iiHASensorLayout\(item\.haRows\?\.length\|\|0,item\.title,item\.titleStyle,true\)/);
  assert.match(device,/if\(item\.haValuesOnly\)/);
+ assert.match(device,/Math\.min\(width\*iconBox\.width,height\*iconBox\.height\)\*\(152\/196\)/);
+ assert.match(device,/100\*iconBox\.height/);
 });
 test('independent HA action keeps its default artwork and title presentation',()=>{
  const action=read('action-lab.js');

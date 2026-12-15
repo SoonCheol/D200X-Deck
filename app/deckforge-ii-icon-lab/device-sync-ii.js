@@ -741,15 +741,15 @@
       } else if (!item.icon?.glyph && panelArtwork) {
         const image = await imageLoaded(panelArtwork);
         const sensorIcon=!!(item.haValuesOnly&&iconBox);
-        const side=sensorIcon?Math.min(width*iconBox.width,height*iconBox.height):Math.min(width,artworkHeight)*0.79;
+        const side=sensorIcon?Math.min(width*iconBox.width,height*iconBox.height)*(152/196):Math.min(width,artworkHeight)*0.79;
         const x=sensorIcon?width*(iconBox.left+iconBox.width/2)-side/2:(width-side)/2;
         const y=sensorIcon?height*(iconBox.top+iconBox.height/2)-side/2:(artworkHeight-side)/2;
         if (image) {
           ctx.drawImage(image,x,y,side,side);
         } else {
-          ctx.font=(sensorIcon?154*iconBox.height:154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
+          ctx.font=(sensorIcon?100*iconBox.height:154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
           ctx.fillStyle='#f3f3f3';ctx.textAlign='center';ctx.textBaseline='middle';
-          ctx.fillText(fallback,sensorIcon?width*(iconBox.left+iconBox.width/2):width/2,sensorIcon?height*(iconBox.top+iconBox.height/2):artworkHeight/2);
+          ctx.fillText(fallback,sensorIcon?width*(iconBox.left+iconBox.width/2):width/2,sensorIcon?height*(iconBox.top+iconBox.height/2)-7*iconBox.height:artworkHeight/2);
         }
       } else if ((item.type === 'previous' || item.type === 'next') && !item.icon?.glyph) {
         // The current placeholder font renders arrow symbols inconsistently
@@ -772,9 +772,9 @@
         ctx.stroke();
       } else {
         const sensorIcon=!!(item.haValuesOnly&&iconBox);
-        ctx.font=(sensorIcon?154*iconBox.height:154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
+        ctx.font=(sensorIcon?100*iconBox.height:154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
         ctx.fillStyle='#f3f3f3';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText(item.icon?.glyph||fallback,sensorIcon?width*(iconBox.left+iconBox.width/2):width/2,sensorIcon?height*(iconBox.top+iconBox.height/2):artworkHeight/2,Math.min(172,width-12));
+        ctx.fillText(item.icon?.glyph||fallback,sensorIcon?width*(iconBox.left+iconBox.width/2):width/2,sensorIcon?height*(iconBox.top+iconBox.height/2)-7*iconBox.height:artworkHeight/2,Math.min(172,width-12));
         indicatorArtwork=!!item.icon?.glyph;
       }
       if(transformed)ctx.restore();
