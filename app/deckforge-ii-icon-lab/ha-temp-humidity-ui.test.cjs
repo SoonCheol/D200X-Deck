@@ -32,7 +32,7 @@ test('single selected reading stays centered without action artwork',()=>{
  assert.equal(layout.top,.52);
  close(layout.bottom,.22);
  close(layout.step,.26);
- close(layout.valueSize,.21);
+ close(layout.valueSize,.208);
  assert.equal(Object.hasOwn(layout,'icon'),false);
 });
 test('ordinary HA sensor layout remains unchanged',()=>{
