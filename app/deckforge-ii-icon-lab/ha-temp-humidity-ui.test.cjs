@@ -59,6 +59,14 @@ test('independent HA action does not receive the generic HA other-device setting
  const action=read('action-lab.js');
  assert.match(action,/if\(haKinds\.has\(draft\.type\)&&draft\.type!=='ha-temp-humidity'\)haFields\(fields,draft\)/);
 });
+test('Electron smoke test checks the visible default icon, auto titles and removed generic HA fields',()=>{
+ const smoke=read('main.cjs');
+ assert.match(smoke,/titleValues/);
+ assert.match(smoke,/selectedDeviceName:s\.selectedDeviceName/);
+ assert.match(smoke,/genericFields:!!document\.querySelector\('\.ordered-multi-dialog \.ii-ha-fields'\)/);
+ assert.match(smoke,/imageHidden:false/);
+ assert.match(smoke,/iconPixels/);
+});
 test('selected HA device name auto-fills untouched Key Up and Key Down titles',()=>{
  const editor=read('editor/editor.js'),action=read('action-lab.js');
  assert.match(editor,/draft\.settings\.selectedDeviceName=group\.name/);
