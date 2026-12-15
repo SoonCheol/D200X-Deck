@@ -1,4 +1,5 @@
 # DeckForge II 현재 작업 상태
+- 2026-12-15: 0.3.175 독립 HA 온습도 액션 추가(기존 HA 센서 액션 분리 보존, HA 기기 1개 및 device/entity registry 자동 연결, 온도·습도 체크, Key Up/Down 제목·기존 폰트, 값 전용 렌더링과 기존 아이콘 배율/XY 적용). Windows #49480197836 success(코드 SHA 547497e8f3f708b949ec261ed770053acec1aeef), Action Dispatch #49479530734 success(코드 SHA 8686388fb0d9b8f6029c197922456665b63c9cdd), 패키지 자체 시험 HA_TEMP_HUMIDITY_ACTION_OK 통과, Beta release deckforge-ii-v0.3.175 게시. D200X 실기 검증 대기.
 - 2026-12-12: 0.3.173 Windows 48974551218/Dispatch 48974551306 성공. 0.3.174 전역 전용 POP 코어(프로그램당 1개, 공용만 버튼 연결), 중복·이전 충돌 차단. UI/실제 이전 미적용. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
 - 2026-12-12: 0.3.163 ceb0a32 Windows 48892170671 / Dispatch 48892170732 success. 실기 미검증 유지, 사용자 다음 단계 승인. 0.3.164 POP Fusion 명령 검색·실행 연결, 기존 Fusion 호스트/매니저 무변경, 전경 PID/등록 명령/연결 확인. 빌드·실기 미확인. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
 - 2026-12-12: 0.3.162 2005e50 Windows 48776381534 / Dispatch 48776381536 success, 사용자 실기 불가·다음 단계 진행 승인(실기 미검증 유지). 0.3.163 7-2: 버튼별 공통/EXE별 8슬롯, 자동 선택, 정확 경로 매칭, 기존 POP 편집/실행 검증 유지. 빌드·실기 미확인. [POP 기록](II-POP-ACCEPTANCE-20261211.md).
