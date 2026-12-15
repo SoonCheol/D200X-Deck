@@ -42,7 +42,7 @@ test('ordinary HA sensor layout remains unchanged',()=>{
  close(layout.step,.36);
 });
 test('preview and D200X compositor hide action artwork and move/scale the readings as one group',()=>{
- const view=read('view.js'),device=read('device-sync-ii.js');
+ const view=read('view.js'),device=read('device-sync-ii.js'),css=read('lab.css');
  assert.match(view,/haSensorLayout\(rows\.length,p\.text,p\.style,p\.haValuesOnly===true\)/);
  assert.match(view,/img\.hidden=p\.haValuesOnly===true/);
  assert.match(view,/readings\.style\.transform=p\.haValuesOnly\?/);
@@ -50,6 +50,8 @@ test('preview and D200X compositor hide action artwork and move/scale the readin
  assert.match(device,/if\(item\.haValuesOnly\)/);
  assert.match(device,/const valuesTransform=item\.haValuesOnly&&\(factor!==1\|\|moved\)/);
  assert.match(device,/ctx\.translate\(width\/2\+position\.x,height\/2\+position\.y\);ctx\.scale\(factor,factor\)/);
+ assert.ok(css.includes('.ii-ha-readings.ii-ha-values-only>div{display:flex;'));
+ assert.ok(css.includes('.ii-ha-readings.ii-ha-values-only strong{'));
 });
 test('independent HA action keeps its default artwork and title presentation',()=>{
  const action=read('action-lab.js');
@@ -60,12 +62,12 @@ test('independent HA action does not receive the generic HA other-device setting
  const action=read('action-lab.js');
  assert.match(action,/if\(haKinds\.has\(draft\.type\)&&draft\.type!=='ha-temp-humidity'\)haFields\(fields,draft\)/);
 });
-test('Electron smoke test checks the visible default icon, auto titles and removed generic HA fields',()=>{
+test('Electron smoke test checks hidden key artwork, auto titles and removed generic HA fields',()=>{
  const smoke=read('main.cjs');
  assert.match(smoke,/titleValues/);
  assert.match(smoke,/selectedDeviceName:s\.selectedDeviceName/);
  assert.match(smoke,/genericFields:!!document\.querySelector\('\.ordered-multi-dialog \.ii-ha-fields'\)/);
- assert.match(smoke,/imageHidden,false/);
+ assert.match(smoke,/imageHidden,true/);
  assert.match(smoke,/iconPixels/);
 });
 test('independent HA action hides the redundant connected status while preserving other status messages',()=>{
