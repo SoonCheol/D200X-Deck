@@ -473,6 +473,7 @@ change('editor.js',s=>{
 });
 require('./frontend-api/connect.cjs')(out);
 require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'frontend-api','server.test.cjs')],{stdio:'inherit'});
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'ha-temp-humidity-ui.test.cjs')],{stdio:'inherit'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'editor.js'),'utf8'),{filename:'generated-editor.js'});
 new (require('node:vm').Script)(fs.readFileSync(path.join(ed,'deck-core.js'),'utf8'),{filename:'generated-deck-core.js'});
 // Test the actual staged core after all II action registrations, including Fusion.

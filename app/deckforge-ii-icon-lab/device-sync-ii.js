@@ -472,7 +472,7 @@
     const visual=item?{type:item.type,title:item.title||'',titleStyle:visualStyle(item.titleStyle),
       icon:item.icon?{kind:item.icon.kind,value:item.icon.value,glyph:item.icon.glyph}:undefined,
       keyBackground:background?{enabled:background.enabled,color:background.color}:undefined,
-      haRows:item.haRows,haState:item.haState,ghDisplay:item.ghDisplay,marqueeDiagnostic:item.marqueeDiagnostic,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
+      haRows:item.haRows,haValuesOnly:item.haValuesOnly===true,haState:item.haState,ghDisplay:item.ghDisplay,marqueeDiagnostic:item.marqueeDiagnostic,sensorDisplay:item.sensorDisplay===true,sensorOverlay:item.sensorDisplay===true&&typeof item.sensorOverlay==='string'?item.sensorOverlay:null,
       indicatorNumber:item.indicatorNumber,indicatorNumberStyle:visualStyle(item.indicatorNumberStyle),
       fusionOffline:item.fusionOffline===true,artworkLayout:window.iiFusionArtworkLayout(item),titleReserve:window.iiTitleReserve(item,index),iconTitleLayout:window.iiIconTitleLayout(item,index),iconScale:window.iiIconScaleFactor(item,index),iconPosition:window.iiIconRenderPosition(item,index),titleRenderState:item.titleRenderState,
       wideNotice:item.wideNotice===true,wideOverlay:item.wideOverlay?JSON.parse(JSON.stringify(item.wideOverlay)):undefined}:null;
@@ -720,16 +720,19 @@
     if (item) {
       let indicatorArtwork=false;
       const layout=item.iconTitleLayout,artworkHeight=layout?.height||height,artworkTop=layout?.top||0,factor=item.iconScale||1,position=item.iconPosition||{x:0,y:0},moved=!!(position.x||position.y),transformed=!!artworkTop||moved||factor!==1;
+      const sensorLayout=item.haValuesOnly?window.iiHASensorLayout(item.haRows?.length||0,item.title,item.titleStyle,true):null,iconBox=sensorLayout?.icon;
       if(transformed){ctx.save();ctx.beginPath();ctx.rect(0,moved?0:artworkTop,width,moved?height:artworkHeight);ctx.clip();ctx.translate(position.x+width/2,artworkTop+position.y+artworkHeight/2);ctx.scale(factor,factor);ctx.translate(-width/2,-artworkHeight/2);}
       if (item.icon?.kind === 'file' && typeof item.icon.value === 'string') {
         const image = await imageLoaded(item.icon.value);
         if (image) {
-          const artworkScale=item.artworkLayout?.scale||1;
-          const limitWidth = width*artworkScale, limitHeight = artworkHeight*artworkScale;
-          const scale = Math.min(limitWidth / image.width, limitHeight / image.height);
-          const w = image.width * scale, h = image.height * scale;
-          ctx.drawImage(image, (width - w)/2, (artworkHeight - h)/2+height*(item.artworkLayout?.offset||0), w, h);
-          indicatorArtwork=true;
+          const sensorIcon=!!(item.haValuesOnly&&iconBox),artworkScale=item.artworkLayout?.scale||1;
+          const limitWidth=sensorIcon?width*iconBox.width:width*artworkScale;
+          const limitHeight=sensorIcon?height*iconBox.height:artworkHeight*artworkScale;
+          const scale=Math.min(limitWidth/image.width,limitHeight/image.height);
+          const w=image.width*scale,h=image.height*scale;
+          const x=sensorIcon?width*iconBox.left+(limitWidth-w)/2:(width-w)/2;
+          const y=sensorIcon?height*iconBox.top+(limitHeight-h)/2:(artworkHeight-h)/2+height*(item.artworkLayout?.offset||0);
+          ctx.drawImage(image,x,y,w,h);indicatorArtwork=true;
         }
       } else if(item.sensorDisplay&&!item.icon?.glyph){
         // A sensor with no custom image uses only the selected background.
@@ -737,14 +740,16 @@
         // Number is drawn independently of the optional background artwork.
       } else if (!item.icon?.glyph && panelArtwork) {
         const image = await imageLoaded(panelArtwork);
+        const sensorIcon=!!(item.haValuesOnly&&iconBox);
+        const side=sensorIcon?Math.min(width*iconBox.width,height*iconBox.height):Math.min(width,artworkHeight)*0.79;
+        const x=sensorIcon?width*(iconBox.left+iconBox.width/2)-side/2:(width-side)/2;
+        const y=sensorIcon?height*(iconBox.top+iconBox.height/2)-side/2:(artworkHeight-side)/2;
         if (image) {
-          const side = Math.min(width, artworkHeight) * 0.79;
-          ctx.drawImage(image, (width-side)/2, (artworkHeight-side)/2, side, side);
+          ctx.drawImage(image,x,y,side,side);
         } else {
-          ctx.font = (154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
-          ctx.fillStyle = '#f3f3f3';
-          ctx.textAlign = 'center';ctx.textBaseline = 'middle';
-          ctx.fillText(fallback, width/2, artworkHeight/2);
+          ctx.font=(sensorIcon?154*iconBox.height:154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
+          ctx.fillStyle='#f3f3f3';ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillText(fallback,sensorIcon?width*(iconBox.left+iconBox.width/2):width/2,sensorIcon?height*(iconBox.top+iconBox.height/2):artworkHeight/2);
         }
       } else if ((item.type === 'previous' || item.type === 'next') && !item.icon?.glyph) {
         // The current placeholder font renders arrow symbols inconsistently
@@ -766,11 +771,10 @@
         ctx.lineTo(centerX,centerY+extent*0.72);
         ctx.stroke();
       } else {
-        ctx.font = (154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
-        ctx.fillStyle = '#f3f3f3';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(item.icon?.glyph || fallback, width/2, artworkHeight/2, Math.min(172,width-12));
+        const sensorIcon=!!(item.haValuesOnly&&iconBox);
+        ctx.font=(sensorIcon?154*iconBox.height:154*artworkHeight/height)+'px "Segoe UI Symbol","Malgun Gothic",sans-serif';
+        ctx.fillStyle='#f3f3f3';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(item.icon?.glyph||fallback,sensorIcon?width*(iconBox.left+iconBox.width/2):width/2,sensorIcon?height*(iconBox.top+iconBox.height/2):artworkHeight/2,Math.min(172,width-12));
         indicatorArtwork=!!item.icon?.glyph;
       }
       if(transformed)ctx.restore();
@@ -782,15 +786,21 @@
         if(image)ctx.drawImage(image,0,0,width,height);
       }
       if(item.haRows?.length&&!wide){
-        const layout=window.iiHASensorLayout(item.haRows.length,item.title,item.titleStyle);
+        const layout=sensorLayout||window.iiHASensorLayout(item.haRows.length,item.title,item.titleStyle);
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#000';ctx.fillStyle='#ffffff';
         for(const [i,row] of item.haRows.entries()){
           const top=height*(layout.top+layout.step*i),step=height*layout.step;
-          const nameSize=height*layout.nameSize,valueSize=height*layout.valueSize;
-          ctx.lineWidth=Math.min(3,nameSize/7);ctx.font='500 '+nameSize+'px "DeckForge Pretendard",sans-serif';
-          ctx.strokeText(row.name,width/2,top+step*.25,width-12);ctx.fillText(row.name,width/2,top+step*.25,width-12);
-          ctx.lineWidth=Math.min(3,valueSize/7);ctx.font='700 '+valueSize+'px "DeckForge Pretendard",sans-serif';
-          ctx.strokeText(row.value,width/2,top+step*.75,width-12);ctx.fillText(row.value,width/2,top+step*.75,width-12);
+          const valueSize=height*layout.valueSize;
+          if(item.haValuesOnly){
+            ctx.lineWidth=Math.min(3,valueSize/7);ctx.font='700 '+valueSize+'px "DeckForge Pretendard",sans-serif';
+            ctx.strokeText(row.value,width/2,top+step*.5,width-12);ctx.fillText(row.value,width/2,top+step*.5,width-12);
+          }else{
+            const nameSize=height*layout.nameSize;
+            ctx.lineWidth=Math.min(3,nameSize/7);ctx.font='500 '+nameSize+'px "DeckForge Pretendard",sans-serif';
+            ctx.strokeText(row.name,width/2,top+step*.25,width-12);ctx.fillText(row.name,width/2,top+step*.25,width-12);
+            ctx.lineWidth=Math.min(3,valueSize/7);ctx.font='700 '+valueSize+'px "DeckForge Pretendard",sans-serif';
+            ctx.strokeText(row.value,width/2,top+step*.75,width-12);ctx.fillText(row.value,width/2,top+step*.75,width-12);
+          }
         }
       }
       if(item.haState){ctx.fillStyle=item.haState==='on'?'#58bd75':item.haState==='off'?'#aaa':'#f0a050';ctx.beginPath();ctx.arc(width-12,12,5,0,Math.PI*2);ctx.fill();}

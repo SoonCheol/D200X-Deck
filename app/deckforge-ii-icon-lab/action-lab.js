@@ -337,7 +337,7 @@ window.iconLabHAVisual=(item,forced=null)=>{const e=haStates.get(item.settings?.
   const rows=[];
   if(s.showTemperature!==false&&s.temperatureEntityId){const x=haStates.get(s.temperatureEntityId),v=number(x,true);rows.push({value:v==='—'?'—':v+'°C'});}
   if(s.showHumidity!==false&&s.humidityEntityId){const x=haStates.get(s.humidityEntityId),v=number(x);rows.push({value:v==='—'?'—':v+'%'});}
-  return {...item,title:'',titleStyle:{...item.titleStyle,visible:false},sensorDisplay:true,haValuesOnly:true,haRows:rows};
+  return {...item,sensorDisplay:false,haValuesOnly:true,haRows:rows};
  }
  if(item.type==='ha-sensor'){const rows=sensorIds(item).map(id=>{const x=haStates.get(id);return {name:x?.name||id,value:haOnline&&x?x.state+(x.unit?' '+x.unit:''):'—'};});return {...item,title:name,sensorDisplay:true,haRows:rows.length?rows:[{name:configured?'연결 안 됨':'미설정',value:'—'}]};}
  if(item.type==='ha-toggle'){const second=forced===null?haOnline&&e?.state==='on':forced;const icons=item.settings?.sdkStateIcons||{};const visual=resolveStateTitle({...item,title:name},second,{first:icons.off||item.icon,second:icons.on||item.icon,paired:true});return {...visual,haState:forced!==null?(second?'on':'off'):haOnline&&['on','off'].includes(e?.state)?e.state:'unknown'};}
@@ -741,7 +741,7 @@ window.iconLabSpecialFields=(fields,draft)=>{
   renderPopSlots(fields,draft);return;
  }
  if(window.IIMarqueeTest.isTest(draft)){const hint=document.createElement('p');hint.className='hint';hint.textContent=window.IIMarqueeTest.description(draft.type)+' · 버튼을 누르면 시험 ON/OFF. 실제 GitHub 조회 없음.';fields.append(hint);return;}
- if(haKinds.has(draft.type))haFields(fields,draft);
+ if(haKinds.has(draft.type)&&draft.type!=='ha-temp-humidity')haFields(fields,draft);
  if(window.IIGitHub.isGitHub(draft))window.IIGitHub.fields(fields,draft);
  if(draft.type==='fusion-command')window.IIFusion.fields(fields,draft);
  if(draft.type==='gesture-test'){
@@ -858,7 +858,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
     const pop=item.type==='pop-menu';
     if(pop?(!popInline||popInline.item!==item||popInline.scope!==scope()||!inspectorTargetCurrent(popInline.session,item)):!inspectorTargetCurrent(session,item))return pop?false:undefined;
     const appearance={};for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])if(item.settings?.[key]!==undefined)appearance[key]=item.settings[key];
-    const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||haStates.get(priorEntity)?.name;
+    const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||item.settings?.selectedDeviceName||haStates.get(priorEntity)?.name;
     const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
     if(item.type==='pop-menu'&&popInline){
      const editing=popInline,previous=item.settings;
@@ -882,6 +882,29 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
      return true;
     }
     item.settings={...draft.settings,...appearance};
+    if(item.type==='ha-temp-humidity'){
+     const selectedName=String(item.settings.selectedDeviceName||'').trim();
+     if(selectedName){
+      const previousAuto=priorHAName||item.settings.autoEntityTitle||'';
+      const pair=item.settings.stateTitles;
+      if(pair&&item.settings.haTitlePairVersion!==1){
+       const first=pair.first,second=pair.second;
+       if(second&&second.enabled===false&&(!second.title||second.title===first?.title)){
+        second.enabled=true;
+        second.title=first?.title||selectedName;
+        second.style??={...(first?.style||item.titleStyle||{})};
+       }
+       item.settings.haTitlePairVersion=1;
+      }
+      const canReplace=value=>!value||value===previousAuto||value===ACTIONS.get(item.type)?.label;
+      if(canReplace(item.title))item.title=selectedName;
+      if(pair)for(const key of ['first','second']){
+       const entry=pair[key];
+       if(entry&&canReplace(entry.title))entry.title=selectedName;
+      }
+      item.settings.autoEntityTitle=selectedName;
+     }
+    }
     iiApplyHotkeyTitle(item,previousHotkey);
     if(haKinds.has(item.type)&&item.settings.entityId){const selectedName=item.settings.selectedEntityName||haStates.get(item.settings.entityId)?.name;if(selectedName&&(!item.title||item.title===priorHAName||item.title===ACTIONS.get(item.type)?.label)){const oldTitle=item.title;item.title=selectedName;item.settings.autoEntityTitle=selectedName;for(const entry of Object.values(item.settings.stateTitles||{})){if(entry&&(!entry.title||entry.title===oldTitle||entry.title===priorHAName))entry.title=selectedName;}}}
     if(item.type==='fusion-command'&&item.settings.commandName&&(!item.title||item.title===priorName||item.title===ACTIONS.get(item.type)?.label))item.title=item.settings.commandName;

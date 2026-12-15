@@ -1,0 +1,65 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
+function loadLayout(){
+ const window={addEventListener(){}};
+ const document={fonts:{addEventListener(){}}};
+ vm.runInNewContext(read('view.js'),{window,document});
+ return window.iiHASensorLayout;
+}
+test('values-only HA layout reserves the device-name title and groups two readings compactly',()=>{
+ const layout=loadLayout()(2,'실외',{visible:true},true);
+ assert.equal(layout.top,.34);
+ assert.equal(layout.bottom,.22);
+ assert.equal(layout.step,.22);
+ assert.equal(layout.icon.left,.29);
+ assert.equal(layout.icon.top,.02);
+ assert.equal(layout.icon.width,.42);
+ assert.equal(layout.icon.height,.30);
+ assert.equal(layout.valueSize,Math.min(.173,.22*.68));
+});
+test('values-only HA layout remains compact when the title is hidden',()=>{
+ const layout=loadLayout()(2,'',{visible:false},true);
+ assert.equal(layout.top,.34);
+ assert.equal(layout.bottom,.12);
+ assert.equal(layout.step,.27);
+});
+test('single selected reading stays centered below the action icon',()=>{
+ const layout=loadLayout()(1,'실외',{visible:true},true);
+ assert.equal(layout.top,.52);
+ assert.equal(layout.bottom,.22);
+ assert.equal(layout.step,.26);
+});
+test('ordinary HA sensor layout remains unchanged',()=>{
+ const layout=loadLayout()(2,'일반 센서',{visible:true},false);
+ assert.equal(layout.top,.06);
+ assert.equal(layout.bottom,.22);
+ assert.equal(layout.step,.36);
+});
+test('preview and D200X compositor use the same values-only geometry and mode',()=>{
+ const view=read('view.js'),device=read('device-sync-ii.js');
+ assert.match(view,/haSensorLayout\(rows\.length,p\.text,p\.style,p\.haValuesOnly===true\)/);
+ assert.match(device,/haValuesOnly:item\.haValuesOnly===true/);
+ assert.match(device,/iiHASensorLayout\(item\.haRows\?\.length\|\|0,item\.title,item\.titleStyle,true\)/);
+ assert.match(device,/if\(item\.haValuesOnly\)/);
+});
+test('independent HA action keeps its default artwork and title presentation',()=>{
+ const action=read('action-lab.js');
+ assert.match(action,/sensorDisplay:false,haValuesOnly:true,haRows:rows/);
+ assert.doesNotMatch(action,/title:'',titleStyle:\{\.\.\.item\.titleStyle,visible:false\}/);
+});
+test('independent HA action does not receive the generic HA other-device settings',()=>{
+ const action=read('action-lab.js');
+ assert.match(action,/if\(haKinds\.has\(draft\.type\)&&draft\.type!=='ha-temp-humidity'\)haFields\(fields,draft\)/);
+});
+test('selected HA device name auto-fills untouched Key Up and Key Down titles',()=>{
+ const editor=read('editor/editor.js'),action=read('action-lab.js');
+ assert.match(editor,/draft\.settings\.selectedDeviceName=group\.name/);
+ assert.match(editor,/if\(item\?\.type==='ha-temp-humidity'\)/);
+ assert.match(action,/const selectedName=String\(item\.settings\.selectedDeviceName\|\|''\)\.trim\(\)/);
+ assert.match(action,/item\.settings\.autoEntityTitle=selectedName/);
+});

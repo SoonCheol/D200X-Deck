@@ -526,6 +526,12 @@ function autoHaControlTitle(item,label){
   item.settings.haAutoTitle=name;
 }
 function defaultStateTitlePair(item){
+  if(item?.type==='ha-temp-humidity'){
+    const title=item.settings?.autoEntityTitle||item.settings?.selectedDeviceName||item.title||'';
+    const style={...DEFAULT_TITLE_STYLE,...item.titleStyle};
+    const entry=()=>({enabled:true,title,style:{...style}});
+    return {first:entry(),second:entry()};
+  }
   if(item?.type==='multi-switch'){
     const entry=i=>({enabled:item.titleStyle?.visible!==false,title:item.stateVisuals?.[i]?.title||'',style:{...DEFAULT_TITLE_STYLE,...item.titleStyle}});
     return {first:entry(0),second:entry(1)};
@@ -8335,7 +8341,8 @@ function bindHaTempHumidityFields(fields,draft,dialog){
   };
   const bindDevice=id=>{
     const group=groups().get(id);
-    if(!group){temperature.disabled=true;humidity.disabled=true;return;}
+    if(!group){draft.settings.selectedDeviceName='';temperature.disabled=true;humidity.disabled=true;return;}
+    draft.settings.selectedDeviceName=group.name;
     const rows=group.entities;
     const choose=(kind,current)=>rows.find(x=>x.entity_id===current&&x.deviceClass===kind)||
       rows.filter(x=>x.deviceClass===kind).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko',{numeric:true,sensitivity:'base'})||String(a.entity_id).localeCompare(String(b.entity_id),'en',{numeric:true}))[0]||null;
@@ -8374,14 +8381,14 @@ function bindHaTempHumidityFields(fields,draft,dialog){
       }
       if(!map.size&&prior){picker.value='';status.textContent='HA 기기 정보 불러오는 중';return;}
       picker.value=map.has(prior)?prior:'';
-      if(prior&&!map.has(prior)){draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';}
+      if(prior&&!map.has(prior)){draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';draft.settings.selectedDeviceName='';}
       draft.settings.deviceId=picker.value;
       bindDevice(picker.value);
       status.textContent=ordered.length?(info.online?'HA 연결됨':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
     }catch(error){if(alive())status.textContent=String(error?.message||error);}
     finally{refreshButton.disabled=false;}
   };
-  picker.addEventListener('change',()=>{draft.settings.deviceId=picker.value;bindDevice(picker.value);});
+  picker.addEventListener('change',()=>{draft.settings.deviceId=picker.value;if(!picker.value){draft.settings.selectedDeviceName='';draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';}bindDevice(picker.value);});
   refreshButton.addEventListener('click',async()=>{
     try{await window.deckBridge.haRefresh();}catch(error){status.textContent=String(error?.message||error);}
     await load();

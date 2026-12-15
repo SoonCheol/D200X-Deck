@@ -25,8 +25,14 @@ window.addEventListener('resize',refreshMarquees);
 document.fonts?.addEventListener?.('loadingdone',refreshMarquees);
 function fitGitHubText(text,size){githubTextMeasure??=document.createElement('canvas').getContext('2d');githubTextMeasure.font='700 '+size+'px "DeckForge Pretendard",sans-serif';const width=githubTextMeasure.measureText(String(text||'')).width;return (size*Math.min(1,184/Math.max(1,width))/196*100)+'cqw';}
 // Shared proportions for screen and physical key composition.
-function haSensorLayout(count,title,style){
- const top=.06,bottom=style?.visible===false||!String(title||'').trim()? .04:.22;
+function haSensorLayout(count,title,style,valuesOnly=false){
+ const hasTitle=style?.visible!==false&&!!String(title||'').trim();
+ if(valuesOnly){
+  const top=count>1?.34:.52,bottom=hasTitle?.22:.12;
+  const step=(1-top-bottom)/Math.max(1,count);
+  return {top,bottom,step,nameSize:0,valueSize:Math.min(.173,step*.68),icon:{left:.29,top:.02,width:.42,height:.30}};
+ }
+ const top=.06,bottom=hasTitle?.22:.04;
  const step=(1-top-bottom)/Math.max(1,count);
  return {top,bottom,step,nameSize:Math.min(.143,step*.42),valueSize:Math.min(.173,step*.45)};
 }
@@ -92,33 +98,41 @@ function paint(host,layer,p,data,text,type,started){
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
   img.src=data;
  }
- img.hidden=p.haValuesOnly===true;label.style.bottom='';
+ img.hidden=false;label.style.bottom='';
+ const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style,p.haValuesOnly===true);
  const geometry=p.artworkLayout||{scale:1,offset:0},reserve=text?p.titleReserve||0:0,layout=p.iconTitleLayout;
- img.style.inset='auto';
- if(layout){
-  img.style.width='100%';img.style.height=(layout.height/196*100)+'%';
-  img.style.left='0%';img.style.top=(layout.top/196*100)+'%';
- }else{
-  img.style.width=img.style.height=(geometry.scale*100)+'%';
-  img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
- }
  const factor=p.iconScale||1,position=p.iconPosition||{x:0,y:0},moved=!!(position.x||position.y);
- // Offsets are in the 196px device coordinate system, not the CSS preview size.
- if(moved){
-  img.style.left=(parseFloat(img.style.left)+position.x/196*100)+'%';
-  img.style.top=(parseFloat(img.style.top)+position.y/196*100)+'%';
+ img.style.inset='auto';
+ if(p.haValuesOnly&&sensorLayout.icon){
+  const box=sensorLayout.icon,centerX=box.left+box.width/2,centerY=box.top+box.height/2;
+  const left=.5+(centerX-.5)*factor+position.x/196-box.width*factor/2;
+  const top=.5+(centerY-.5)*factor+position.y/196-box.height*factor/2;
+  img.style.width=box.width*factor*100+'%';img.style.height=box.height*factor*100+'%';
+  img.style.left=left*100+'%';img.style.top=top*100+'%';img.style.transform='';img.style.clipPath='';
+ }else{
+  if(layout){
+   img.style.width='100%';img.style.height=(layout.height/196*100)+'%';
+   img.style.left='0%';img.style.top=(layout.top/196*100)+'%';
+  }else{
+   img.style.width=img.style.height=(geometry.scale*100)+'%';
+   img.style.left=((1-geometry.scale)*50)+'%';img.style.top=((1-geometry.scale)*50+geometry.offset*100)+'%';
+  }
+  // Offsets are in the 196px device coordinate system, not the CSS preview size.
+  if(moved){
+   img.style.left=(parseFloat(img.style.left)+position.x/196*100)+'%';
+   img.style.top=(parseFloat(img.style.top)+position.y/196*100)+'%';
+  }
+  img.style.transform=factor===1?'':'scale('+factor+')';
+  img.style.clipPath=!moved&&factor>1?'inset('+((1-1/factor)*50)+'%)':'';
  }
- img.style.transform=factor===1?'':'scale('+factor+')';
- img.style.clipPath=!moved&&factor>1?'inset('+((1-1/factor)*50)+'%)':'';
  // Keep the lower edge anchored; allow larger titles to extend upwards over art.
  label.style.bottom=reserve?(titleKeyLayout.bottom/titleKeyLayout.edge*100)+'%':'';
  label.style.lineHeight=reserve?'1.13':'';
  layer.style.backgroundColor=p.background?.enabled?p.background.color:'#08090c';
  const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
- const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style);
  layer.classList.toggle('ii-ha-sensor-live',rows.length>0);
  readings.classList.toggle('ii-ha-values-only',p.haValuesOnly===true);
- readings.style.transform=p.haValuesOnly?'translate('+position.x+'px, '+position.y+'px) scale('+factor+')':'';
+ readings.style.transform='';
  readings.style.transformOrigin='center center';
  if(rows.length){
   readings.style.top=sensorLayout.top*100+'%';readings.style.bottom=sensorLayout.bottom*100+'%';
