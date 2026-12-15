@@ -64,7 +64,7 @@ test('Electron smoke test checks the visible default icon, auto titles and remov
  assert.match(smoke,/titleValues/);
  assert.match(smoke,/selectedDeviceName:s\.selectedDeviceName/);
  assert.match(smoke,/genericFields:!!document\.querySelector\('\.ordered-multi-dialog \.ii-ha-fields'\)/);
- assert.match(smoke,/imageHidden:false/);
+ assert.match(smoke,/imageHidden,false/);
  assert.match(smoke,/iconPixels/);
 });
 test('selected HA device name auto-fills untouched Key Up and Key Down titles',()=>{
