@@ -61,6 +61,7 @@ test('selected HA device name auto-fills untouched Key Up and Key Down titles',(
  const editor=read('editor/editor.js'),action=read('action-lab.js');
  assert.match(editor,/draft\.settings\.selectedDeviceName=group\.name/);
  assert.match(editor,/if\(item\?\.type==='ha-temp-humidity'\)/);
+ assert.match(editor,/function defaultStateTitlePair\(item\)\{\s*if\(item\?\.type==='ha-temp-humidity'\)\{\s*const title=item\.settings\?\.autoEntityTitle\|\|item\.settings\?\.selectedDeviceName\|\|'';/);
  assert.match(action,/const selectedName=String\(item\.settings\.selectedDeviceName\|\|''\)\.trim\(\)/);
  assert.match(action,/item\.settings\.autoEntityTitle=selectedName/);
 });

@@ -527,7 +527,7 @@ function autoHaControlTitle(item,label){
 }
 function defaultStateTitlePair(item){
   if(item?.type==='ha-temp-humidity'){
-    const title=item.settings?.autoEntityTitle||item.settings?.selectedDeviceName||item.title||'';
+    const title=item.settings?.autoEntityTitle||item.settings?.selectedDeviceName||'';
     const style={...DEFAULT_TITLE_STYLE,...item.titleStyle};
     const entry=()=>({enabled:true,title,style:{...style}});
     return {first:entry(),second:entry()};
