@@ -28,9 +28,10 @@ function fitGitHubText(text,size){githubTextMeasure??=document.createElement('ca
 function haSensorLayout(count,title,style,valuesOnly=false){
  const hasTitle=style?.visible!==false&&!!String(title||'').trim();
  if(valuesOnly){
-  const top=count>1?.34:.52,bottom=hasTitle?.22:.12;
+  const top=count>1?(hasTitle?.39:.45):.52,bottom=hasTitle?.22:(count>1?.12:.22);
   const step=(1-top-bottom)/Math.max(1,count);
-  return {top,bottom,step,nameSize:0,valueSize:Math.min(.173,step*.68),icon:{left:.29,top:.02,width:.42,height:.30}};
+  const valueSize=count>1?Math.min(.185,step*.95):Math.min(.21,step*.8);
+  return {top,bottom,step,nameSize:0,valueSize};
  }
  const top=.06,bottom=hasTitle?.22:.04;
  const step=(1-top-bottom)/Math.max(1,count);
@@ -98,7 +99,7 @@ function paint(host,layer,p,data,text,type,started){
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
   img.src=data;
  }
- img.hidden=false;label.style.bottom='';
+ img.hidden=p.haValuesOnly===true;label.style.bottom='';
  const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style,p.haValuesOnly===true);
  const geometry=p.artworkLayout||{scale:1,offset:0},reserve=text?p.titleReserve||0:0,layout=p.iconTitleLayout;
  const factor=p.iconScale||1,position=p.iconPosition||{x:0,y:0},moved=!!(position.x||position.y);
@@ -132,7 +133,8 @@ function paint(host,layer,p,data,text,type,started){
  const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
  layer.classList.toggle('ii-ha-sensor-live',rows.length>0);
  readings.classList.toggle('ii-ha-values-only',p.haValuesOnly===true);
- readings.style.transform='';
+ const scaleValue=Number(p.iconScale??1),scale=Number.isFinite(scaleValue)?Math.max(.8,Math.min(1.2,scaleValue)):1,position=p.iconPosition||{x:0,y:0};
+ readings.style.transform=p.haValuesOnly?'translate('+((Number(position.x)||0)/196*100)+'cqw,'+((Number(position.y)||0)/196*100)+'cqw) scale('+scale+')':'';
  readings.style.transformOrigin='center center';
  if(rows.length){
   readings.style.top=sensorLayout.top*100+'%';readings.style.bottom=sensorLayout.bottom*100+'%';
