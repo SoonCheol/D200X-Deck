@@ -133,8 +133,7 @@ function paint(host,layer,p,data,text,type,started){
  const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
  layer.classList.toggle('ii-ha-sensor-live',rows.length>0);
  readings.classList.toggle('ii-ha-values-only',p.haValuesOnly===true);
- const scaleValue=Number(p.iconScale??1),scale=Number.isFinite(scaleValue)?Math.max(.8,Math.min(1.2,scaleValue)):1,position=p.iconPosition||{x:0,y:0};
- readings.style.transform=p.haValuesOnly?'translate('+((Number(position.x)||0)/196*100)+'cqw,'+((Number(position.y)||0)/196*100)+'cqw) scale('+scale+')':'';
+ readings.style.transform=p.haValuesOnly?'translate('+((Number(position.x)||0)/196*100)+'cqw,'+((Number(position.y)||0)/196*100)+'cqw) scale('+factor+')':'';
  readings.style.transformOrigin='center center';
  if(rows.length){
   readings.style.top=sensorLayout.top*100+'%';readings.style.bottom=sensorLayout.bottom*100+'%';
