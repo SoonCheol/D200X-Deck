@@ -1447,7 +1447,7 @@ app.whenReady().then(async()=>{
    assert(sensorLayout.hidden&&sensorLayout.expanded>sensorLayout.initial+30&&sensorLayout.rowsFit&&sensorLayout.light>0,JSON.stringify(sensorLayout));
    console.log('HA_SENSOR_FULL_HEIGHT_OK: title hidden, three sensor rows and lower physical bitmap region');
    console.log('HA_WS_OK: authenticated subscription, snapshot, live switch change and sensor value');
-   const haTempHumidity=await run("(()=>{const item=newAction('ha-temp-humidity');currentPage()[0]=item;state.selected=0;inspectorSession=null;activePressTab='single';render();return {supported:window.iconLabSupports('ha-temp-humidity'),cards:document.querySelectorAll('#inspector .sdk-state-icon').length,titleHidden:getComputedStyle(document.querySelector('#inspector .title-setting-field')).display==='none',titleInputs:document.querySelectorAll('#inspector .state-title-input').length};})()");
+   const haTempHumidity=await run("(()=>{window.__haTempHumidityPrevious={action:currentPage()[0],selected:state.selected,activePressTab,inspectorSession};const item=newAction('ha-temp-humidity');currentPage()[0]=item;state.selected=0;inspectorSession=null;activePressTab='single';render();return {supported:window.iconLabSupports('ha-temp-humidity'),cards:document.querySelectorAll('#inspector .sdk-state-icon').length,titleHidden:getComputedStyle(document.querySelector('#inspector .title-setting-field')).display==='none',titleInputs:document.querySelectorAll('#inspector .state-title-input').length};})()");
    assert.deepEqual(haTempHumidity,{supported:true,cards:2,titleHidden:true,titleInputs:2},JSON.stringify(haTempHumidity));
    await run("document.querySelector('#inspector #ii-action-settings').click()");
    await until("Array.from(document.querySelectorAll('.ordered-multi-dialog [data-field=deviceId] option')).some(o=>o.value==='device.ci')");
@@ -1462,6 +1462,7 @@ app.whenReady().then(async()=>{
    const climateRun=await run("window.deckBridge.haRun('ha-temp-humidity',currentPage()[0].settings)");
    assert.equal(climateRun.state,'온습도 조회 완료');assert.equal(haCalls.length,2,'온습도 조회는 HA 서비스 호출을 하지 않아야 합니다.');
    console.log('HA_TEMP_HUMIDITY_ACTION_OK: separate action, one-device auto-link, Key Up/Down title, two independent checks, values-only rendering and icon scale/position');
+   await run("(()=>{const p=window.__haTempHumidityPrevious;if(p){currentPage()[0]=p.action;state.selected=p.selected;activePressTab=p.activePressTab;inspectorSession=p.inspectorSession;persist(false);render();delete window.__haTempHumidityPrevious;}return true;})()");
 
    console.log('HA_SHARED_SETTINGS_OK: auto open, cancel preserves action, resume, encrypted token and no credentials in action modal');
   }finally{ha.stop();for(const ws of haWS.clients)ws.terminate();await new Promise(ok=>haWS.close(ok));await new Promise(ok=>mockHA.close(ok));}
