@@ -92,7 +92,7 @@ function paint(host,layer,p,data,text,type,started){
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
   img.src=data;
  }
- img.hidden=false;label.style.bottom='';
+ img.hidden=p.haValuesOnly===true;label.style.bottom='';
  const geometry=p.artworkLayout||{scale:1,offset:0},reserve=text?p.titleReserve||0:0,layout=p.iconTitleLayout;
  img.style.inset='auto';
  if(layout){
@@ -117,12 +117,15 @@ function paint(host,layer,p,data,text,type,started){
  const readings=layer.querySelector('.ii-ha-readings');readings.replaceChildren();
  const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style);
  layer.classList.toggle('ii-ha-sensor-live',rows.length>0);
+ readings.classList.toggle('ii-ha-values-only',p.haValuesOnly===true);
+ readings.style.transform=p.haValuesOnly?'translate('+position.x+'px, '+position.y+'px) scale('+factor+')':'';
+ readings.style.transformOrigin='center center';
  if(rows.length){
   readings.style.top=sensorLayout.top*100+'%';readings.style.bottom=sensorLayout.bottom*100+'%';
   readings.style.setProperty('--ii-sensor-name-size',sensorLayout.nameSize*100+'cqw');
   readings.style.setProperty('--ii-sensor-value-size',sensorLayout.valueSize*100+'cqw');
  }else{readings.style.top='';readings.style.bottom='';}
- for(const row of rows){const line=document.createElement('div'),name=document.createElement('span'),value=document.createElement('strong');name.textContent=row.name;value.textContent=row.value;line.append(name,value);readings.append(line);}
+ for(const row of rows){const line=document.createElement('div'),value=document.createElement('strong');value.textContent=row.value;if(p.haValuesOnly){line.append(value);}else{const name=document.createElement('span');name.textContent=row.name;line.append(name,value);}readings.append(line);}
  readings.hidden=!rows.length;readings.style.fontSize='';
  layer.dataset.haState=p.haState||'';layer.classList.toggle('ii-fusion-offline',!!p.fusionOffline);layer.classList.toggle('ii-github-live',!!p.ghDisplay);
  readings.classList.toggle('ii-github-progress',Number.isFinite(p.ghDisplay?.progress));
@@ -190,7 +193,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  const layer=makeLayer(host),originalStyle=v.titleStyle||{},style=originalStyle.marquee===true&&window.iiMarqueeBlocked?.(v,slot)?{...originalStyle,marquee:false}:originalStyle,data=await dataFor(v),text=style.visible===false?'':String(v.title||'');
  delete layer.dataset.indicatorNumber;
  if(revisions.get(host)!==rev||!layer.isConnected)return;
- const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),iconTitleLayout:window.iiIconTitleLayout(v,slot),iconScale:window.iiIconScaleFactor(v,slot),iconPosition:window.iiIconRenderPosition(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
+ const p={slot,data,text,style,...(v.type==='github-multi'?{multiGitHubTitle:true}:{}),haRows:v.haRows,haValuesOnly:v.haValuesOnly===true,haState:v.haState,ghDisplay:v.ghDisplay,fusionOffline:v.fusionOffline,artworkLayout:window.iiFusionArtworkLayout(v),titleReserve:window.iiTitleReserve(v,slot),iconTitleLayout:window.iiIconTitleLayout(v,slot),iconScale:window.iiIconScaleFactor(v,slot),iconPosition:window.iiIconRenderPosition(v,slot),background:v.keyBackground||v.settings?.keyBackgrounds?.default,marquee:style.marquee===true,
  font:{Align:style.align==='middle'?'center':style.align||'bottom',Color:parseInt((style.color||'#ffffff').slice(1),16),FontName:style.family||'default',ShowTitle:style.visible!==false,Size:Number(style.size)||12,Weight:style.bold?80:50}};
  const sig=JSON.stringify(p);
  if(!send){paint(host,layer,p,data,text,undefined,performance.now());return;}

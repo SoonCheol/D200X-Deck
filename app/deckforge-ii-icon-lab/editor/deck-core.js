@@ -269,7 +269,7 @@
   const D200X_ACTION_IDS=['system-volume','system-mute','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom',
     'screenshot','clipboard-edit','window-state','window-monitor','explorer-open',
     'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test','pop-menu'];
-  const PLUGIN_ACTION_IDS=['ha-toggle','sd-plugin'];
+  const PLUGIN_ACTION_IDS=['ha-toggle','ha-temp-humidity','sd-plugin'];
   const POP_SLOT_TYPES=Object.freeze(['hotkey','file-open','folder-shortcut','open-app','website','text','media','fusion-command']);
   const DEFAULTS={
     'audio-play':{file:'',mode:'play-stop',fade:'none',fadeDuration:2,volume:50,output:'default'},
@@ -289,7 +289,7 @@
     'edit-history':{operation:'undo',step:1},
     'window-switch':{direction:'next'},'desktop-switch':{direction:'next'},
     'device-brightness':{direction:'up',step:5},'system-zoom':{operation:'in',step:1},
-    'ha-toggle':{entityId:''},'sd-plugin':{pluginUUID:'',actionUUID:'',pluginSettings:{}},
+    'ha-toggle':{entityId:''},'ha-temp-humidity':{deviceId:'',temperatureEntityId:'',humidityEntityId:'',showTemperature:true,showHumidity:true},'sd-plugin':{pluginUUID:'',actionUUID:'',pluginSettings:{}},
     screenshot:{},'clipboard-edit':{operation:'copy'},
     'window-state':{operation:'maximize'},'window-monitor':{direction:'right'},
     'explorer-open':{},'brush-size':{direction:'increase'},
@@ -303,7 +303,7 @@
     'edit-history','window-switch','desktop-switch','system-zoom','device-brightness','screenshot',
     'clipboard-edit','window-state','window-monitor','explorer-open','brush-size','timeline-step',
     'timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin',
-    'previous','next','goto','profile','sleep','ha-toggle'];
+    'previous','next','goto','profile','sleep','ha-toggle','ha-temp-humidity'];
   const TITLE={visible:true,align:'bottom',family:'default',size:12,
     bold:false,italic:false,underline:false,color:'#ffffff',
     outlineColor:'#000000',outlineWidth:'thin',
@@ -811,6 +811,11 @@
     base.title=typeof value.title==='string'?value.title.slice(0,256):base.title;
     if(value.settings&&typeof value.settings==='object'&&!Array.isArray(value.settings))
       base.settings={...base.settings,...value.settings};
+    if(value.type==='ha-temp-humidity'){
+      for(const key of ['deviceId','temperatureEntityId','humidityEntityId'])base.settings[key]=typeof base.settings[key]==='string'?base.settings[key].slice(0,256):'';
+      base.settings.showTemperature=base.settings.showTemperature!==false;
+      base.settings.showHumidity=base.settings.showHumidity!==false;
+    }
     if(value.type==='pop-menu'){
       base.settings.popKnob=[1,2,3].includes(base.settings.popKnob)?base.settings.popKnob:0;
       base.settings.popSlots=cleanPopSlots(base.settings.popSlots);

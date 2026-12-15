@@ -6,7 +6,7 @@ const ORIGINAL_CATALOG = [
   ["순차 동작", [["multi","순차 동작","▤"],["multi-switch","순차 동작 스위치","⇄"],["random","무작위 동작","⚄"],["logic","Key Logic","⇧"],["gesture-test","터치 입력 검증","◎"]]],
   ["시스템", [["website","웹페이지","◎"],["hotkey-switch","단축키 전환","⇄"],["hotkey","단축키","⌨"],["open","열기 (통합)","▢"],["open-app","프로그램 열기","▣"],["close","프로그램 종료","×"],["text","상용구 입력","¶"],["media","재생 제어","♫"]]],
   ["탐색", [["folder","덱폴더","▣"],["profile","프로필 전환","⇆"],["previous","이전 페이지","←"],["next","다음 페이지","→"],["goto","선택 페이지","↗"],["indicator","페이지 표시","①"]]],
-  ["플러그인 · Home Assistant", [["ha-toggle","HA 장치 켜기/끄기","⌂"]]],
+  ["플러그인 · Home Assistant", [["ha-toggle","HA 장치 켜기/끄기","⌂"],["ha-temp-humidity","HA 온습도 표시","℃"]]],
   ["D200X 추가 액션", [["system-volume","윈도우 음량 조절","🔊"],["system-mute","윈도우 음소거","🔇"],["system-scroll","윈도우 스크롤","↕"],["edit-history","실행 취소·다시 실행","↶"],["window-switch","창 전환","▣"],["desktop-switch","가상 데스크톱 전환","⇄"],["device-brightness","D200X 밝기 조절","☀"],["system-zoom","앱 확대·축소","⊕"],["screenshot","화면 캡처","▣"],["clipboard-edit","클립보드 편집","▤"],["window-state","창 상태","□"],["window-monitor","다른 모니터로 이동","⇆"],["explorer-open","파일 탐색기 열기","▢"],["brush-size","브러시 크기","◉"],["timeline-step","타임라인 한 단계","▶"],["timeline-zoom","타임라인 확대·축소 (앱별)","⊕"],["file-open","파일 열기","▣"],["folder-shortcut","폴더 열기","▢"],["terminal","터미널","▣"],["terminal-admin","터미널(관리자)","▣"]]],
   ["POP", [["pop-menu","POP 메뉴","◎"]]]
 ];
@@ -319,6 +319,7 @@ function displayItem(item,index,preserveGesture=false){
   if(item?.type==='text'&&!item.settings?.stateTitles&&item.titleStyle?.visible!==false)
     return {...item,title:textActionDisplayTitle(item,item.title)};
   if(item?.type==='multi-switch')return DeckCore.displaySwitchAction(item);
+  if(item?.type==='ha-temp-humidity'&&typeof window.iconLabHAVisual==='function')return window.iconLabHAVisual(item);
 
   if(item?.type==='sd-plugin'){
     // Resolve by physical slot, not object identity: the hardware renderer clones actions.
@@ -724,7 +725,15 @@ function updateTitleAppearance(label,item){
 }
 function isAssignableAction(id){return (ACTIONS.has(id)&&id!=='virtual')||String(id).startsWith('sd::');}
 function newAction(id){
-  if(!String(id).startsWith('sd::'))return DeckCore.createAction(id);
+  if(!String(id).startsWith('sd::')){
+    const item=DeckCore.createAction(id);
+    if(id==='ha-temp-humidity'){
+      item.title='';item.titleStyle.visible=false;
+      const style={...DeckCore.TITLE,visible:true};
+      item.settings.stateTitles={first:{enabled:true,title:'',style:{...style}},second:{enabled:true,title:'',style:{...style}}};
+    }
+    return item;
+  }
   const parts=String(id).split('::');
   if(parts.length!==3)return null;
   const item=DeckCore.createAction('sd-plugin');
@@ -2462,6 +2471,9 @@ function actionFields(item){
     case "sd-plugin":return "";
     case "ha-toggle":return input("entityId","엔티티 ID","switch.living_room")+
       '<div class="field"><label>엔티티</label><button type="button" data-ha-entities>목록에서 선택</button></div>';
+    case "ha-temp-humidity":return '<div class="ha-temp-humidity-fields">'+select("deviceId","HA 기기",[["","기기 선택"]])+
+      '<div class="field ha-device-refresh"><span></span><div><button type="button" data-ha-device-refresh>기기 목록 새로고침</button><span class="hint" data-ha-device-status aria-live="polite"></span></div></div>'+
+      check("showTemperature","온도 표시")+check("showHumidity","습도 표시")+'</div>';
     case "audio-stop": case "previous": case "next": case "indicator":return "";
     case "timer":return `<div class="field"><label for="s-seconds">지속</label><div class="compound"><input type="number" min="1" max="86400" id="s-seconds" data-field="seconds" value="${valueOf(item,"seconds",30)}"><span>초</span></div></div>`+select("sound","사운드",[["none","없음"],["connect","접속"],["disconnect","접속 끊김"],["release","접속 해제"],["find","찾기"],["other","기타"],["custom","사용자 지정"]])+pathPicker("soundFile","알림음 파일","audio")+`<div class="field"><label for="s-soundVolume">알림음 음량</label><div class="compound"><input id="s-soundVolume" type="range" min="0" max="100" data-field="soundVolume" value="${timerVolume(item.settings)}"><output id="timer-sound-volume-display">${timerVolume(item.settings)}%</output></div></div>`;
     case "brightness":return select("mode","동작",[["up","밝게"],["down","어둡게"],["max","최대"],["high","높음"],["medium","중간"],["low","낮음"],["min","최소"]]);
@@ -2574,6 +2586,7 @@ function orderedMultiDialog(step,apply){
     const prior=active;fields.innerHTML=actionFields(draft);active=prior;
     bindInputFieldDependencies(fields,draft);bindNestedAudioFields(fields,draft);bindNestedTimerFields(fields,draft);
     bindActionSettingFields(fields,draft);
+    if(draft.type==='ha-temp-humidity')bindHaTempHumidityFields(fields,draft,dialog);
     for(const button of fields.querySelectorAll('[data-path-picker]'))button.addEventListener('click',async()=>{try{const path=await window.deckBridge?.choosePath(button.dataset.pathKind);if(!path||!dialog.open)return;draft.settings[button.dataset.pathPicker]=path;const input=fields.querySelector('[data-field="'+button.dataset.pathPicker+'"]');if(input)input.value=path;}catch(e){window.d200xActionStatus?.(String(e?.message||e));}});
     if(draft.type==='ha-toggle')fields.querySelector('[data-ha-entities]')?.addEventListener('click',async()=>{
       try{
@@ -5630,7 +5643,7 @@ function renderInspector(){
     root.className="inspector empty";root.textContent=state.selected===null?"버튼을 선택하세요":"액션을 끌어 이 키에 놓으세요";
     if(inspectorSession?.dirty)appendInspectorSaveBar(root);return;
   }
-  root.className="inspector action-layout-inspector"+(pressIsOrdinary(rootItem)&&state.selected<13?' press-gesture-inspector':'')+(item.type==='text'?' text-inspector':'')+(item.type==='hotkey-switch'?' hotkey-switch-inspector':'')+(item.type==='sd-plugin'?' sdk-plugin-inspector':'')+(usesPairedInspectorLayout(item)?' state-title-inspector':'')+(item.type==='indicator'?' indicator-inspector':'');
+  root.className="inspector action-layout-inspector"+(pressIsOrdinary(rootItem)&&state.selected<13?' press-gesture-inspector':'')+(item.type==='text'?' text-inspector':'')+(item.type==='hotkey-switch'?' hotkey-switch-inspector':'')+(item.type==='sd-plugin'?' sdk-plugin-inspector':'')+(item.type==='ha-temp-humidity'?' ha-temp-humidity-inspector':'')+(usesPairedInspectorLayout(item)?' state-title-inspector':'')+(item.type==='indicator'?' indicator-inspector':'');
   const action=ACTIONS.get(item.type),fields=item.type==='timer'?'':actionFields(item);
   const sdkName=item.type==='sd-plugin'
     ?(item.settings?.actionUUID===HA_CUSTOM_ACTION?'Home Assistant 장치 제어':
@@ -8299,6 +8312,73 @@ function askDeckForgeText(title,initialValue='',maxLength=80){
     dialog.addEventListener('close',()=>{const result=dialog.returnValue==='save'?input.value:null;dialog.remove();resolve(result);},{once:true});
     document.body.append(dialog);dialog.showModal();input.focus();input.select();
   });
+}
+function bindHaTempHumidityFields(fields,draft,dialog){
+  const picker=fields.querySelector('[data-field="deviceId"]');
+  const temperature=fields.querySelector('[data-field="showTemperature"]');
+  const humidity=fields.querySelector('[data-field="showHumidity"]');
+  const refreshButton=fields.querySelector('[data-ha-device-refresh]');
+  const status=fields.querySelector('[data-ha-device-status]');
+  if(!picker||!temperature||!humidity||!refreshButton||!status)return;
+  let entities=[];
+  const alive=()=>dialog?.isConnected&&dialog.open;
+  const groups=()=>{
+    const map=new Map();
+    for(const entity of entities){
+      if(!entity.deviceId||entity.category!=='sensor'||!['temperature','humidity'].includes(entity.deviceClass))continue;
+      let group=map.get(entity.deviceId);
+      if(!group){group={id:entity.deviceId,name:entity.deviceName||entity.name,entities:[]};map.set(entity.deviceId,group);}
+      group.entities.push(entity);
+      if(entity.deviceName)group.name=entity.deviceName;
+    }
+    return map;
+  };
+  const bindDevice=id=>{
+    const group=groups().get(id),rows=group?.entities||[];
+    const choose=(kind,current)=>rows.find(x=>x.entity_id===current&&x.deviceClass===kind)||
+      rows.filter(x=>x.deviceClass===kind).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko',{numeric:true,sensitivity:'base'})||String(a.entity_id).localeCompare(String(b.entity_id),'en',{numeric:true}))[0]||null;
+    const t=choose('temperature',draft.settings.temperatureEntityId);
+    const h=choose('humidity',draft.settings.humidityEntityId);
+    draft.settings.temperatureEntityId=t?.entity_id||'';
+    draft.settings.humidityEntityId=h?.entity_id||'';
+    temperature.disabled=!t;humidity.disabled=!h;
+    temperature.title=t?'선택한 기기의 온도 센서':'이 기기에 온도 센서가 없습니다.';
+    humidity.title=h?'선택한 기기의 습도 센서':'이 기기에 습도 센서가 없습니다.';
+  };
+  const load=async()=>{
+    refreshButton.disabled=true;status.textContent='기기 목록 조회 중';
+    try{
+      const info=await window.deckBridge.haInfo();
+      entities=await window.deckBridge.haEntities();
+      if(info.live&&!entities.some(x=>x.deviceId)){
+        for(let i=0;i<8&&alive();i++){
+          await new Promise(resolve=>setTimeout(resolve,200));
+          entities=await window.deckBridge.haEntities();
+          if(entities.some(x=>x.deviceId))break;
+        }
+      }
+      if(!alive())return;
+      const map=groups(),prior=draft.settings.deviceId;
+      picker.replaceChildren(new Option('기기 선택',''));
+      const ordered=[...map.values()].sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko',{numeric:true,sensitivity:'base'}));
+      for(const device of ordered){
+        const hasT=device.entities.some(x=>x.deviceClass==='temperature');
+        const hasH=device.entities.some(x=>x.deviceClass==='humidity');
+        picker.add(new Option(device.name+' · '+[hasT?'온도':'',hasH?'습도':''].filter(Boolean).join(' / '),device.id));
+      }
+      picker.value=map.has(prior)?prior:'';
+      draft.settings.deviceId=picker.value;
+      bindDevice(picker.value);
+      status.textContent=ordered.length?(info.online?'HA 연결됨':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
+    }catch(error){if(alive())status.textContent=String(error?.message||error);}
+    finally{refreshButton.disabled=false;}
+  };
+  picker.addEventListener('change',()=>{draft.settings.deviceId=picker.value;bindDevice(picker.value);});
+  refreshButton.addEventListener('click',async()=>{
+    try{await window.deckBridge.haRefresh();}catch(error){status.textContent=String(error?.message||error);}
+    await load();
+  });
+  void load();
 }
 function chooseDeckForgeEntity(entities,current=''){
   return new Promise(resolve=>{

@@ -3,7 +3,7 @@
 const deviceKinds=new Set(['brightness','sleep','device-brightness','gesture-test']);
 const composites=new Set(['multi','multi-switch','random','logic']);
 const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
-const haKinds=new Set(['ha-toggle','ha-sensor','ha-other']);
+const haKinds=new Set(['ha-toggle','ha-sensor','ha-temp-humidity','ha-other']);
 const pendingKinds=new Set(['virtual','sd-plugin']);
 const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command'||id==='pop-menu'||window.IIMarqueeTest.isTest(id));
 const executable=id=>supported(id)&&!deviceKinds.has(id);
@@ -327,11 +327,18 @@ window.iconLabRenderLibrary=()=>{
 };
 let haStates=new Map(),haOnline=false,haEventRevision=0;
 function sensorIds(item){return [...new Set([item.settings?.entityId,...(Array.isArray(item.settings?.sensorIds)?item.settings.sensorIds:[])].filter(Boolean))];}
-function haSignature(item,rows,online){if(!haKinds.has(item?.type))return null;return JSON.stringify([online,...(item.type==='ha-sensor'?sensorIds(item):[item.settings?.entityId]).map(id=>rows.get(id)||null)]);}
+function haSignature(item,rows,online){if(!haKinds.has(item?.type))return null;if(item.type==='ha-temp-humidity')return JSON.stringify([online,item.settings?.deviceId,item.settings?.showTemperature!==false,item.settings?.showHumidity!==false,...[item.settings?.temperatureEntityId,item.settings?.humidityEntityId].map(id=>rows.get(id)||null)]);return JSON.stringify([online,...(item.type==='ha-sensor'?sensorIds(item):[item.settings?.entityId]).map(id=>rows.get(id)||null)]);}
 function updateHA(value){const before=haStates,was=haOnline;haOnline=!!value.online;haStates=new Map(value.entities.map(x=>[x.entity_id,x]));const slots=DeckCore.visibleActions(state).flatMap((item,i)=>{const a=item?.pressMeta?pressDisplayAction(item):item;return haSignature(a,before,was)!==haSignature(a,haStates,haOnline)?[i]:[];});if(slots.length){renderGrid(slots);window.scheduleNativeDeckSync?.(slots);}const raw=DeckCore.visibleActions(state)[state.selected],selected=pressIsOrdinary(raw)?pressSlotAction(raw,activePressTab):raw;if(haSignature(selected,before,was)!==haSignature(selected,haStates,haOnline))window.refreshSelectedVisual?.();}
 window.deckBridge.onHA(value=>{haEventRevision++;updateHA(value);});
 window.addEventListener('DOMContentLoaded',async()=>{const rev=haEventRevision;try{const info=await window.deckBridge.haInfo(),entities=await window.deckBridge.haEntities();if(rev===haEventRevision)updateHA({online:info.online,entities});}catch{}});
 window.iconLabHAVisual=(item,forced=null)=>{const e=haStates.get(item.settings?.entityId),configured=!!item.settings?.entityId;const name=item.title||e?.name||'HA';
+ if(item.type==='ha-temp-humidity'){
+  const s=item.settings||{},number=(entity,temperature=false)=>{if(!entity||!haOnline)return '—';let value=Number(entity.state);if(!Number.isFinite(value))return '—';if(temperature&&entity.unit==='°F')value=(value-32)*5/9;return Number(value.toFixed(1)).toString();};
+  const rows=[];
+  if(s.showTemperature!==false&&s.temperatureEntityId){const x=haStates.get(s.temperatureEntityId),v=number(x,true);rows.push({value:v==='—'?'—':v+'°C'});}
+  if(s.showHumidity!==false&&s.humidityEntityId){const x=haStates.get(s.humidityEntityId),v=number(x);rows.push({value:v==='—'?'—':v+'%'});}
+  return {...item,title:'',titleStyle:{...item.titleStyle,visible:false},sensorDisplay:true,haValuesOnly:true,haRows:rows};
+ }
  if(item.type==='ha-sensor'){const rows=sensorIds(item).map(id=>{const x=haStates.get(id);return {name:x?.name||id,value:haOnline&&x?x.state+(x.unit?' '+x.unit:''):'—'};});return {...item,title:name,sensorDisplay:true,haRows:rows.length?rows:[{name:configured?'연결 안 됨':'미설정',value:'—'}]};}
  if(item.type==='ha-toggle'){const second=forced===null?haOnline&&e?.state==='on':forced;const icons=item.settings?.sdkStateIcons||{};const visual=resolveStateTitle({...item,title:name},second,{first:icons.off||item.icon,second:icons.on||item.icon,paired:true});return {...visual,haState:forced!==null?(second?'on':'off'):haOnline&&['on','off'].includes(e?.state)?e.state:'unknown'};}
  return {...item,title:name,haState:haOnline&&e?e.state:'unknown'};

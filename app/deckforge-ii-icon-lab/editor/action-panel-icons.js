@@ -12,13 +12,14 @@ window.D200XPanelIcons=(()=>{
     ["자동화·순차 동작",["multi","multi-switch","random","logic","pop-menu"]],
     ["유틸리티",["timer","screenshot","clipboard-edit","gesture-test"]],
     ["편집 작업 도구",["brush-size","timeline-step","timeline-zoom"]],
-    ["플러그인 · Home Assistant",["ha-toggle","ha-other"]]
+    ["플러그인 · Home Assistant",["ha-toggle","ha-temp-humidity","ha-other"]]
   ];
   // Compact, self-contained 24px stroke SVGs (no remote assets or emoji fonts).
   const paths={
     "pop-menu":'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>',
     "ha-other":'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4Z"/>',
     "ha-toggle":'<path d="M3 11 12 3l9 8v10H3V11Z"/><path d="M8 21v-8h8v8"/><circle cx="12" cy="9" r="1"/>',
+    "ha-temp-humidity":'<path d="M8 3v11.2a4 4 0 1 0 4 0V3a2 2 0 0 0-4 0Z"/><path d="M10 7v9m8-6a3 3 0 0 1 3 3c0 2-3 5-3 5s-3-3-3-5a3 3 0 0 1 3-3Z"/>',
     "system-volume":'<polygon points="3 9 7 9 12 5 12 19 7 15 3 15"/><path d="M16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12"/>',
     "system-mute":'<polygon points="3 9 7 9 12 5 12 19 7 15 3 15"/><path d="m16 9 6 6m0-6-6 6"/>',
     "window-switch":'<rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 0 1 2 2v11M7 11h6m-3-3 3 3-3 3"/>',
@@ -76,7 +77,7 @@ window.D200XPanelIcons=(()=>{
     ["website","open","open-app","close","file-open","folder-shortcut","terminal","terminal-admin"],
     ["multi","multi-switch","random","logic","gesture-test","timer","pop-menu"],
     ["audio-play","audio-stop","media"],
-    ["ha-toggle","ha-other"]
+    ["ha-toggle","ha-temp-humidity","ha-other"]
   ];
   const accentFor=id=>accents[Math.max(0,accentGroups.findIndex(ids=>ids.includes(id)))];
   function read(){

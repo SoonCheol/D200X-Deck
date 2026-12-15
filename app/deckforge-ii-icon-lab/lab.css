@@ -537,3 +537,18 @@ body[data-ii-maximized]::after{border-radius:0}
 
 /* POP-only menu selector in the existing header. */
 .ii-pop-inline .ii-pop-menu-controls{display:flex;align-items:center;gap:4px;min-width:0;margin-left:auto}.ii-pop-inline .ii-pop-menu-controls label{display:flex;align-items:center;gap:3px;white-space:nowrap;font-size:12px}.ii-pop-inline .ii-pop-menu-controls select{height:26px;min-width:60px;width:120px;max-width:100%;color:#eee;background:#373737;border:1px solid #646464;border-radius:4px}.ii-pop-inline .ii-pop-menu-controls button{height:26px;min-width:26px;padding:0 5px}.canvas>dialog.ii-pop-inline>.ii-action-title>label{margin-left:6px}
+
+/* Independent Home Assistant temperature/humidity action. */
+.ha-temp-humidity-inspector .title-setting-field{display:none!important}
+.ha-temp-humidity-fields{display:grid;gap:8px}
+.ha-temp-humidity-fields .ha-device-refresh{display:grid;grid-template-columns:1fr;gap:5px}
+.ha-device-refresh>div{display:flex;align-items:center;gap:8px;min-width:0}
+.ha-device-refresh button{flex:none}
+.ha-device-refresh .hint{min-width:0;overflow-wrap:anywhere}
+.ha-temp-humidity-fields .checkbox-setting-field{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ha-temp-humidity-fields input[type=checkbox]{appearance:none;width:18px;height:18px;flex:none;margin:0;border:1.5px solid #aab3bf;border-radius:50%;background:#25282d;display:grid;place-items:center;cursor:pointer}
+.ha-temp-humidity-fields input[type=checkbox]::after{content:'';width:8px;height:8px;border-radius:50%;background:#8ec5ff;transform:scale(0)}
+.ha-temp-humidity-fields input[type=checkbox]:checked::after{transform:scale(1)}
+.ha-temp-humidity-fields input[type=checkbox]:disabled{opacity:.35;cursor:not-allowed}
+.ii-ha-values-only .ii-ha-readings>div{display:flex;flex:1 1 0;align-items:center;justify-content:center}
+.ii-ha-values-only .ii-ha-readings strong{font-family:'DeckForge Pretendard',sans-serif;font-weight:700;font-size:var(--ii-sensor-value-size);line-height:1.05}
