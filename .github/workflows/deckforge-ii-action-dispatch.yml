@@ -12,6 +12,7 @@ on:
       - 'app/deckforge-ii-icon-lab/windows-input.cs'
       - 'app/deckforge-ii-icon-lab/build-windows-input.cjs'
       - 'app/deckforge-ii-icon-lab/prepare-actions.cjs'
+      - 'app/deckforge-ii-icon-lab/prepare.cjs'
       - 'test/deckforge-ii-windows-input.test.cjs'
       - '.github/workflows/deckforge-ii-action-dispatch.yml'
   workflow_dispatch:

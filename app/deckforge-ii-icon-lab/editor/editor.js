@@ -8334,14 +8334,20 @@ function bindHaTempHumidityFields(fields,draft,dialog){
     return map;
   };
   const bindDevice=id=>{
-    const group=groups().get(id),rows=group?.entities||[];
+    const group=groups().get(id);
+    if(!group){temperature.disabled=true;humidity.disabled=true;return;}
+    const rows=group.entities;
     const choose=(kind,current)=>rows.find(x=>x.entity_id===current&&x.deviceClass===kind)||
       rows.filter(x=>x.deviceClass===kind).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko',{numeric:true,sensitivity:'base'})||String(a.entity_id).localeCompare(String(b.entity_id),'en',{numeric:true}))[0]||null;
     const t=choose('temperature',draft.settings.temperatureEntityId);
     const h=choose('humidity',draft.settings.humidityEntityId);
     draft.settings.temperatureEntityId=t?.entity_id||'';
     draft.settings.humidityEntityId=h?.entity_id||'';
+    if(!t)draft.settings.showTemperature=false;
+    if(!h)draft.settings.showHumidity=false;
     temperature.disabled=!t;humidity.disabled=!h;
+    temperature.checked=draft.settings.showTemperature!==false;
+    humidity.checked=draft.settings.showHumidity!==false;
     temperature.title=t?'선택한 기기의 온도 센서':'이 기기에 온도 센서가 없습니다.';
     humidity.title=h?'선택한 기기의 습도 센서':'이 기기에 습도 센서가 없습니다.';
   };
@@ -8366,7 +8372,9 @@ function bindHaTempHumidityFields(fields,draft,dialog){
         const hasH=device.entities.some(x=>x.deviceClass==='humidity');
         picker.add(new Option(device.name+' · '+[hasT?'온도':'',hasH?'습도':''].filter(Boolean).join(' / '),device.id));
       }
+      if(!map.size&&prior){picker.value='';status.textContent='HA 기기 정보 불러오는 중';return;}
       picker.value=map.has(prior)?prior:'';
+      if(prior&&!map.has(prior)){draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';}
       draft.settings.deviceId=picker.value;
       bindDevice(picker.value);
       status.textContent=ordered.length?(info.online?'HA 연결됨':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
