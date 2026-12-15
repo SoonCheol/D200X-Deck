@@ -67,6 +67,12 @@ test('Electron smoke test checks the visible default icon, auto titles and remov
  assert.match(smoke,/imageHidden,false/);
  assert.match(smoke,/iconPixels/);
 });
+test('independent HA action hides the redundant connected status while preserving other status messages',()=>{
+ const editor=read('editor/editor.js');
+ assert.match(editor,/status\.textContent=ordered\.length\?\(info\.online\?'':'HA 연결 확인 중'\)/);
+ assert.doesNotMatch(editor,/info\.online\?'HA 연결됨'/);
+ assert.match(editor,/온도\/습도 센서가 등록된 HA 기기가 없습니다\./);
+});
 test('selected HA device name auto-fills untouched Key Up and Key Down titles',()=>{
  const editor=read('editor/editor.js'),action=read('action-lab.js');
  assert.match(editor,/draft\.settings\.selectedDeviceName=group\.name/);

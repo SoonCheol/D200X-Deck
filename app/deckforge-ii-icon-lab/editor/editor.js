@@ -8384,7 +8384,7 @@ function bindHaTempHumidityFields(fields,draft,dialog){
       if(prior&&!map.has(prior)){draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';draft.settings.selectedDeviceName='';}
       draft.settings.deviceId=picker.value;
       bindDevice(picker.value);
-      status.textContent=ordered.length?(info.online?'HA 연결됨':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
+      status.textContent=ordered.length?(info.online?'':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
     }catch(error){if(alive())status.textContent=String(error?.message||error);}
     finally{refreshButton.disabled=false;}
   };
