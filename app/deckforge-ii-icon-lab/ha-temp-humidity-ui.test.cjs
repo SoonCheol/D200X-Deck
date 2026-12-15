@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const read=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
+const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`expected ${expected}, got ${actual}`);
 function loadLayout(){
  const window={addEventListener(){}};
  const document={fonts:{addEventListener(){}}};
@@ -14,31 +15,31 @@ function loadLayout(){
 test('values-only HA layout reserves the device-name title and groups two readings compactly',()=>{
  const layout=loadLayout()(2,'실외',{visible:true},true);
  assert.equal(layout.top,.34);
- assert.equal(layout.bottom,.22);
- assert.equal(layout.step,.22);
+ close(layout.bottom,.22);
+ close(layout.step,.22);
  assert.equal(layout.icon.left,.29);
  assert.equal(layout.icon.top,.02);
  assert.equal(layout.icon.width,.42);
  assert.equal(layout.icon.height,.30);
- assert.equal(layout.valueSize,Math.min(.173,.22*.68));
+ close(layout.valueSize,Math.min(.173,.22*.68));
 });
 test('values-only HA layout remains compact when the title is hidden',()=>{
  const layout=loadLayout()(2,'',{visible:false},true);
  assert.equal(layout.top,.34);
- assert.equal(layout.bottom,.12);
- assert.equal(layout.step,.27);
+ close(layout.bottom,.12);
+ close(layout.step,.27);
 });
 test('single selected reading stays centered below the action icon',()=>{
  const layout=loadLayout()(1,'실외',{visible:true},true);
  assert.equal(layout.top,.52);
- assert.equal(layout.bottom,.22);
- assert.equal(layout.step,.26);
+ close(layout.bottom,.22);
+ close(layout.step,.26);
 });
 test('ordinary HA sensor layout remains unchanged',()=>{
  const layout=loadLayout()(2,'일반 센서',{visible:true},false);
  assert.equal(layout.top,.06);
- assert.equal(layout.bottom,.22);
- assert.equal(layout.step,.36);
+ close(layout.bottom,.22);
+ close(layout.step,.36);
 });
 test('preview and D200X compositor use the same values-only geometry and mode',()=>{
  const view=read('view.js'),device=read('device-sync-ii.js');
