@@ -1,5 +1,12 @@
 # SUPERVISOR_LOG — DeckForge II 감독관 인수인계
 
+## 0. 2026-12-16 — 0.3.180 Beta 배포 단계 충돌 및 버전 분리
+- 대상 브랜치 최신 HEAD: `ed3bc4d41b0d9d42ef7a370cfc05bf8e3282ea35` (HA 기기 새로고침 피드백 변경).
+- Windows Actions #49752709208 및 #49752701576: 검증, 패키징, 설치 EXE 생성 및 Actions artifact 업로드까지 성공. 마지막 `Publish II beta installer`에서 실패.
+- 원인: 기존 Beta `deckforge-ii-v0.3.180`이 이전 커밋 `b99230f94031fbce4ac9819948daeb6fb9bf3ae9`에 이미 게시되어 있고, 현재 빌드 SHA와 Release 대상 SHA가 달라 워크플로의 안전 검사가 배포를 차단했다. 기존 Release와 설치 파일은 덮어쓰지 않는다.
+- 조치: 기존 게시 버전을 보존하고 II 패키지 버전을 `0.3.181`로 올려 새 Beta 태그를 사용한다. 기능 소스와 워크플로는 변경하지 않는다.
+- 새 버전 Windows Actions: 커밋 후 자동 실행 대기. 빌드·설치 파일 게시 결과와 D200X 실기 확인은 별도로 기록한다.
+
 ## 0. 2026-12-15 — 독립 HA 온습도 속성창 UI
 - 커밋 `b32438a8dc9cccc16c7b2972fda54fc7973fbfa5`, 버전 `0.3.177`, Windows Actions #281 성공, Beta `deckforge-ii-v0.3.177` 게시.
 - 변경: 18px 원형 체크박스를 이름 앞에 배치, 온도·습도 한 줄 정렬, 메인 Inspector의 HA 기기/엔티티 바인딩 연결. 일반 HA 센서 액션 유지.
