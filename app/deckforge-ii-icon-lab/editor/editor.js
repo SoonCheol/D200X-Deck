@@ -8394,7 +8394,8 @@ function bindHaTempHumidityFields(fields,draft,dialog){
   const refreshButton=fields.querySelector('[data-ha-device-refresh]');
   const status=fields.querySelector('[data-ha-device-status]');
   if(!picker||!temperature||!humidity||!refreshButton||!status)return;
-  let entities=[];
+  let entities=[],loading=false;
+  const refreshLabel=refreshButton.textContent;
   const alive=()=>picker.isConnected&&(!dialog||dialog.open!==false);
   const groups=()=>{
     const map=new Map();
@@ -8426,9 +8427,18 @@ function bindHaTempHumidityFields(fields,draft,dialog){
     temperature.title=t?'선택한 기기의 온도 센서':'이 기기에 온도 센서가 없습니다.';
     humidity.title=h?'선택한 기기의 습도 센서':'이 기기에 습도 센서가 없습니다.';
   };
-  const load=async()=>{
-    refreshButton.disabled=true;status.textContent='기기 목록 조회 중';
+  const load=async(manual=false)=>{
+    if(loading)return;
+    loading=true;
+    refreshButton.disabled=true;
+    refreshButton.setAttribute('aria-busy','true');
+    if(manual){
+      refreshButton.classList.add('is-loading');
+      refreshButton.textContent='새로고침 중...';
+      status.textContent='기기 목록 새로고침 중...';
+    }else status.textContent='기기 목록 조회 중';
     try{
+      if(manual)await window.deckBridge.haRefresh();
       const info=await window.deckBridge.haInfo();
       entities=await window.deckBridge.haEntities();
       if(info.live&&!entities.some(x=>x.deviceId)){
@@ -8447,20 +8457,29 @@ function bindHaTempHumidityFields(fields,draft,dialog){
         const hasH=device.entities.some(x=>x.deviceClass==='humidity');
         picker.add(new Option(device.name+' · '+[hasT?'온도':'',hasH?'습도':''].filter(Boolean).join(' / '),device.id));
       }
-      if(!map.size&&prior){picker.value='';status.textContent='HA 기기 정보 불러오는 중';return;}
+      if(!map.size&&prior){picker.value='';status.textContent=manual?'갱신 완료 · 온도/습도 기기를 찾지 못했습니다.':'HA 기기 정보 불러오는 중';return;}
       picker.value=map.has(prior)?prior:'';
       if(prior&&!map.has(prior)){draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';draft.settings.selectedDeviceName='';}
       draft.settings.deviceId=picker.value;
       bindDevice(picker.value);
-      status.textContent=ordered.length?(info.online?'':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
-    }catch(error){if(alive())status.textContent=String(error?.message||error);}
-    finally{refreshButton.disabled=false;}
+      if(manual){
+        status.textContent=info.online
+          ?(ordered.length?`목록 갱신 완료 · ${ordered.length}개 기기`:'목록 갱신 완료 · 온도/습도 센서 기기 없음')
+          :'새로고침 완료 · HA 연결 확인 필요';
+      }else status.textContent=ordered.length?(info.online?'':'HA 연결 확인 중'):'온도/습도 센서가 등록된 HA 기기가 없습니다.';
+    }catch(error){if(alive())status.textContent=(manual?'새로고침 실패: ':'')+String(error?.message||error);}
+    finally{
+      loading=false;
+      if(refreshButton.isConnected){
+        refreshButton.disabled=false;
+        refreshButton.removeAttribute('aria-busy');
+        refreshButton.classList.remove('is-loading');
+        refreshButton.textContent=refreshLabel;
+      }
+    }
   };
   picker.addEventListener('change',()=>{draft.settings.deviceId=picker.value;if(!picker.value){draft.settings.selectedDeviceName='';draft.settings.temperatureEntityId='';draft.settings.humidityEntityId='';}bindDevice(picker.value);});
-  refreshButton.addEventListener('click',async()=>{
-    try{await window.deckBridge.haRefresh();}catch(error){status.textContent=String(error?.message||error);}
-    await load();
-  });
+  refreshButton.addEventListener('click',()=>{void load(true);});
   void load();
 }
 function chooseDeckForgeEntity(entities,current=''){
