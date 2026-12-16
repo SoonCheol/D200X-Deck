@@ -822,7 +822,7 @@ app.whenReady().then(async()=>{
      state.pinned=Array.from({length:14},()=>null);state.pinned[4]=DeckCore.createAction('terminal');
      render();
      const swap=drag(0,1),swapped=swap.started&&swap.accepted&&state.pages[0][0]?.type==='text'&&state.pages[0][1]?.type==='hotkey'&&state.selected===1;
-     const disk=stored?.ok&&stored.state?DeckCore.migrateState(stored.state):null;
+     const diskNow=typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():null,disk=diskNow?.ok&&diskNow.state?DeckCore.migrateState(diskNow.state):null;
      const persistedSwap=!!disk&&disk.pages[0][0]?.type==='text'&&disk.pages[0][1]?.type==='hotkey';
      const emptyDrag=drag(3,2),emptyMove=emptyDrag.started&&emptyDrag.accepted&&state.pages[0][2]?.type==='website'&&state.pages[0][3]===null;
      const pinDrag=drag(4,5),visible=DeckCore.visibleActions(state);
