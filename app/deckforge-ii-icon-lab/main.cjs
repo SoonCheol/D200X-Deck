@@ -796,7 +796,7 @@ app.whenReady().then(async()=>{
    assert.deepEqual(slots,{len:8,types:['hotkey',null,null,'text',null,null,null,'file-open'],key:'Ctrl+C',secondary:false,title:'메모',buttons:8,old:true});
    const moved=await run(`(()=>{const draft=DeckCore.createAction('pop-menu'),host=document.createElement('div');window.iconLabSpecialFields(host,draft);const drop=(n,id)=>{const data=new DataTransfer();data.setData('application/x-d200x-action',id);host.querySelector('[data-pop-slot="'+n+'"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));};drop(0,'hotkey');drop(2,'pop-menu');const data=new DataTransfer();host.querySelector('[data-pop-slot="0"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:data}));host.querySelector('[data-pop-slot="7"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));return {moved:draft.settings.popSlots[7]?.type,source:draft.settings.popSlots[0],rejected:draft.settings.popSlots[2],selector:host.querySelector('#ii-pop-slot-type').tagName};})()`);
    assert.deepEqual(moved,{moved:'hotkey',source:null,rejected:null,selector:'SPAN'});
-   const gridReorder=await run(\`(()=>{
+   const gridReorder=await run(`(()=>{
     const saved=clone(state),oldInspector=inspectorSession,oldEditing=inspectorEditing,oldTab=activePressTab;
     const stored=typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():null;
     const raw=localStorage.getItem(STORAGE_KEY),backup=localStorage.getItem(STORAGE_KEY+'-pre-profiles-backup'),pending=backupPending;
@@ -822,7 +822,7 @@ app.whenReady().then(async()=>{
      state.pinned=Array.from({length:14},()=>null);state.pinned[4]=DeckCore.createAction('terminal');
      render();
      const swap=drag(0,1),swapped=swap.started&&swap.accepted&&state.pages[0][0]?.type==='text'&&state.pages[0][1]?.type==='hotkey'&&state.selected===1;
-     const disk=stored?.ok&&stored.state?DeckCore.migrateState(window.deckBridge.readProfile().state):null;
+     const disk=stored?.ok&&stored.state?DeckCore.migrateState(stored.state):null;
      const persistedSwap=!!disk&&disk.pages[0][0]?.type==='text'&&disk.pages[0][1]?.type==='hotkey';
      const emptyDrag=drag(3,2),emptyMove=emptyDrag.started&&emptyDrag.accepted&&state.pages[0][2]?.type==='website'&&state.pages[0][3]===null;
      const pinDrag=drag(4,5),visible=DeckCore.visibleActions(state);
@@ -846,7 +846,7 @@ app.whenReady().then(async()=>{
      else{if(raw===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,raw);if(backup===null)localStorage.removeItem(STORAGE_KEY+'-pre-profiles-backup');else localStorage.setItem(STORAGE_KEY+'-pre-profiles-backup',backup);}
      backupPending=pending;render();
     }
-   })()\`);
+   })()`);
    assert.deepEqual(gridReorder,{swapped:true,persistedSwap:true,emptyMove:true,pinnedMove:true,wideProtected:true,externalCopy:true,dirtyBlocked:true});
    console.log('II_GRID_BUTTON_REORDER_OK: POP slot swap semantics, empty target, pinned slot mapping, reserved wide slot, external action copy, dirty inspector guard and persistence');
    const visual=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),key=DeckCore.createAction('hotkey');key.settings.stateTitles={first:{enabled:true,title:'복사',style:{size:16}},second:{enabled:false,title:'',style:{}}};key.settings.iconScales={first:90};key.settings.iconPositions={first:{x:3,y:5}};const c=document.createElement('canvas');key.settings.keyPressIcons={up:{kind:'file',value:c.toDataURL('image/png')}};a.settings.popSlots[0]=key;const b=DeckCore.cleanAction(JSON.parse(JSON.stringify(a))).settings.popSlots[0];return {title:b.settings.stateTitles.first.title,scale:b.settings.iconScales.first,pos:b.settings.iconPositions.first,icon:b.settings.keyPressIcons.up.kind};})()`);
