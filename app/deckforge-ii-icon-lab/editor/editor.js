@@ -1224,15 +1224,17 @@ function moveGridSlot(session,targetIndex){
       pinned[targetIndex]!==session.pinnedSlots[targetIndex]))||(!pinned&&session.pinnedSlots!==null))return false;
   const previous={pageSource:page[sourceIndex],pageTarget:page[targetIndex],
     pinSource:pinned?.[sourceIndex],pinTarget:pinned?.[targetIndex],
-    selected:state.selected,tab:activePressTab};
+    selected:state.selected,tab:activePressTab,gesture:controlGesture,knob:knobTab};
   [page[sourceIndex],page[targetIndex]]=[page[targetIndex],page[sourceIndex]];
   if(pinned)[pinned[sourceIndex],pinned[targetIndex]]=[pinned[targetIndex],pinned[sourceIndex]];
+  if(state.selected!==targetIndex){controlGesture='down';knobTab='normal';}
   state.selected=targetIndex;
   activePressTab='single';
   if(!persist(false)){
     page[sourceIndex]=previous.pageSource;page[targetIndex]=previous.pageTarget;
     if(pinned){pinned[sourceIndex]=previous.pinSource;pinned[targetIndex]=previous.pinTarget;}
     state.selected=previous.selected;activePressTab=previous.tab;
+    controlGesture=previous.gesture;knobTab=previous.knob;
     render();return false;
   }
   window.scheduleDeckSync?.();
