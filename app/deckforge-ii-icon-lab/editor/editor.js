@@ -1246,8 +1246,7 @@ function createDeckGridButton(i){
   b.dataset.index=i;
     b.addEventListener("dragstart",ev=>{
       const page=currentPage(),visible=DeckCore.visibleActions(state),grid=$('key-grid');
-      if(i>=13||!page||!visible[i]||inspectorSession?.dirty||inspectorEditing||
-        document.querySelector('dialog[open]')||!ev.dataTransfer){ev.preventDefault();return;}
+      if(i>=13||!page||!visible[i]||inspectorSession?.dirty||inspectorEditing||!ev.dataTransfer){ev.preventDefault();return;}
       const pinned=!(state.folderPath||[]).length&&Array.isArray(state.pinned)?state.pinned:null;
       window.__iiGridSlotDragState={state,page,scope:grid?.dataset.renderScope,from:i,
         visible:visible.slice(0,13),pageSlots:page.slice(0,13),
@@ -1314,7 +1313,7 @@ function renderGrid(onlySlots=null){
   const grid=$("key-grid"),folder=DeckCore.activeFolder(state);
   const scope=JSON.stringify([state.profileId,state.page,state.folderPath||[],folder?.pageIndex||0,pageStructureEpoch]);
   if(window.__iiGridSlotDragState&&(window.__iiGridSlotDragState.state!==state||window.__iiGridSlotDragState.page!==currentPage()||window.__iiGridSlotDragState.scope!==scope))clearGridSlotDrag();
-  const allowButtonReorder=!inspectorSession?.dirty&&!inspectorEditing&&!document.querySelector('dialog[open]');
+  const allowButtonReorder=!inspectorSession?.dirty&&!inspectorEditing;
   const partial=Array.isArray(onlySlots)&&grid.children.length===KEY_COUNT&&grid.dataset.renderScope===scope;
   const slots=partial?new Set(onlySlots):null;
   if(grid.children.length!==KEY_COUNT){

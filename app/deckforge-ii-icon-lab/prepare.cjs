@@ -251,6 +251,17 @@ change('editor.js',s=>{
   }
   function createDeckGridButton(i){
     const b=document.createElement('button');b.type='button';b.className='deck-key';b.dataset.index=i;
+    b.addEventListener('dragstart',event=>{
+      const page=currentPage(),visible=DeckCore.visibleActions(state),grid=$('key-grid');
+      if(i>=13||!page||!visible[i]||inspectorSession?.dirty||inspectorEditing||!event.dataTransfer){event.preventDefault();return;}
+      const pinned=!(state.folderPath||[]).length&&Array.isArray(state.pinned)?state.pinned:null;
+      window.__iiGridSlotDragState={state,page,scope:grid?.dataset.renderScope,from:i,
+        visible:visible.slice(0,13),pageSlots:page.slice(0,13),
+        pinnedSlots:pinned?pinned.slice(0,13):null};
+      event.dataTransfer.setData(GRID_SLOT_DRAG_TYPE,String(i));
+      event.dataTransfer.effectAllowed='move';
+    });
+    b.addEventListener('dragend',clearGridSlotDrag);
     b.addEventListener('click',()=>{
       if(i===13&&wideUnsavedWarningActive()){revealWideUnsavedWarning();return;}
       if(i===13&&state.folderPath?.length&&!DeckCore.visibleActions(state)[i]){
@@ -261,8 +272,14 @@ change('editor.js',s=>{
     b.addEventListener('dblclick',event=>{event.preventDefault();if(i===13&&wideUnsavedWarningActive())return;window.IIEditorDoubleClick.activate(i);});
     b.addEventListener('contextmenu',event=>{if(i>=13)return;event.preventDefault();const open=()=>{choose(i);showMenu(i,event.clientX,event.clientY);};if(inspectorSession?.dirty&&state.selected!==i)showInspectorLeaveDialog(open);else open();});
     const allowDrop=event=>{
-      if(i>=13||!window.IIExternalAssignments.dragAllowed(event,i))return;
+      if(i>=13)return;
       const types=Array.from(event.dataTransfer?.types||[]);
+      if(types.includes(GRID_SLOT_DRAG_TYPE)){
+        const session=window.__iiGridSlotDragState;
+        if(!session||session.from===i)return;
+        event.preventDefault();event.dataTransfer.dropEffect='move';b.classList.add('drag-over');return;
+      }
+      if(!window.IIExternalAssignments.dragAllowed(event,i))return;
       if(externalGridDrop(event)){
         event.preventDefault();b.classList.add('drag-over');
         if(['link','linkMove'].includes(event.dataTransfer.effectAllowed))event.dataTransfer.dropEffect='link';
@@ -270,10 +287,28 @@ change('editor.js',s=>{
       }
       if(types.includes('application/x-d200x-action')||types.includes('application/x-deckforge-fusion-command')||types.includes('text/plain')){event.preventDefault();b.classList.add('drag-over');}
     };
-    b.addEventListener('dragenter',event=>{if(externalGridDrop(event))allowDrop(event);});
+    b.addEventListener('dragenter',event=>{
+      const types=Array.from(event.dataTransfer?.types||[]);
+      if(types.includes(GRID_SLOT_DRAG_TYPE)||externalGridDrop(event))allowDrop(event);
+    });
     b.addEventListener('dragover',allowDrop);
     b.addEventListener('dragleave',()=>b.classList.remove('drag-over'));
-    b.addEventListener('drop',event=>{event.preventDefault();b.classList.remove('drag-over');if(i<13){const command=window.DeckForgeFusionDrag?.decode(event.dataTransfer.getData('text/plain'));if(command){if(nativeGridDrag)clearNativeGridDrag(nativeGridDrag,true);window.IIFusion.drop(command,i);return;}if(externalGridDrop(event)||event.dataTransfer?.files?.length){finishExternalGridDrop(i,event);return;}window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i,true);}});
+    b.addEventListener('drop',event=>{
+      event.preventDefault();b.classList.remove('drag-over');
+      const types=Array.from(event.dataTransfer?.types||[]);
+      if(i<13&&types.includes(GRID_SLOT_DRAG_TYPE)){
+        const session=window.__iiGridSlotDragState,from=Number(event.dataTransfer.getData(GRID_SLOT_DRAG_TYPE));
+        event.stopPropagation();clearGridSlotDrag();
+        if(session&&from===session.from)moveGridSlot(session,i);
+        return;
+      }
+      if(i<13){
+        const command=window.DeckForgeFusionDrag?.decode(event.dataTransfer.getData('text/plain'));
+        if(command){if(nativeGridDrag)clearNativeGridDrag(nativeGridDrag,true);window.IIFusion.drop(command,i);return;}
+        if(externalGridDrop(event)||event.dataTransfer?.files?.length){finishExternalGridDrop(i,event);return;}
+        window.iconLabAssignAction(event.dataTransfer.getData('application/x-d200x-action'),i,true);
+      }
+    });
     return b;
   }`);
  s=replace(s,"function externalGridDrop(ev){\n  const types=Array.from(ev.dataTransfer?.types||[]);\n  return types.includes('Files')&&!types.includes('application/x-d200x-action');\n}\n","let iiLocalGridDrag=false;\ndocument.addEventListener('dragstart',()=>{iiLocalGridDrag=true;},true);\ndocument.addEventListener('dragend',()=>{iiLocalGridDrag=false;},true);\ndocument.addEventListener('drop',()=>{iiLocalGridDrag=false;});\nfunction externalGridDrop(ev){\n  const d=ev.dataTransfer;if(!d||iiLocalGridDrag)return false;\n  const types=Array.from(d.types||[],t=>String(t).toLowerCase());\n  return !types.some(t=>t.startsWith('application/x-d200x-')||t.startsWith('application/x-deckforge-'));\n}\n");
