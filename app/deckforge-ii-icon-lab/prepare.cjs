@@ -249,6 +249,47 @@ change('editor.js',s=>{
     }else window.iconLabPaint(button,visual,index,true);
     if(index!==13)appendKeyPressNumber(button,item);
   }
+  const GRID_SLOT_DRAG_TYPE='application/x-deckforge-grid-slot';
+  window.__iiGridSlotDragState=null;
+  function clearGridSlotDrag(){
+    window.__iiGridSlotDragState=null;
+    document.querySelectorAll('#key-grid .drag-over').forEach(node=>node.classList.remove('drag-over'));
+  }
+  function moveGridSlot(session,targetIndex){
+    const sourceIndex=session?.from,page=currentPage(),grid=$('key-grid');
+    if(!session||session.state!==state||session.page!==page||session.scope!==grid?.dataset.renderScope||
+      !Number.isInteger(sourceIndex)||!Number.isInteger(targetIndex)||sourceIndex<0||targetIndex<0||
+      sourceIndex>=13||targetIndex>=13||sourceIndex===targetIndex)return false;
+    if(inspectorSession?.dirty||inspectorEditing){
+      window.d200xActionStatus?.('속성 편집을 저장하거나 취소한 후 버튼 순서를 변경하세요.');
+      return false;
+    }
+    const visible=DeckCore.visibleActions(state);
+    const pinned=!(state.folderPath||[]).length&&Array.isArray(state.pinned)?state.pinned:null;
+    if(!session.visible[sourceIndex]||visible[sourceIndex]!==session.visible[sourceIndex]||
+      visible[targetIndex]!==session.visible[targetIndex]||
+      page[sourceIndex]!==session.pageSlots[sourceIndex]||page[targetIndex]!==session.pageSlots[targetIndex]||
+      (pinned&&(!session.pinnedSlots||pinned[sourceIndex]!==session.pinnedSlots[sourceIndex]||
+        pinned[targetIndex]!==session.pinnedSlots[targetIndex]))||(!pinned&&session.pinnedSlots!==null))return false;
+    const previous={pageSource:page[sourceIndex],pageTarget:page[targetIndex],
+      pinSource:pinned?.[sourceIndex],pinTarget:pinned?.[targetIndex],
+      selected:state.selected,tab:activePressTab,gesture:controlGesture,knob:knobTab};
+    [page[sourceIndex],page[targetIndex]]=[page[targetIndex],page[sourceIndex]];
+    if(pinned)[pinned[sourceIndex],pinned[targetIndex]]=[pinned[targetIndex],pinned[sourceIndex]];
+    if(state.selected!==targetIndex){controlGesture='down';knobTab='normal';}
+    state.selected=targetIndex;
+    activePressTab='single';
+    if(!persist(false)){
+      page[sourceIndex]=previous.pageSource;page[targetIndex]=previous.pageTarget;
+      if(pinned){pinned[sourceIndex]=previous.pinSource;pinned[targetIndex]=previous.pinTarget;}
+      state.selected=previous.selected;activePressTab=previous.tab;
+      controlGesture=previous.gesture;knobTab=previous.knob;
+      render();return false;
+    }
+    window.scheduleDeckSync?.();
+    render();
+    return true;
+  }
   function createDeckGridButton(i){
     const b=document.createElement('button');b.type='button';b.className='deck-key';b.dataset.index=i;
     b.addEventListener('dragstart',event=>{
