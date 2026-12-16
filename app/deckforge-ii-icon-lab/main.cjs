@@ -796,6 +796,59 @@ app.whenReady().then(async()=>{
    assert.deepEqual(slots,{len:8,types:['hotkey',null,null,'text',null,null,null,'file-open'],key:'Ctrl+C',secondary:false,title:'메모',buttons:8,old:true});
    const moved=await run(`(()=>{const draft=DeckCore.createAction('pop-menu'),host=document.createElement('div');window.iconLabSpecialFields(host,draft);const drop=(n,id)=>{const data=new DataTransfer();data.setData('application/x-d200x-action',id);host.querySelector('[data-pop-slot="'+n+'"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));};drop(0,'hotkey');drop(2,'pop-menu');const data=new DataTransfer();host.querySelector('[data-pop-slot="0"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:data}));host.querySelector('[data-pop-slot="7"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));return {moved:draft.settings.popSlots[7]?.type,source:draft.settings.popSlots[0],rejected:draft.settings.popSlots[2],selector:host.querySelector('#ii-pop-slot-type').tagName};})()`);
    assert.deepEqual(moved,{moved:'hotkey',source:null,rejected:null,selector:'SPAN'});
+   const gridReorder=await run(\`(()=>{
+    const saved=clone(state),oldInspector=inspectorSession,oldEditing=inspectorEditing,oldTab=activePressTab;
+    const stored=typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():null;
+    const raw=localStorage.getItem(STORAGE_KEY),backup=localStorage.getItem(STORAGE_KEY+'-pre-profiles-backup'),pending=backupPending;
+    const mime='application/x-deckforge-grid-slot',selector=index=>'#key-grid .deck-key[data-index="'+index+'"]';
+    const drag=(from,to)=>{
+     const source=document.querySelector(selector(from)),target=document.querySelector(selector(to));
+     if(!source||!target||!source.draggable)throw Error('Grid reorder source is not draggable: '+from);
+     const data=new DataTransfer();source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:data}));
+     const started=Array.from(data.types).includes(mime),over=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:data});
+     target.dispatchEvent(over);const accepted=over.defaultPrevented;
+     target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));
+     source.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:data}));
+     return {started,accepted};
+    };
+    try{
+     inspectorSession=null;inspectorEditing=false;activePressTab='single';
+     state=DeckCore.migrateState(saved);state.page=0;state.folderPath=[];state.selected=0;
+     while(state.pages[0].length<14)state.pages[0].push(null);
+     state.pages[0][0]=DeckCore.createAction('hotkey');state.pages[0][0].settings.keys='Ctrl+C';
+     state.pages[0][1]=DeckCore.createAction('text');state.pages[0][2]=null;
+     state.pages[0][3]=DeckCore.createAction('website');state.pages[0][4]=null;
+     state.pages[0][5]=DeckCore.createAction('website');state.pages[0][6]=null;state.pages[0][13]=null;
+     state.pinned=Array.from({length:14},()=>null);state.pinned[4]=DeckCore.createAction('terminal');
+     render();
+     const swap=drag(0,1),swapped=swap.started&&swap.accepted&&state.pages[0][0]?.type==='text'&&state.pages[0][1]?.type==='hotkey'&&state.selected===1;
+     const disk=stored?.ok&&stored.state?DeckCore.migrateState(window.deckBridge.readProfile().state):null;
+     const persistedSwap=!!disk&&disk.pages[0][0]?.type==='text'&&disk.pages[0][1]?.type==='hotkey';
+     const emptyDrag=drag(3,2),emptyMove=emptyDrag.started&&emptyDrag.accepted&&state.pages[0][2]?.type==='website'&&state.pages[0][3]===null;
+     const pinDrag=drag(4,5),visible=DeckCore.visibleActions(state);
+     const pinnedMove=pinDrag.started&&pinDrag.accepted&&visible[4]?.type==='website'&&visible[5]?.type==='terminal'&&
+       state.pinned[4]===null&&state.pinned[5]?.type==='terminal'&&state.pages[0][4]?.type==='website'&&state.pages[0][5]===null;
+     const wideSource=state.pages[0][0],wideTarget=state.pages[0][13],wideDrag=drag(0,13);
+     const wideProtected=wideDrag.started&&!wideDrag.accepted&&state.pages[0][0]===wideSource&&state.pages[0][13]===wideTarget;
+     const copySource=state.pages[0][0],copyData=new DataTransfer(),copyTarget=document.querySelector(selector(6));
+     copyData.setData('application/x-d200x-action','hotkey');
+     copyTarget.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:copyData}));
+     copyTarget.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:copyData}));
+     const externalCopy=state.pages[0][0]===copySource&&state.pages[0][6]?.type==='hotkey';
+     const beforeDirty=JSON.stringify(state),source=document.querySelector(selector(0)),dirtyData=new DataTransfer();
+     inspectorSession={dirty:true,snapshot:beforeDirty};
+     const dirtyStart=new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:dirtyData});source.dispatchEvent(dirtyStart);
+     const dirtyBlocked=dirtyStart.defaultPrevented&&!Array.from(dirtyData.types).includes(mime)&&JSON.stringify(state)===beforeDirty;
+     return {swapped,persistedSwap,emptyMove,pinnedMove,wideProtected,externalCopy,dirtyBlocked};
+    }finally{
+     state=DeckCore.migrateState(saved);inspectorSession=oldInspector;inspectorEditing=oldEditing;activePressTab=oldTab;
+     if(stored?.ok&&stored.state)window.deckBridge.writeProfile(stored.state);
+     else{if(raw===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,raw);if(backup===null)localStorage.removeItem(STORAGE_KEY+'-pre-profiles-backup');else localStorage.setItem(STORAGE_KEY+'-pre-profiles-backup',backup);}
+     backupPending=pending;render();
+    }
+   })()\`);
+   assert.deepEqual(gridReorder,{swapped:true,persistedSwap:true,emptyMove:true,pinnedMove:true,wideProtected:true,externalCopy:true,dirtyBlocked:true});
+   console.log('II_GRID_BUTTON_REORDER_OK: POP slot swap semantics, empty target, pinned slot mapping, reserved wide slot, external action copy, dirty inspector guard and persistence');
    const visual=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),key=DeckCore.createAction('hotkey');key.settings.stateTitles={first:{enabled:true,title:'복사',style:{size:16}},second:{enabled:false,title:'',style:{}}};key.settings.iconScales={first:90};key.settings.iconPositions={first:{x:3,y:5}};const c=document.createElement('canvas');key.settings.keyPressIcons={up:{kind:'file',value:c.toDataURL('image/png')}};a.settings.popSlots[0]=key;const b=DeckCore.cleanAction(JSON.parse(JSON.stringify(a))).settings.popSlots[0];return {title:b.settings.stateTitles.first.title,scale:b.settings.iconScales.first,pos:b.settings.iconPositions.first,icon:b.settings.keyPressIcons.up.kind};})()`);
    assert.deepEqual(visual,{title:'복사',scale:90,pos:{x:3,y:5},icon:'file'});
    const inline=await run(`(()=>{const saved=clone(state),session=inspectorSession,tab=activePressTab;try{state.selected=0;activePressTab='single';const root=DeckCore.createAction('pop-menu');root.settings.popKnob=1;root.settings.popSlots[0]=DeckCore.createAction('hotkey');currentPage()[0]=root;inspectorSession=null;render();const bounds=()=>{const rs=['#key-grid','#physical-controls','.page-controls'].map(q=>document.querySelector(q).getBoundingClientRect());return [Math.min(...rs.map(r=>r.left)),Math.min(...rs.map(r=>r.top)),Math.max(...rs.map(r=>r.right)),Math.max(...rs.map(r=>r.bottom))]};const before=bounds(),canvas=document.querySelector('#app>.work>.canvas'),c=canvas.getBoundingClientRect(),expected=[c.left+canvas.clientLeft+24,before[1],c.left+canvas.clientLeft+canvas.clientWidth-24,before[3]],lower=document.querySelector('#inspector').getBoundingClientRect();document.querySelector('#ii-action-settings').click();const d=document.querySelector('dialog.ii-pop-inline[open]');if(!d)throw Error('inline POP missing');const r=d.getBoundingClientRect(),after=document.querySelector('#inspector').getBoundingClientRect(),extra=Number.parseFloat(canvas.style.getPropertyValue('--ii-pop-extra'))||0;expected[3]+=extra;const slot=d.querySelector('[data-pop-slot="0"]');slot.click();const stable=slot===d.querySelector('[data-pop-slot="0"]');slot.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));const sub=document.querySelector('dialog.ordered-multi-dialog:modal');const doubleOpen=!!sub;sub?.close();sub?.remove();document.querySelector('#inspector #ii-action-settings').click();const sub2=document.querySelector('dialog.ordered-multi-dialog:modal');const lowerOpen=!!sub2;sub2?.close();sub2?.remove();const wheel=d.querySelector('.ii-pop-slots').getBoundingClientRect(),s0=slot.getBoundingClientRect(),s2=d.querySelector('[data-pop-slot="2"]').getBoundingClientRect();const ring=Math.abs(wheel.width-wheel.height)<=1&&Math.abs((s0.left+s0.width/2)-(wheel.left+wheel.width/2))<=2&&s2.left>s0.left&&s2.top>s0.top;const input=document.querySelector('#inspector .state-title-input');if(!input)throw Error('common title card missing');if(input.disabled)document.querySelector('#inspector .state-title-visible').click();input.value='복사';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#inspector .state-title-style').click();const size=document.querySelector('#title-size');size.value='22';size.dispatchEvent(new Event('change',{bubbles:true}));const scale=document.querySelector('#inspector .ii-icon-scale');scale.value='110';scale.dispatchEvent(new Event('input',{bubbles:true}));const x=document.querySelector('#inspector .ii-icon-position-x');x.value='15';x.dispatchEvent(new Event('input',{bubbles:true}));const draft=window.IIPopInspectorItem(),art=document.createElement('canvas').toDataURL('image/png');applyStateIconData(draft,'press:up',art,inspectorSession);const isolated=!root.settings.popSlots[0].settings.stateTitles&&!root.settings.popSlots[0].settings.keyPressIcons;const target=window.IIPopInspectorItem();const result={stable,doubleOpen,lowerOpen,ring,geometry:[r.left,r.top,r.right,r.bottom].every((v,i)=>Math.abs(v-expected[i])<=1),chrome:!!d.querySelector('.ii-action-title #ii-pop-knob')&&[...d.querySelectorAll(':scope>.ii-pop-footer>button')].map(b=>b.textContent).join(',')==='취소,적용,확인',large:Math.abs(wheel.width-Math.min(Number.parseFloat(getComputedStyle(d).getPropertyValue('--ii-pop-wheel-size')),d.querySelector('.ii-pop-wheel-area').clientWidth,d.querySelector('.ii-pop-wheel-area').clientHeight))<=2,lower:Math.abs(lower.top+extra-after.top)<=2&&Math.abs(lower.width-after.width)<=1,nonmodal:!d.matches(':modal'),title:target.settings.stateTitles.first.title,style:target.settings.stateTitles.first.style.size,scale:target.settings.iconScales?.first,position:target.settings.iconPositions?.first?.x,hiddenDelete:[...document.querySelectorAll('#inspector .press-tabs-controls')].every(el=>getComputedStyle(el).display==='none'),icon:target.settings.keyPressIcons.up.kind,isolated,noDuplicate:!d.querySelector('#ii-pop-slot-title'),noRun:document.querySelector('#inspector .action-preview-test').disabled};window.IIPopInlineValidate();d.close();window.IIPopInlineValidate();return {...result,restored:!window.IIPopInspectorActive()&&!root.settings.popSlots[0].settings.stateTitles};}finally{document.querySelector('dialog.ii-pop-inline[open]')?.close();window.IIPopInlineValidate();state=saved;inspectorSession=session;activePressTab=tab;render();}})()`);

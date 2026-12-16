@@ -1200,9 +1200,60 @@ function paintDeckKey(button,item,visual,index,scope,owner){
     if(paint.revision===revision)paint.pending=false;
   });
 }
+const GRID_SLOT_DRAG_TYPE='application/x-deckforge-grid-slot';
+let gridSlotDrag=null;
+function clearGridSlotDrag(){
+  gridSlotDrag=null;
+  document.querySelectorAll('#key-grid .drag-over').forEach(node=>node.classList.remove('drag-over'));
+}
+function moveGridSlot(session,targetIndex){
+  const sourceIndex=session?.from,page=currentPage(),grid=$('key-grid');
+  if(!session||session.state!==state||session.page!==page||session.scope!==grid?.dataset.renderScope||
+    !Number.isInteger(sourceIndex)||!Number.isInteger(targetIndex)||sourceIndex<0||targetIndex<0||
+    sourceIndex>=13||targetIndex>=13||sourceIndex===targetIndex)return false;
+  if(inspectorSession?.dirty||inspectorEditing){
+    window.d200xActionStatus?.('속성 편집을 저장하거나 취소한 후 버튼 순서를 변경하세요.');
+    return false;
+  }
+  const visible=DeckCore.visibleActions(state);
+  const pinned=!(state.folderPath||[]).length&&Array.isArray(state.pinned)?state.pinned:null;
+  if(!session.visible[sourceIndex]||visible[sourceIndex]!==session.visible[sourceIndex]||
+    visible[targetIndex]!==session.visible[targetIndex]||
+    page[sourceIndex]!==session.pageSlots[sourceIndex]||page[targetIndex]!==session.pageSlots[targetIndex]||
+    (pinned&&(!session.pinnedSlots||pinned[sourceIndex]!==session.pinnedSlots[sourceIndex]||
+      pinned[targetIndex]!==session.pinnedSlots[targetIndex]))||(!pinned&&session.pinnedSlots!==null))return false;
+  const previous={pageSource:page[sourceIndex],pageTarget:page[targetIndex],
+    pinSource:pinned?.[sourceIndex],pinTarget:pinned?.[targetIndex],
+    selected:state.selected,tab:activePressTab};
+  [page[sourceIndex],page[targetIndex]]=[page[targetIndex],page[sourceIndex]];
+  if(pinned)[pinned[sourceIndex],pinned[targetIndex]]=[pinned[targetIndex],pinned[sourceIndex]];
+  state.selected=targetIndex;
+  activePressTab='single';
+  if(!persist(false)){
+    page[sourceIndex]=previous.pageSource;page[targetIndex]=previous.pageTarget;
+    if(pinned){pinned[sourceIndex]=previous.pinSource;pinned[targetIndex]=previous.pinTarget;}
+    state.selected=previous.selected;activePressTab=previous.tab;
+    render();return false;
+  }
+  window.scheduleDeckSync?.();
+  render();
+  return true;
+}
 function createDeckGridButton(i){
   const b=document.createElement("button");b.type="button";b.className="deck-key";
   b.dataset.index=i;
+    b.addEventListener("dragstart",ev=>{
+      const page=currentPage(),visible=DeckCore.visibleActions(state),grid=$('key-grid');
+      if(i>=13||!page||!visible[i]||inspectorSession?.dirty||inspectorEditing||
+        document.querySelector('dialog[open]')||!ev.dataTransfer){ev.preventDefault();return;}
+      const pinned=!(state.folderPath||[]).length&&Array.isArray(state.pinned)?state.pinned:null;
+      gridSlotDrag={state,page,scope:grid?.dataset.renderScope,from:i,
+        visible:visible.slice(0,13),pageSlots:page.slice(0,13),
+        pinnedSlots:pinned?pinned.slice(0,13):null};
+      ev.dataTransfer.setData(GRID_SLOT_DRAG_TYPE,String(i));
+      ev.dataTransfer.effectAllowed='move';
+    });
+    b.addEventListener("dragend",clearGridSlotDrag);
     b.addEventListener("click",()=>{
       const folderBack=state.folderPath?.length>0&&i===13&&!DeckCore.visibleActions(state)[i];
       if(folderBack){
@@ -1224,8 +1275,13 @@ function createDeckGridButton(i){
     });
     const allowGridDrop=ev=>{
       if(reservedWideSlot(i))return;
+      const types=Array.from(ev.dataTransfer?.types||[]);
+      if(types.includes(GRID_SLOT_DRAG_TYPE)){
+        if(!gridSlotDrag||gridSlotDrag.from===i)return;
+        ev.preventDefault();ev.dataTransfer.dropEffect='move';b.classList.add("drag-over");return;
+      }
       ev.preventDefault();b.classList.add("drag-over");
-      if(Array.from(ev.dataTransfer?.types||[]).includes('application/x-d200x-action'))showPressDropOverlay(i,b);
+      if(types.includes('application/x-d200x-action'))showPressDropOverlay(i,b);
       const d=ev.dataTransfer;
       if(d&&Array.from(d.types).includes('Files')&&['link','linkMove'].includes(d.effectAllowed))d.dropEffect='link';
       armNativeGrid(ev);
@@ -1236,6 +1292,13 @@ function createDeckGridButton(i){
     b.addEventListener("drop",ev=>{
       if(reservedWideSlot(i))return;
       ev.preventDefault();b.classList.remove("drag-over");
+      if(Array.from(ev.dataTransfer?.types||[]).includes(GRID_SLOT_DRAG_TYPE)){
+        ev.stopPropagation();
+        const session=gridSlotDrag,from=Number(ev.dataTransfer.getData(GRID_SLOT_DRAG_TYPE));
+        clearGridSlotDrag();
+        if(session&&from===session.from)moveGridSlot(session,i);
+        return;
+      }
       if(importFusionDraggedCommand(ev,i))return;
       if(Array.from(ev.dataTransfer?.types||[]).includes('Files')||ev.dataTransfer?.files?.length){finishExternalGridDrop(i);return;}
       const id=ev.dataTransfer.getData("application/x-d200x-action");
@@ -1248,6 +1311,8 @@ function renderGrid(onlySlots=null){
   if(nativeGridDrag&&(state!==nativeGridDrag.snapshot.state||currentPage()!==nativeGridDrag.snapshot.page))clearNativeGridDrag(nativeGridDrag,true);
   const grid=$("key-grid"),folder=DeckCore.activeFolder(state);
   const scope=JSON.stringify([state.profileId,state.page,state.folderPath||[],folder?.pageIndex||0,pageStructureEpoch]);
+  if(gridSlotDrag&&(gridSlotDrag.state!==state||gridSlotDrag.page!==currentPage()||gridSlotDrag.scope!==scope))clearGridSlotDrag();
+  const allowButtonReorder=!inspectorSession?.dirty&&!inspectorEditing&&!document.querySelector('dialog[open]');
   const partial=Array.isArray(onlySlots)&&grid.children.length===KEY_COUNT&&grid.dataset.renderScope===scope;
   const slots=partial?new Set(onlySlots):null;
   if(grid.children.length!==KEY_COUNT){
@@ -1260,6 +1325,7 @@ function renderGrid(onlySlots=null){
     const folderBack=state.folderPath?.length>0&&i===13&&!raw;
     const item=i===13&&wideUnsavedWarningActive()?wideUnsavedVisual():folderBack?{type:'folder-back',title:'뒤로',icon:{kind:'glyph',glyph:'↩'}}:(i===13&&wideDisplayAvailable()?wideVisual():raw);
     const b=grid.children[i];
+    b.draggable=i<13&&Boolean(raw)&&allowButtonReorder;
     b.classList.toggle("wide",i===13);b.classList.toggle("selected",state.selected===i);
     const unavailable=typeof sdkAvailabilityLabel==='function'?sdkAvailabilityLabel(item):'';
     b.classList.toggle('sdk-unavailable',!!unavailable);
