@@ -1862,5 +1862,11 @@ dialog.deckforge-message-dialog:has(.fusion-command-properties){width:min(360px,
 .ordered-multi-dialog .ha-temp-humidity-option>input[type=checkbox]{flex:0 0 15px;margin:0}
 .ordered-multi-dialog .ha-temp-humidity-refresh{display:flex;flex:0 0 auto;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 .ordered-multi-dialog .ha-temp-humidity-refresh button{flex:0 0 auto;white-space:nowrap}
+.ordered-multi-dialog .ha-temp-humidity-refresh button{transition:filter .12s ease,transform .12s ease,opacity .12s ease}
+.ordered-multi-dialog .ha-temp-humidity-refresh button:active:not(:disabled){filter:brightness(.78);transform:translateY(1px)}
+.ordered-multi-dialog .ha-temp-humidity-refresh button.is-loading{cursor:wait;filter:brightness(1.12);opacity:.92}
+.ordered-multi-dialog .ha-temp-humidity-refresh button.is-loading::before{content:"";display:inline-block;width:10px;height:10px;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-1px;animation:ha-device-refresh-spin .7s linear infinite}
+@keyframes ha-device-refresh-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ordered-multi-dialog .ha-temp-humidity-refresh button{transition:none}.ordered-multi-dialog .ha-temp-humidity-refresh button.is-loading::before{animation:none}}
 .ordered-multi-dialog .ha-temp-humidity-refresh [data-ha-device-status]:empty{display:none}
 .ordered-multi-dialog .ha-temp-humidity-refresh [data-ha-device-status]{max-width:120px;white-space:normal;text-align:right}
