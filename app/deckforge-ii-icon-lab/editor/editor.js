@@ -1201,9 +1201,9 @@ function paintDeckKey(button,item,visual,index,scope,owner){
   });
 }
 const GRID_SLOT_DRAG_TYPE='application/x-deckforge-grid-slot';
-let gridSlotDrag=null;
+window.__iiGridSlotDragState=null;
 function clearGridSlotDrag(){
-  gridSlotDrag=null;
+  window.__iiGridSlotDragState=null;
   document.querySelectorAll('#key-grid .drag-over').forEach(node=>node.classList.remove('drag-over'));
 }
 function moveGridSlot(session,targetIndex){
@@ -1249,7 +1249,7 @@ function createDeckGridButton(i){
       if(i>=13||!page||!visible[i]||inspectorSession?.dirty||inspectorEditing||
         document.querySelector('dialog[open]')||!ev.dataTransfer){ev.preventDefault();return;}
       const pinned=!(state.folderPath||[]).length&&Array.isArray(state.pinned)?state.pinned:null;
-      gridSlotDrag={state,page,scope:grid?.dataset.renderScope,from:i,
+      window.__iiGridSlotDragState={state,page,scope:grid?.dataset.renderScope,from:i,
         visible:visible.slice(0,13),pageSlots:page.slice(0,13),
         pinnedSlots:pinned?pinned.slice(0,13):null};
       ev.dataTransfer.setData(GRID_SLOT_DRAG_TYPE,String(i));
@@ -1279,7 +1279,7 @@ function createDeckGridButton(i){
       if(reservedWideSlot(i))return;
       const types=Array.from(ev.dataTransfer?.types||[]);
       if(types.includes(GRID_SLOT_DRAG_TYPE)){
-        if(!gridSlotDrag||gridSlotDrag.from===i)return;
+        if(!window.__iiGridSlotDragState||window.__iiGridSlotDragState.from===i)return;
         ev.preventDefault();ev.dataTransfer.dropEffect='move';b.classList.add("drag-over");return;
       }
       ev.preventDefault();b.classList.add("drag-over");
@@ -1296,7 +1296,7 @@ function createDeckGridButton(i){
       ev.preventDefault();b.classList.remove("drag-over");
       if(Array.from(ev.dataTransfer?.types||[]).includes(GRID_SLOT_DRAG_TYPE)){
         ev.stopPropagation();
-        const session=gridSlotDrag,from=Number(ev.dataTransfer.getData(GRID_SLOT_DRAG_TYPE));
+        const session=window.__iiGridSlotDragState,from=Number(ev.dataTransfer.getData(GRID_SLOT_DRAG_TYPE));
         clearGridSlotDrag();
         if(session&&from===session.from)moveGridSlot(session,i);
         return;
@@ -1313,7 +1313,7 @@ function renderGrid(onlySlots=null){
   if(nativeGridDrag&&(state!==nativeGridDrag.snapshot.state||currentPage()!==nativeGridDrag.snapshot.page))clearNativeGridDrag(nativeGridDrag,true);
   const grid=$("key-grid"),folder=DeckCore.activeFolder(state);
   const scope=JSON.stringify([state.profileId,state.page,state.folderPath||[],folder?.pageIndex||0,pageStructureEpoch]);
-  if(gridSlotDrag&&(gridSlotDrag.state!==state||gridSlotDrag.page!==currentPage()||gridSlotDrag.scope!==scope))clearGridSlotDrag();
+  if(window.__iiGridSlotDragState&&(window.__iiGridSlotDragState.state!==state||window.__iiGridSlotDragState.page!==currentPage()||window.__iiGridSlotDragState.scope!==scope))clearGridSlotDrag();
   const allowButtonReorder=!inspectorSession?.dirty&&!inspectorEditing&&!document.querySelector('dialog[open]');
   const partial=Array.isArray(onlySlots)&&grid.children.length===KEY_COUNT&&grid.dataset.renderScope===scope;
   const slots=partial?new Set(onlySlots):null;

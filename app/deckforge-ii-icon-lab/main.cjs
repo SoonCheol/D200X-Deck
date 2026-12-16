@@ -797,7 +797,7 @@ app.whenReady().then(async()=>{
    const moved=await run(`(()=>{const draft=DeckCore.createAction('pop-menu'),host=document.createElement('div');window.iconLabSpecialFields(host,draft);const drop=(n,id)=>{const data=new DataTransfer();data.setData('application/x-d200x-action',id);host.querySelector('[data-pop-slot="'+n+'"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));};drop(0,'hotkey');drop(2,'pop-menu');const data=new DataTransfer();host.querySelector('[data-pop-slot="0"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:data}));host.querySelector('[data-pop-slot="7"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));return {moved:draft.settings.popSlots[7]?.type,source:draft.settings.popSlots[0],rejected:draft.settings.popSlots[2],selector:host.querySelector('#ii-pop-slot-type').tagName};})()`);
    assert.deepEqual(moved,{moved:'hotkey',source:null,rejected:null,selector:'SPAN'});
    const gridReorder=await run(`(()=>{
-    const saved=clone(state),oldInspector=inspectorSession,oldEditing=inspectorEditing,oldTab=activePressTab,oldGesture=controlGesture,oldKnob=knobTab;
+    const originalState=state,saved=clone(state),oldInspector=inspectorSession,oldEditing=inspectorEditing,oldTab=activePressTab,oldGesture=controlGesture,oldKnob=knobTab;
     const stored=typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():null;
     const raw=localStorage.getItem(STORAGE_KEY),backup=localStorage.getItem(STORAGE_KEY+'-pre-profiles-backup'),pending=backupPending;
     const mime='application/x-deckforge-grid-slot',selector=index=>'#key-grid .deck-key[data-index="'+index+'"]';
@@ -822,7 +822,7 @@ app.whenReady().then(async()=>{
      state.pinned=Array.from({length:14},()=>null);state.pinned[4]=DeckCore.createAction('terminal');
      render();
      const swap=drag(0,1),swapped=swap.started&&swap.accepted&&state.pages[0][0]?.type==='text'&&state.pages[0][1]?.type==='hotkey'&&state.selected===1;
-     const diskNow=typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():null,disk=diskNow?.ok&&diskNow.state?DeckCore.migrateState(diskNow.state):null;
+     const diskNow=typeof window.deckBridge?.readProfile==='function'?window.deckBridge.readProfile():{ok:true,state:JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')},disk=diskNow?.ok&&diskNow.state?DeckCore.migrateState(diskNow.state):null;
      const persistedSwap=!!disk&&disk.pages[0][0]?.type==='text'&&disk.pages[0][1]?.type==='hotkey';
      const emptyDrag=drag(3,2),emptyMove=emptyDrag.started&&emptyDrag.accepted&&state.pages[0][2]?.type==='website'&&state.pages[0][3]===null;
      const pinDrag=drag(4,5),visible=DeckCore.visibleActions(state);
@@ -841,7 +841,7 @@ app.whenReady().then(async()=>{
      const dirtyBlocked=dirtyStart.defaultPrevented&&!Array.from(dirtyData.types).includes(mime)&&JSON.stringify(state)===beforeDirty;
      return {swapped,persistedSwap,emptyMove,pinnedMove,wideProtected,externalCopy,dirtyBlocked};
     }finally{
-     state=DeckCore.migrateState(saved);inspectorSession=oldInspector;inspectorEditing=oldEditing;activePressTab=oldTab;controlGesture=oldGesture;knobTab=oldKnob;
+     state=originalState;inspectorSession=oldInspector;inspectorEditing=oldEditing;activePressTab=oldTab;controlGesture=oldGesture;knobTab=oldKnob;
      if(stored?.ok&&stored.state)window.deckBridge.writeProfile(stored.state);
      else{if(raw===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,raw);if(backup===null)localStorage.removeItem(STORAGE_KEY+'-pre-profiles-backup');else localStorage.setItem(STORAGE_KEY+'-pre-profiles-backup',backup);}
      backupPending=pending;pageVisitTracker.observe(state);render();
