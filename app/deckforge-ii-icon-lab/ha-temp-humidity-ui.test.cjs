@@ -106,5 +106,13 @@ test('independent HA options align with the device selector, share one row with 
  assert.ok(css.includes('.ordered-multi-dialog .ha-temp-humidity-options-field{min-width:0}'));
  assert.ok(css.includes('.ordered-multi-dialog .ha-temp-humidity-option>input[type=checkbox]{flex:0 0 15px;margin:0}'));
  assert.ok(css.includes('.ordered-multi-dialog .ha-temp-humidity-refresh button{flex:0 0 auto;white-space:nowrap}'));
+ assert.match(editor,/refreshButton\.classList\.add\('is-loading'\)/);
+ assert.match(editor,/refreshButton\.textContent='새로고침 중\.\.\.'/);
+ assert.match(editor,/status\.textContent='기기 목록 새로고침 중\.\.\.'/);
+ assert.match(editor,/목록 갱신 완료/);
+ assert.match(editor,/새로고침 실패:/);
+ assert.match(editor,/refreshButton\.classList\.remove\('is-loading'\)/);
+ assert.ok(css.includes('.ordered-multi-dialog .ha-temp-humidity-refresh button:active:not(:disabled)'));
+ assert.ok(css.includes('.ordered-multi-dialog .ha-temp-humidity-refresh button.is-loading::before'));
  assert.ok(!css.includes('width:18px!important;height:18px!important;'));
 });
