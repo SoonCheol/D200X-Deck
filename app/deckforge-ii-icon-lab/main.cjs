@@ -911,15 +911,15 @@ app.whenReady().then(async()=>{
    // without relying on a previously published menu object.
    const ready={connected:true,enabled:true,paused:false,inputSuspended:false};
    const down={connected:false,enabled:false,paused:false,inputSuspended:false};
-   const cases=[[ready,true,true,'장치 중지 (연결 해제)'],[down,false,false,'장치 시작 (연결)'],[{...down,enabled:true},false,false,'장치 중지 (연결 해제)'],[ready,true,true,'장치 중지 (연결 해제)'],[{...ready,paused:true},false,true,'장치 중지 (연결 해제)'],[{...ready,inputSuspended:true},false,true,'장치 중지 (연결 해제)'],[ready,true,true,'장치 중지 (연결 해제)']];
-   for(const [s,popEnabled,pauseEnabled,label] of cases){
+   const cases=[[ready,'D200X 연결 해제'],[down,'D200X 연결'],[{...down,enabled:true},'D200X 연결 해제'],[ready,'D200X 연결 해제'],[{...ready,paused:true},'D200X 연결 해제'],[{...ready,inputSuspended:true},'D200X 연결 해제'],[ready,'D200X 연결 해제']];
+   for(const [s,label] of cases){
     const menu=buildTrayMenu(s);
-    assert.equal(menu.getMenuItemById('pop-knob-test').enabled,popEnabled);
-    assert.equal(menu.getMenuItemById('device-pause').enabled,pauseEnabled);
+    assert.equal(menu.getMenuItemById('pop-knob-test'),null);
+    assert.equal(menu.getMenuItemById('device-pause'),null);
     assert.equal(menu.getMenuItemById('device-connect').label,label);
-    assert.equal(menu.getMenuItemById('pop-knob-test').submenu.items.length,3);
+    assert.deepEqual(menu.items.filter(item=>item.type!=='separator').map(item=>item.label),['편집기 열기',label,'종료']);
    }
-   console.log('II_TRAY_RECONNECT_MENU_OK: fresh menu uses current device snapshot, disconnect, waiting, reconnect, pause and resume');
+   console.log('II_TRAY_RECONNECT_MENU_OK: simplified menu uses current device snapshot');
   }
   // A separate window/controller verifies the staged POP assets and real IPC.
   // The real USB host is never opened by this fixture.
