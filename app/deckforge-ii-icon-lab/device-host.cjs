@@ -137,7 +137,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
  function setPaused(value){if(!transport)throw Error('D200X 미연결');paused=!!value;const current=status();send('status',current);log('usb-input-pause',{paused});return current;}
  function traceProbeAction(name){if(probe||Date.now()<probeActionUntil)trace?.('lock-probe-action-request',{action:String(name).slice(0,80)});}
  function normalDevice(){if(probe)throw Error('잠금 진단을 먼저 종료하세요.');return requireDevice();}
- return {attach,detach,sync,status,setPaused,traceProbeAction,lockProbeStart:startProbe,lockProbeUnlock:()=>{if(!probe)throw Error('진행 중인 잠금 진단 없음');if(!restoreProbe(probe,'manual'))throw Error('잠금 해제 요청 실패 · 연결 상태를 확인하세요.');return true;},brightness:value=>normalDevice().setSafeBrightness(value),adjust:(direction,count)=>normalDevice().adjustBrightness(direction,count),sleep:()=>{const t=normalDevice();clearIdle();return t.sleepDisplay();},displayPolicy:()=>({...policy}),setDisplayPolicy};
+ return {attach,detach,sync,status,setPaused,traceProbeAction,lockProbeStart:startProbe,lockProbeUnlock:()=>{if(!probe)throw Error('진행 중인 잠금 진단 없음');if(!restoreProbe(probe,'manual'))throw Error('잠금 해제 요청 실패 · 연결 상태를 확인하세요.');return true;},brightness:value=>normalDevice().setSafeBrightness(value),adjust:(direction,count)=>normalDevice().adjustBrightness(direction,count),sleep:()=>{const t=normalDevice();clearIdle();return t.sleepDisplay();},wake:()=>{const t=normalDevice();const result=t.wakeDisplay();armIdle(t);return result;},displayPolicy:()=>({...policy}),setDisplayPolicy};
 }
 class TestDeck extends EventEmitter{
  constructor(){super();this.connected=false;this.pages=[];this.keys=[];this.sleepTimes=[];}

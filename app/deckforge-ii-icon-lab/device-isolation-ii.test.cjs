@@ -28,6 +28,7 @@ function fakeHost({send, log, displayPolicy}) {
       send('key', {index: 0, state: 0});
       send('key', {index: 17, state: 2, knob: true});
     },
+    wake() { return true; },
     sleep() {
       log('test-sleep-start');
       return new Promise(() => {});
@@ -67,7 +68,7 @@ function nodeTests() {
   test('preserves request order, event order and offline policy', async () => {
     const {options, children, events} = fixture();
     const host = createDeviceHostProxy(options);
-    assert.equal(Object.keys(host).length, 14); // 13 device methods plus close.
+    assert.equal(Object.keys(host).length, 15); // 14 device methods plus close.
     await host.setDisplayPolicy(nextPolicy);
     assert.deepEqual(host.displayPolicy(), nextPolicy);
     assert.equal(children.length, 0);
@@ -89,6 +90,14 @@ function nodeTests() {
       ['synced', {pageToken: 'one'}], ['synced', {pageToken: 'two'}],
       ['key', {state: 1}], ['key', {state: 0}], ['key', {state: 2}]
     ]);
+    const sleeping = host.sleep();
+    const waking = host.wake();
+    assert.equal(child.messages.at(-1).method, 'sleep');
+    child.reply(true);
+    assert.equal(await sleeping, true);
+    assert.equal(child.messages.at(-1).method, 'wake');
+    child.reply(true);
+    assert.equal(await waking, true);
     const beforeClose = events.length;
     const origPost = child.postMessage;
     let eventsAtShutdown = -1;
@@ -183,6 +192,7 @@ async function electronTest() {
     assert.notEqual(children[0].pid, process.pid);
     await Promise.all(['one', 'two'].map(token => host.sync([], 'blank', false, token)));
     await host.adjust(1, 1);
+    assert.equal(await host.wake(), true);
     assert.deepEqual(events.filter(([kind]) => kind === 'synced').map(([, value]) => value.pageToken), ['one', 'two']);
     assert.deepEqual(events.filter(([kind]) => kind === 'key').map(([, value]) => value.state), [1, 0, 2]);
 

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 
 const METHODS = new Set([
   'attach', 'detach', 'sync', 'setPaused', 'traceProbeAction', 'lockProbeStart',
-  'lockProbeUnlock', 'brightness', 'adjust', 'sleep', 'setDisplayPolicy'
+  'lockProbeUnlock', 'brightness', 'adjust', 'sleep', 'wake', 'setDisplayPolicy'
 ]);
 
 function runDeviceWorker(port, generation, createHost) {

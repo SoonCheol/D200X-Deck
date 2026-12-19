@@ -185,6 +185,7 @@ function createDeviceHostProxy({
     brightness: value => request('brightness', [value]),
     adjust: (...args) => request('adjust', args),
     sleep: () => request('sleep'),
+    wake: () => request('wake'),
     displayPolicy: () => ({...policy}),
     async setDisplayPolicy(value) {
       const next = validateDisplayPolicy(value);

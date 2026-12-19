@@ -51,6 +51,17 @@ function handleSuspend(){
   if(task&&typeof task.catch==='function')task.catch(e=>log('usb-suspend-sleep-error',{message:String(e?.message||e)}));
  }catch(e){log('usb-suspend-sleep-error',{message:String(e?.message||e)});}
 }
+function handleResume(){
+ if(quitting)return;
+ const status=deviceHost?.status?.()||{};
+ log('windows-resume',{connected:!!status.connected,enabled:!!status.enabled});
+ if(status.connected){
+  try{
+   void Promise.resolve(deviceHost.wake()).catch(e=>log('usb-resume-wake-error',{message:String(e?.message||e)}));
+  }catch(e){log('usb-resume-wake-error',{message:String(e?.message||e)});}
+ }
+ ha.resume();
+}
 let externalRuntime=null,externalPage=null,externalQuitReady=false,quitCleanupStarted=false,selfTestPluginPackage=null;
 let frontendApi=null,popTest=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host-ii.cjs');
@@ -425,7 +436,7 @@ app.whenReady().then(async()=>{
  handler('fusion-manager',async mode=>{const pop=mode==='pop';if(panelOpening)return panelOpeningPop===pop?panelOpening:false;if(panelSession)return panelSession.pop===pop;panelOpeningPop=pop;panelOpening=(async()=>{const editor=win,bounds=editor.getBounds(),zoom=editor.webContents.getZoomFactor(),area=screen.getDisplayMatching(bounds).workArea;const sidebar=await editor.webContents.executeJavaScript("document.querySelector('.library').getBoundingClientRect().width");if(!Number.isFinite(sidebar))throw Error('오른쪽 패널을 찾을 수 없습니다.');if(pop&&!await editor.webContents.executeJavaScript('window.IIPopFusionPanelActive?.()===true'))return false;const session={width:bounds.width,resized:false,pop};panelSession=session;try{panelView=await managerModule().openEmbeddedManager(async(op,arg)=>{if(op==='open-deckforge'){win.show();win.focus();return true;}if(op==='insert-command'){if(panelSession!==session||editor.isDestroyed())return false;return editor.webContents.executeJavaScript((session.pop?'window.IIPopFusionInsert?.(':'window.IIFusion.insert(')+JSON.stringify({id:arg.id,name:arg.name})+')');}if(op==='read-icon')return artwork.icon(arg);if(op==='collect-icon'){const result=await fusion.icon(arg,true);return {...result,id:arg,data:await artwork.icon(arg)};}if(op==='read-tooltip')return fusion.tooltip(arg);if(op==='collect-tooltips')return fusion.collectMetadata();if(op==='language-changed')return fusion.reloadLanguage();if(op==='dock')return {available:false,attached:false};return true;},editor);if(panelSession!==session||editor.isDestroyed())return false;if(pop&&!await editor.webContents.executeJavaScript('window.IIPopFusionPanelActive?.()===true')){if(panelSession===session)await closePanel();return false;}if(panelSession!==session)return false;if(canResize()){const next=fit(bounds,bounds.width+Math.max(0,699-sidebar)*zoom,area);if(next.width!==bounds.width){editor.setBounds(next);session.resized=true;}}const rect=await editor.webContents.executeJavaScript('window.DeckForgeFusionPanel?.(true)');if(panelSession!==session)return false;setPanelBounds(rect);return true;}catch(e){if(panelSession===session)await closePanel();throw e;}})().finally(()=>{panelOpening=null;panelOpeningPop=false;});return panelOpening;});
  handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
- if(!selfTest){ha.start();powerMonitor.on('suspend',handleSuspend);powerMonitor.on('resume',()=>{if(!quitting)ha.resume();});}
+ if(!selfTest){ha.start();powerMonitor.on('suspend',handleSuspend);powerMonitor.on('resume',handleResume);}
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const testUpdateVersion=()=>app.getVersion().replace(/\d+$/,n=>String(Number(n)+1));
