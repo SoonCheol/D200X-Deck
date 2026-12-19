@@ -153,8 +153,6 @@ function createDeviceHostProxy({
     if (worker.stopping) return worker.expected ? worker.closed : Promise.resolve();
 
     worker.expected = worker.stopping = true;
-    rejectPending(worker, Error('장치 통신 종료 중'));
-    publish({...DISCONNECTED, message: '연결 해제'});
     worker.closed = Promise.race([worker.exited, new Promise(resolve => {
       worker.shutdownTimer = setTimeout(() => {
         worker.reason = 'shutdown-timeout';
@@ -163,7 +161,11 @@ function createDeviceHostProxy({
         resolve();
       }, shutdownMs);
     })]);
+    // Dispatch shutdown before local logging/renderer IPC so Windows session-end
+    // gives the worker maximum time to write the saved sleep timer before exit.
     requestShutdown(worker);
+    rejectPending(worker, Error('장치 통신 종료 중'));
+    publish({...DISCONNECTED, message: '연결 해제'});
     return worker.closed;
   }
 

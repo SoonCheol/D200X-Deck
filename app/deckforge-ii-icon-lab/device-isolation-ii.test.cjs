@@ -89,8 +89,16 @@ function nodeTests() {
       ['synced', {pageToken: 'one'}], ['synced', {pageToken: 'two'}],
       ['key', {state: 1}], ['key', {state: 0}], ['key', {state: 2}]
     ]);
+    const beforeClose = events.length;
+    const origPost = child.postMessage;
+    let eventsAtShutdown = -1;
+    child.postMessage = message => {
+      if (message.type === 'shutdown') eventsAtShutdown = events.length;
+      return origPost(message);
+    };
     const closed = host.close();
     assert.equal(child.messages.at(-1).type, 'shutdown');
+    assert.equal(eventsAtShutdown, beforeClose, 'shutdown IPC must be sent before local disconnect status publish');
     child.emit('exit', 0);
     await closed;
   });

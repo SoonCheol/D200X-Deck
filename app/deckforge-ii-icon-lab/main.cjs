@@ -26,6 +26,31 @@ const {readDiscovery:readPopFusionDiscovery}=require('./editor/fusion-state-clie
 const {safeId:validPopFusionId}=require('./editor/ai/fusion-commands.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
+const QUIT_CLEANUP_TIMEOUT_MS=4000;
+function stopBackgroundResources(){
+ try{require('./sysstats-ii.cjs').stop(true);}catch{}
+ try{frontendApi?.close();}catch{}
+ frontendApi=null;
+ try{nativeDropHost.stop();}catch{}
+ try{marqueeEncoder.clear();}catch{}
+ try{windowsAction?.close();}catch{}
+ try{colorDialog.close();}catch{}
+ try{if(tray&&!tray.isDestroyed())tray.destroy();}catch{}
+ try{ha?.stop();}catch{}
+ if(metrics){clearInterval(metrics);metrics=null;}
+ try{stopSDK();}catch{}
+}
+function handleSuspend(){
+ if(quitting)return;
+ popTest?.cancel('suspend');
+ const status=deviceHost?.status?.()||{};
+ log('windows-suspend',{connected:!!status.connected,displayPolicy:deviceHost?.displayPolicy?.()});
+ if(!status.connected)return;
+ try{
+  const task=deviceHost.sleep();
+  if(task&&typeof task.catch==='function')task.catch(e=>log('usb-suspend-sleep-error',{message:String(e?.message||e)}));
+ }catch(e){log('usb-suspend-sleep-error',{message:String(e?.message||e)});}
+}
 let externalRuntime=null,externalPage=null,externalQuitReady=false,quitCleanupStarted=false,selfTestPluginPackage=null;
 let frontendApi=null,popTest=null;
 const {NativeDropHost,physicalSlots,nativeDropPath}=require('./editor/native-drop-host-ii.cjs');
@@ -400,7 +425,7 @@ app.whenReady().then(async()=>{
  handler('fusion-manager',async mode=>{const pop=mode==='pop';if(panelOpening)return panelOpeningPop===pop?panelOpening:false;if(panelSession)return panelSession.pop===pop;panelOpeningPop=pop;panelOpening=(async()=>{const editor=win,bounds=editor.getBounds(),zoom=editor.webContents.getZoomFactor(),area=screen.getDisplayMatching(bounds).workArea;const sidebar=await editor.webContents.executeJavaScript("document.querySelector('.library').getBoundingClientRect().width");if(!Number.isFinite(sidebar))throw Error('오른쪽 패널을 찾을 수 없습니다.');if(pop&&!await editor.webContents.executeJavaScript('window.IIPopFusionPanelActive?.()===true'))return false;const session={width:bounds.width,resized:false,pop};panelSession=session;try{panelView=await managerModule().openEmbeddedManager(async(op,arg)=>{if(op==='open-deckforge'){win.show();win.focus();return true;}if(op==='insert-command'){if(panelSession!==session||editor.isDestroyed())return false;return editor.webContents.executeJavaScript((session.pop?'window.IIPopFusionInsert?.(':'window.IIFusion.insert(')+JSON.stringify({id:arg.id,name:arg.name})+')');}if(op==='read-icon')return artwork.icon(arg);if(op==='collect-icon'){const result=await fusion.icon(arg,true);return {...result,id:arg,data:await artwork.icon(arg)};}if(op==='read-tooltip')return fusion.tooltip(arg);if(op==='collect-tooltips')return fusion.collectMetadata();if(op==='language-changed')return fusion.reloadLanguage();if(op==='dock')return {available:false,attached:false};return true;},editor);if(panelSession!==session||editor.isDestroyed())return false;if(pop&&!await editor.webContents.executeJavaScript('window.IIPopFusionPanelActive?.()===true')){if(panelSession===session)await closePanel();return false;}if(panelSession!==session)return false;if(canResize()){const next=fit(bounds,bounds.width+Math.max(0,699-sidebar)*zoom,area);if(next.width!==bounds.width){editor.setBounds(next);session.resized=true;}}const rect=await editor.webContents.executeJavaScript('window.DeckForgeFusionPanel?.(true)');if(panelSession!==session)return false;setPanelBounds(rect);return true;}catch(e){if(panelSession===session)await closePanel();throw e;}})().finally(()=>{panelOpening=null;panelOpeningPop=false;});return panelOpening;});
  handler('github-info',()=>github.info());handler('github-check',()=>github.check());handler('github-save',v=>github.save(v));handler('github-catalog',v=>github.catalog(v));handler('github-poll',v=>github.poll(v));handler('github-open',v=>github.open(v));
  handler('ha-info',()=>ha.info());handler('ha-refresh',async()=>{await ha.refresh();return ha.info();});handler('ha-save',value=>ha.save(value));handler('ha-entities',()=>ha.entities());handler('ha-services',()=>ha.services());handler('ha-run',(type,settings)=>ha.run(type,settings));
- if(!selfTest){ha.start();powerMonitor.on('resume',()=>{if(!quitting)ha.resume();});}
+ if(!selfTest){ha.start();powerMonitor.on('suspend',handleSuspend);powerMonitor.on('resume',()=>{if(!quitting)ha.resume();});}
  handler('settings-about',()=>({version:app.getVersion(),dataPath:app.getPath('userData'),packaged:app.isPackaged}));
  let updatePending=null;
  const testUpdateVersion=()=>app.getVersion().replace(/\d+$/,n=>String(Number(n)+1));
@@ -683,8 +708,13 @@ app.whenReady().then(async()=>{
  // sleep timer before releasing HID, without holding up Windows shutdown.
  if(process.platform==='win32')win.on('session-end',()=>{
   quitting=true;popTest?.cancel('session-end');
-  try{if(deviceHost?.close)void deviceHost.close();else deviceHost?.detach();log('windows-session-end',{displayPolicy:deviceHost?.displayPolicy()});}
+  try{if(deviceHost?.close)void deviceHost.close();else deviceHost?.detach();log('windows-session-end',{displayPolicy:deviceHost?.displayPolicy(),hasExternal:!!externalRuntime});}
   catch(e){log('windows-session-end-error',{message:String(e.message||e)});}
+  if(!selfTest){
+   try{if(externalRuntime)void Promise.resolve(externalRuntime.close()).catch(e=>log('external-close-error',{message:String(e?.message||e)}));}
+   catch(e){log('external-close-error',{message:String(e?.message||e)});}
+   stopBackgroundResources();
+  }
  });
  win.webContents.on('render-process-gone',()=>{nativeDropHost.stop();popTest?.cancel('editor-gone');});
  if(!selfTest&&win.isVisible())nativeDropHost.warm();
@@ -2806,21 +2836,33 @@ app.on('child-process-gone',(_event,details)=>{
 app.on('second-instance',showEditor);
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',event=>{
- require('./sysstats-ii.cjs').stop(true);
- frontendApi?.close();frontendApi=null;
+ quitting=true;
  popTest?.cancel('quit');
- nativeDropHost.stop();
  if((externalRuntime||deviceHost?.close)&&!externalQuitReady){
   event.preventDefault();
   if(!quitCleanupStarted){
-   quitCleanupStarted=quitting=true;
+   quitCleanupStarted=true;
+   try{require('./sysstats-ii.cjs').stop(true);}catch{}
+   try{frontendApi?.close();}catch{}
+   frontendApi=null;
+   try{nativeDropHost.stop();}catch{}
    const usbClose=deviceHost?.close?deviceHost.close():deviceHost?.detach();
-   void Promise.allSettled([usbClose,externalRuntime?.close()]).then(([usb,external])=>{
+   const tasks=Promise.allSettled([usbClose,externalRuntime?.close()]);
+   let timedOut=false;
+   const timer=setTimeout(()=>{
+    timedOut=true;
+    log('quit-cleanup-timeout',{timeoutMs:QUIT_CLEANUP_TIMEOUT_MS,hasExternal:!!externalRuntime});
+    externalQuitReady=true;app.quit();
+   },QUIT_CLEANUP_TIMEOUT_MS);
+   void tasks.then(([usb,external])=>{
+    clearTimeout(timer);
     if(usb.status==='rejected')log('usb-close-error',{message:String(usb.reason)});
     if(external.status==='rejected')log('external-close-error',{message:String(external.reason)});
+    if(timedOut)return;
     externalQuitReady=true;app.quit();
    });
   }
   return;
  }
- marqueeEncoder.clear();quitting=true;windowsAction?.close();colorDialog.close();if(tray&&!tray.isDestroyed())tray.destroy();ha?.stop();if(!deviceHost?.close)deviceHost?.detach();clearInterval(metrics);stopSDK();});
+ stopBackgroundResources();if(!deviceHost?.close)deviceHost?.detach();});
+app.on('will-quit',()=>{if(!selfTest&&logFile)try{log('app-will-quit',{quitting,externalQuitReady});}catch{}});
