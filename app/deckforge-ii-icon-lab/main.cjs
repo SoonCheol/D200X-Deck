@@ -110,14 +110,12 @@ function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-
 function trayDeviceAction(action){void Promise.resolve().then(action).catch(e=>log('usb-tray-error',{message:String(e.message||e)})).finally(()=>updateTray());}
 function buildTrayMenu(s){
  return Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},
-  {id:'device-pause',label:s.paused?'입력 재개':'입력 일시정지',enabled:!!s.connected,click:()=>{if(deviceHost.status().connected)trayDeviceAction(()=>deviceHost.setPaused(!deviceHost.status().paused));}},
-  {id:'device-connect',label:s.enabled?'장치 중지 (연결 해제)':'장치 시작 (연결)',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},
-  {type:'separator'},{id:'pop-knob-test',label:'POP 노브 시험',enabled:!!s.connected&&!s.paused&&!s.inputSuspended,submenu:[1,2,3].map(n=>({label:'노브 '+n,click:()=>trayDeviceAction(()=>popTest.open(16+n))}))},
-  {label:'POP 시험 닫기',click:()=>popTest?.cancel('tray')},{type:'separator'},{label:'종료',click:()=>app.quit()}]);
+  {id:'device-connect',label:s.enabled?'D200X 연결 해제':'D200X 연결',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},
+  {type:'separator'},{label:'종료',click:()=>app.quit()}]);
 }
 function updateTray(s=deviceHost?.status()||{}){
  if(!tray||tray.isDestroyed())return;
- tray.setToolTip('DeckForge II · '+(s.paused?'입력 일시정지':s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));
+ tray.setToolTip('DeckForge II · '+(s.connected?'D200X 연결됨':s.enabled?'연결 대기':'장치 중지'));
  // On Windows, do not retain a native menu snapshot. Build a fresh one
  // synchronously on right-click, even if a status notification was missed.
  if(process.platform!=='win32')tray.setContextMenu(buildTrayMenu(s));
