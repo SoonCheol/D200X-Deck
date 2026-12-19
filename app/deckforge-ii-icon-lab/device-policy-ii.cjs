@@ -1,4 +1,5 @@
 'use strict';
+// Display policy values are expressed in seconds.
 
 const DISPLAY_IDLE = [0, 60, 300, 600, 1800, 3600];
 const DISPLAY_DETACH = [0, 1, 30, 60, 300, 600];
