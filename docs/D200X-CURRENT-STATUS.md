@@ -1,4 +1,5 @@
 # DeckForge II 현재 작업 상태
+- 2026-12-20: 종료·절전 진입 원인 범위 조사(`d31fd86`): `device-host.cjs:70–80` 정상 detach는 SLEEP(설정 초) 후 HID 종료만 수행, `transport.cjs:222–233` 절전은 SLEEP(1) 후 입력/갱신 차단, `main.cjs:43–53`→proxy 일반 요청 큐→worker. 공개 Companion `src/protocol.ts`/`device.ts`의 LOCK(0x0F)/UNLOCK(0x10)은 화면 잠금용이며 Studio 종료 내장 화면·즉시 소등 명령은 확인되지 않음. 추측 패킷 금지. Studio 3.4.16의 종료/절전 USB 전송 캡처 필요. 코드/빌드 무변경, 기존 정상 복귀 유지.
 - 2026-12-20: 0.3.184 트레이 메뉴 정리(기준 `fdf48ae`): 입력 일시정지·POP 시험 메뉴 삭제 및 D200X 연결/해제 이름 적용. #309 실패 원인: 삭제 메뉴의 `.enabled` 참조(main.cjs:917). 회귀 시험을 삭제 항목 부재·새 메뉴 구성 및 연결 상태 검사로 수정. POP 실제 기능 및 절전/종료 로직 유지. Windows #310 성공(`4bec2a4`), Beta 0.3.184 EXE 게시 확인. 트레이 실기 미검증.
 - 2026-12-20: 사용자 실기 비교(Studio 3.4.16, D200X FW 5.3.6): Studio 종료→내장 버튼→자동 검은 화면, 버튼으로 내장 화면 복귀; 절전 즉시 검은 화면·복귀 시 잠시 화면보호기 후 등록 버튼. DeckForge 0.3.183 설치 후 절전 진입→약 1분 등록 버튼 유지→화면보호기→검은 화면, 누르면 화면보호기; PC 복귀 즉시 등록 버튼. 정상 종료 후 재부팅은 Studio와 동일. 절전 진입·프로그램 종료 처리 차이 보류; 추가 코드 변경 없음.
 - 2026-12-19: 0.3.183 절전 복귀 보완(기준 HEAD `cb417e9`). `main.cjs` resume에서 기존 HA 복귀와 USB wake 요청 병행; worker/proxy/host를 통해 기존 `wakeDisplay()` 재사용(절전 해제·현재 페이지 재전송·입력 게이트·idle 타이머 재설정). 수동 해제된 장치는 연결하지 않음. 0.3.182 종료 변경 유지. 변경 CJS 구문 검사 및 device-isolation Node 시험 3/3 통과(절전→wake 직렬 요청 포함). Windows #308 성공(빌드 SHA `fe1ece1`), Beta `deckforge-ii-v0.3.183` 게시 및 설치 EXE 확인. 실기 복귀 미검증.
@@ -14,8 +15,6 @@
 - 2026-12-10: 사용자 승인 DeckForge I 가역 봉인 적용(개발 정책). 0.3.139 기준 7209bbc81de1d6b8545f5b0380b72bec7695801d; I 원본·이력 유지, II만 개발. 문제 시 별도 승인 후 필요한 범위 개봉·비교·복구·재봉인. [AGENTS.md](../AGENTS.md) 참조. 전수 감사·실기·감독 판정 미완료, 기술적 쓰기 잠금 아님.
 - 2026-12-10: 사용자 승인 0.3.139 Fusion 보조 5파일·미리보기 1개·AI 17파일(총 23개) 동일 blob 경로 이전. prepare의 기존 I 직접 소스 참조 제거, 설치본 경로·초기 연결/관리자 치환·공용 도구·AI 비활성 상태 유지. AI 원본 보존, 분리/삭제 금지. Windows #221 및 dispatch #67 성공, 실기 미확인; 기존 보류 유지.
 - 2026-12-10: 사용자 승인 0.3.138 장치 통신 4파일(deck/page/protocol/transport) 동일 blob 경로 이전. 설치본 경로·II wire 치환·페이지 주입·기존 시험 보존. USB/절전/복귀/연결/마퀴/Fusion 동작 변경 없음 목표. 8번/2-A/2-B 및 12번 감독 판정 보류 유지. Windows #220 및 dispatch #66 성공, 실기 미확인.
-- 2026-12-10: 사용자 승인 0.3.137 글꼴 라이선스 2개와 내장 아이콘팩 3개 및 README 경로 이전. 동일 Git blob·설치본 경로 유지, 글꼴 다운로드/검증·Fusion·팩 내용/ID·사용자 이미지 불변. 196px 팩 재구성은 별도 보류. Windows #219 및 dispatch #65 성공, 실기 미확인, 12번 감독 판정 보류 유지.
-- 2026-12-10: 사용자 승인 0.3.136 editor.js 경로 이전. 동일 Git blob의 II 전용 원본 사용, 기존 II 치환 5곳과 설치본 경로·시험 보존. 주요 편집기 6개 파일 경로 이전 완료(빌드 치환은 유지). Fusion 관련 파일·장치·아이콘팩·렌더링 동작 변경 없음 목표. Windows #218 및 dispatch #64 성공, 실기 미확인, 12번 감독 판정 보류 유지.
 - 보류: 2-A HID 자동 복구, 2-B Electron 격리 CI, 3-A/8번 절전·복귀, 연결 상태 불일치, 관리자 터미널 최소화 복원, 탐색기 다중 탭 전환 지연, WebDAV 실기, PowerShell 인수 실행, 밝기 액션, 마퀴 최적화. 덱폴더 보호와 별개.
 - 이전 상태 전문: [0.3.142 기준 상태 및 이전 이력](https://github.com/SoonCheol/D200X-Deck/blob/5b7fbc3d6907975aec9113ed15030bd7cf90d60c/docs/D200X-CURRENT-STATUS.md).
 - 상세 이전 이력: https://github.com/SoonCheol/D200X-Deck/blob/f41be7ab8bd15b04206b3819a90b93f234b52940/docs/D200X-CURRENT-STATUS.md
