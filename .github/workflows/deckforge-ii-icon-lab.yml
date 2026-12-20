@@ -47,6 +47,10 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/sysstats-ii.test.cjs
       - name: Prepare isolated editor copy
         run: node app/deckforge-ii-icon-lab/prepare.cjs
+      - name: Verify individual profile JSON import
+        env:
+          DF_II_PROFILE_STAGE: app/deckforge-ii-lab-build
+        run: node --test app/deckforge-ii-icon-lab/single-profile-json.test.cjs
       - name: Verify staged II hotkey catalog and dependent adapters
         env:
           DF_II_HOTKEY_STAGE: app/deckforge-ii-lab-build
