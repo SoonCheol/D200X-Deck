@@ -389,7 +389,7 @@ change('editor.js',s=>{
  s=s.replaceAll("openAppLegacyHold(item)+check","openAppLegacyHold(item,primaryProgram)+check");
  s=replace(s,"    const prior=active;fields.innerHTML=actionFields(draft);active=prior;","    const primaryProgram=basic&&step.type==='open-app'&&Number.isInteger(state.selected)&&state.selected<13&&DeckCore.visibleActions(state)[state.selected]===step;\n    const prior=active;fields.innerHTML=actionFields(draft,primaryProgram);active=prior;");
  s=replace(s,"    if(draft.type==='open-app')fields.querySelector('[data-field=\"hold\"]')?.closest('.field')?.remove();","    if(draft.type==='open-app'&&!primaryProgram)fields.querySelector('[data-field=\"hold\"]')?.closest('.field')?.remove();");
- s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic){window.iconLabCompositeFields(fields,draft);window.iconLabSpecialFields(fields,draft);}\n  opts?.fields?.(fields);\n  iiCommonPropertyFields(fields);\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
+ s=replace(s,"  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));","  if(basic||opts?.sharedPop){window.iconLabCompositeFields(fields,draft);window.iconLabSpecialFields(fields,draft);}\n  opts?.fields?.(fields);\n  iiCommonPropertyFields(fields);\n  const footer=document.createElement('div');footer.className='inspector-save-bar';\n  footer.append(createInspectorCommand('취소',()=>dialog.close()));");
  s=replace(s,"  dialog.append(title,fields,footer);document.body.append(dialog);",`  if(basic){
     dialog.classList.add('ii-action-dialog');
     const head=document.createElement('header');head.className='ii-action-title';
@@ -437,7 +437,7 @@ change('editor.js',s=>{
  s=replace(s,"  host.append(grid);\n  attachPressPreviewBadges(root,inspector);","  host.append(grid);\n  if(!ordinary){inspector.querySelector(':scope > .action-layout-toolbar')?.prepend(host);return;}\n  attachPressPreviewBadges(root,inspector);");
  s=replace(s,"  renderFixedIndicatorBindings(fields);","  // Fixed indicator gestures use the common press tile renderer.");
  s=replace(s,"  previewButton.addEventListener('click',()=>runActionPreview('down'));","  previewButton.addEventListener('click',()=>runActionPreview(item.type==='indicator'?activePressTab:'down'));");
- s=replace(s,"  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();\n  if(draft.type==='audio-play')","  dialog.addEventListener('close',()=>{dialog.remove();opts?.onClose?.();},{once:true});if(basic&&step.type==='pop-menu')window.IIPopInlineOpen(dialog,step);else dialog.showModal();\n  if(draft.type==='audio-play')");
+ s=replace(s,"  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();\n  if(draft.type==='audio-play')","  dialog.addEventListener('close',()=>{dialog.remove();opts?.onClose?.();},{once:true});if(basic&&step.type==='pop-menu'&&!opts?.sharedPop)window.IIPopInlineOpen(dialog,step);else dialog.showModal();\n  if(draft.type==='audio-play')");
  s=replace(s,"    if(!held){useRow.classList.add('knob-reserved-row');use.disabled=true;}\n    useRow.setAttribute('aria-hidden',String(!held));","    if(!held||externalKnob){useRow.classList.add('knob-reserved-row');use.disabled=true;}\n    useRow.setAttribute('aria-disabled',String(use.disabled));");
  s=replace(s,"  scope.addEventListener('change',()=>{DeckCore.changeControlScope(state,index,scope.value);persist();render();});","  scope.addEventListener('change',()=>{if(externalKnob&&inspectorSession?.dirty){scope.value=state.controls.scopes[offset];return;}const old=clone(state.controls);DeckCore.changeControlScope(state,index,scope.value);if(!persist())state.controls=old;render();});");
  s=replace(s,"    mode.disabled=heldDisabled;","    mode.disabled=heldDisabled||externalKnob;");
@@ -499,9 +499,9 @@ change('editor.js',s=>{
 });
 // LCD POP: preserve common gesture tiles; disable only the two unsupported POP slots.
 change('editor.js',s=>{
- s=replace(s,"if(!root||(root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;","if(!root||(root.type==='pop-menu'||root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;");
- s=replace(s,"if(rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';","if(rootItem?.type==='pop-menu'||rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';");
- s=replace(s,"haLocked=iiHaSingleGesture(root)&&slot!=='single';","haLocked=iiHaSingleGesture(root)&&slot!=='single',popLocked=root.type==='pop-menu'&&slot!=='single';");
+ s=replace(s,"if(!root||(root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;","if(!root||(root.type==='pop-menu'||root.type==='pop-menu-call'||root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;");
+ s=replace(s,"if(rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';","if(rootItem?.type==='pop-menu'||rootItem?.type==='pop-menu-call'||rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';");
+ s=replace(s,"haLocked=iiHaSingleGesture(root)&&slot!=='single';","haLocked=iiHaSingleGesture(root)&&slot!=='single',popLocked=['pop-menu','pop-menu-call'].includes(root.type)&&slot!=='single';");
  s=replace(s,"choose.disabled=locked||multiLocked||haLocked;","choose.disabled=locked||multiLocked||haLocked||popLocked;");
  s=replace(s,"if(!locked&&!multiLocked&&!haLocked)bindPressTabSelection","if(!locked&&!multiLocked&&!haLocked&&!popLocked)bindPressTabSelection");
  s=replace(s,"check.disabled=!ordinary||!action||multiLocked||haLocked;","check.disabled=!ordinary||!action||multiLocked||haLocked||popLocked;");

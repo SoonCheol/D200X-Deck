@@ -5,7 +5,7 @@ const composites=new Set(['multi','multi-switch','random','logic']);
 const navKinds=new Set(['folder','profile','previous','next','goto','indicator']);
 const haKinds=new Set(['ha-toggle','ha-sensor','ha-temp-humidity','ha-other']);
 const pendingKinds=new Set(['virtual','sd-plugin']);
-const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command'||id==='pop-menu'||window.IIMarqueeTest.isTest(id));
+const supported=id=>ACTIONS.has(id)&&!pendingKinds.has(id)&&(MULTI_ALLOWED.includes(id)||deviceKinds.has(id)||composites.has(id)||navKinds.has(id)||haKinds.has(id)||window.IIGitHub.isGitHub(id)||id==='fusion-command'||id==='pop-menu'||id==='pop-menu-call'||window.IIMarqueeTest.isTest(id));
 const executable=id=>supported(id)&&!deviceKinds.has(id);
 const simple=id=>MULTI_ALLOWED.includes(id)&&(executable(id)||(deviceOnline&&['brightness','device-brightness'].includes(id)));
 let busy=false;
@@ -42,7 +42,7 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
  if(popInline){status('POP 슬롯으로 액션을 드래그하세요.');return;}
  if(/^(?:ulanzi|elgato)::/.test(String(id)))return window.IIExternalAssignments.assign(id,index,confirmed);
  if(II_RETIRED_ACTIONS.has(id)||!supported(id)||!Number.isInteger(index)||index<0)return;
- if(id==='pop-menu'&&(index>=13||(!drop&&index===state.selected&&activePressTab!=='single'))){status('POP는 일반 LCD 버튼의 한 번 누르기에만 등록할 수 있습니다.');return;}
+ if(['pop-menu','pop-menu-call'].includes(id)&&(index>=13||(!drop&&index===state.selected&&activePressTab!=='single'))){status('POP는 일반 LCD 버튼의 한 번 누르기에만 등록할 수 있습니다.');return;}
  if(index>=14&&index<=18){const rotation=index>=16&&controllerTab==='Encoder'&&knobActionIds.has(id)&&['system-volume','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom','previous','next'].includes(id);controlDrop(index,id,rotation?'down':controlGesture,rotation);return;}
  if(index>=13)return;
  if(busy||activeRuns.size){status('실행 중에는 액션을 바꿀 수 없습니다.');return;}
@@ -289,7 +289,8 @@ window.iconLabRenderLibrary=()=>{
    const icon=document.createElement('span');icon.className='action-icon';icon.append(window.D200XPanelIcons.create(id));
    const name=document.createElement('span');name.className='action-caption';name.textContent=label;entry.append(icon,name);
    if(supported(id)){
-    entry.draggable=true;entry.title=label+' · 클릭 또는 버튼으로 드래그';entry.onclick=()=>window.iconLabAssignAction(id);
+    entry.draggable=true;entry.title=label+' · 클릭하여 공용 설정 열기 또는 버튼으로 드래그';
+    entry.onclick=id==='pop-menu-call'?()=>window.IISharedPopMenuOpen?.():()=>window.iconLabAssignAction(id);
     entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',id);e.dataTransfer.effectAllowed='copy';};
    }else{
     entry.disabled=true;entry.title='실기·탐색·복합 동작 연결 단계에서 구현';
@@ -931,6 +932,7 @@ function iiApplyHotkeyTitle(item,previousKeys){
 window.iconLabBindAction=(root,item,executeButton,host=null)=>{
  const {row,button,notice}=actionHeading(root,item,host);
  if(window.IIPopInspectorActive()){button.onclick=()=>popInline.editor.editSettings();executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='POP 명령 실행은 아직 지원하지 않습니다.';return;}
+ if(item.type==='pop-menu-call'){button.onclick=()=>window.IISharedPopMenuOpen?.();executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='POP 메뉴 호출은 버튼 입력으로 실행됩니다.';return;}
  if(item.type==='github-multi')window.IIGitHub.syncInspector(window.IIGitHub.visual(item,state.selected),state.selected);
  if(isExternal(item)){const slot=state.selected;button.onclick=()=>void openExternalInspector(slot,item).catch(e=>status(String(e.message||e)));executeButton.dataset.blocked=String(!!window.IIExternalAssignments.availability(item));executeButton.disabled=executeButton.dataset.blocked==='true';return;}
  button.addEventListener('click',async event=>{
@@ -1100,20 +1102,24 @@ const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','websi
 window.IIPopTriggerSnapshot=index=>{
  if(!Number.isInteger(index)||index<0||index>=13||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
  const root=DeckCore.visibleActions(state)[index],token=window.D200XPageEntryToken?.();
- if(root?.type!=='pop-menu'||!pressEnabled(root,'single')||![1,2,3].includes(root.settings?.popKnob)||typeof token!=='string'||!token)return null;
- const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
- return {token,knob:root.settings.popKnob,slots};
+ if(!['pop-menu','pop-menu-call'].includes(root?.type)||!pressEnabled(root,'single')||typeof token!=='string'||!token)return null;
+ const settings=root.type==='pop-menu-call'?DeckCore.cleanAction({type:'pop-menu',settings:state.popMenuCall}).settings:DeckCore.cleanAction(root).settings;
+ if(![1,2,3].includes(settings.popKnob))return null;
+ const slots=settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
+ return {token,knob:settings.popKnob,slots};
 };
 window.IIPopDisplaySnapshot=async (index,appPath=null,verifiedFusion=false)=>{
  const initial=window.IIPopTriggerSnapshot(index);
  if(!initial)return null;
  const root=DeckCore.visibleActions(state)[index],signature=JSON.stringify(root);
- const {items,matched}=DeckCore.selectPopMenu(root,appPath,verifiedFusion);
+ const sharedConfig=root.type==='pop-menu-call'?JSON.stringify(state.popMenuCall):null;
+ const menuRoot=root.type==='pop-menu-call'?{type:'pop-menu',settings:state.popMenuCall}:root;
+ const {items,matched}=DeckCore.selectPopMenu(menuRoot,appPath,verifiedFusion);
  const slots=await Promise.all(items.map(async item=>item?{title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:await popSlotFrame(item)}:null));
  const current=window.IIPopTriggerSnapshot(index);
- if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
+ if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature||(sharedConfig!==null&&JSON.stringify(state.popMenuCall)!==sharedConfig))return null;
  const revision=++popSelectionSerial;
- popSelection={revision,index,token:current.token,knob:current.knob,root,signature,items,generation:physicalGeneration};
+ popSelection={revision,index,token:current.token,knob:current.knob,root,signature,items,generation:physicalGeneration,sharedConfig};
  return {...current,slots,revision,matched,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text')};
 };
 window.IIPopHotkeyResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 단축키 실행 완료':'POP 단축키 실행 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
@@ -1123,7 +1129,7 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  const captured=popSelection;
  if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=captured.items.length)return false;
  popSelection=null; // Consume exactly once, even on a rejected selection.
- const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&DeckCore.visibleActions(state)[index]===captured.root&&JSON.stringify(captured.root)===captured.signature&&pressEnabled(captured.root,'single');
+ const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&DeckCore.visibleActions(state)[index]===captured.root&&JSON.stringify(captured.root)===captured.signature&&(captured.sharedConfig===null||JSON.stringify(state.popMenuCall)===captured.sharedConfig)&&pressEnabled(captured.root,'single');
  if(!window.iiUpdateSafe?.()||!target())return false;
  const action=captured.items[selected];
  if(!action)return false;
@@ -1179,8 +1185,8 @@ function invokePopTrigger(index,slot,physical,root){
 window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false,githubMode='refresh')=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
- if(root?.type==='pop-menu')return invokePopTrigger(index,slot,physical,root);
- if(item?.type==='pop-menu'){status('POP는 일반 LCD 버튼의 한 번 누르기 전용입니다.');return true;}
+ if(['pop-menu','pop-menu-call'].includes(root?.type))return invokePopTrigger(index,slot,physical,root);
+ if(['pop-menu','pop-menu-call'].includes(item?.type)){status('POP는 일반 LCD 버튼의 한 번 누르기 전용입니다.');return true;}
  if(window.IIMarqueeTest?.isTest(root)){if(inspectorSession?.dirty){status('먼저 변경 사항을 저장하세요.');return true;}window.IIMarqueeTest.toggle(root,index);return true;}
  const fixedMultiOpen=root?.type==='github-multi'&&githubMode==='open';
  if(root?.type==='github-multi'&&slot!=='single')return true;
@@ -1266,7 +1272,7 @@ function scope(){return JSON.stringify([state.profileId,state.page,state.folderP
 function snapshot(index,physical=false){
  const root=DeckCore.visibleActions(state)[index];
  if(!root||inspectorSession?.dirty)return null;
- const active=slot=>root.type!=='pop-menu'&&(root.type==='gesture-test'||(root.type==='logic'?!!root.slots?.[slot]:pressIsOrdinary(root)&&pressEnabled(root,slot)&&!!pressSlotAction(root,slot)));
+ const active=slot=>!['pop-menu','pop-menu-call'].includes(root.type)&&(root.type==='gesture-test'||(root.type==='logic'?!!root.slots?.[slot]:pressIsOrdinary(root)&&pressEnabled(root,slot)&&!!pressSlotAction(root,slot)));
  if(root.type==='github-multi')return {index,root,physical,scope:scope(),signature:JSON.stringify(root),hasDouble:window.IIGitHub.canStep(root),hasHold:true,legacyHold:false};
  const legacyHold=root.type==='open-app'&&!active('hold')&&['close','force'].includes(root.settings?.hold);
  return {index,root,physical,scope:scope(),signature:JSON.stringify(root),hasDouble:active('double')||(root.type==='github-multi'&&pressEnabled(root,'double')&&!pressSlotAction(root,'double')),hasHold:active('hold')||legacyHold||(window.IIGitHub.isGitHub(root)&&pressEnabled(root,'hold')&&!pressSlotAction(root,'hold')),legacyHold};
