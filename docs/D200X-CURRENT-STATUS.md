@@ -1,4 +1,5 @@
 # DeckForge II 현재 작업 상태
+- 2026-12-20: 0.3.186 POP 슬롯 Windows 시작 메뉴 드래그 등록(기준 `e4d4714`). `action-lab.js`에서 기존 native-drop bridge와 inspectDroppedTarget 재사용, EXE/LNK/AppID→open-app·자동 제목/아이콘, 페이지/메뉴/취소 시 드래그 세션 해제, 비동기 대상 검증. LCD 드래그·Fusion 등록 경로·native helper 불변. `main.cjs`에 가상 hover/합성 native 결과/실 EXE 확인/취소 격리 CI 추가. JS 구문 검사 통과, Windows 빌드 및 사용자 실제 시작 메뉴 OLE 드래그 대기.
 - 2026-12-20: 사용자 요청 빌드 기능 입증 0.3.185(`47c84df`): `device-policy-ii.cjs` 초 단위 설명 주석 한 줄 및 배포 중복 방지용 package.json 버전만 변경. 기능 무변경. Windows #311 성공, 0.3.185 Beta EXE 게시 확인. 실기 시험 불필요(기능 변경 없음), 기존 종료·절전 조사 보류 유지.
 - 2026-12-20: 종료·절전 진입 원인 범위 조사(`d31fd86`): `device-host.cjs:70–80` 정상 detach는 SLEEP(설정 초) 후 HID 종료만 수행, `transport.cjs:222–233` 절전은 SLEEP(1) 후 입력/갱신 차단, `main.cjs:43–53`→proxy 일반 요청 큐→worker. 공개 Companion `src/protocol.ts`/`device.ts`의 LOCK(0x0F)/UNLOCK(0x10)은 화면 잠금용이며 Studio 종료 내장 화면·즉시 소등 명령은 확인되지 않음. 추측 패킷 금지. Studio 3.4.16의 종료/절전 USB 전송 캡처 필요. 코드/빌드 무변경, 기존 정상 복귀 유지.
 - 2026-12-20: 0.3.184 트레이 메뉴 정리(기준 `fdf48ae`): 입력 일시정지·POP 시험 메뉴 삭제 및 D200X 연결/해제 이름 적용. #309 실패 원인: 삭제 메뉴의 `.enabled` 참조(main.cjs:917). 회귀 시험을 삭제 항목 부재·새 메뉴 구성 및 연결 상태 검사로 수정. POP 실제 기능 및 절전/종료 로직 유지. Windows #310 성공(`4bec2a4`), Beta 0.3.184 EXE 게시 확인. 트레이 실기 미검증.
@@ -13,8 +14,6 @@
 - 2026-12-10: 사용자 0.3.141 아이콘 배율 실기 성공 보고; Windows #223 재실행 성공, dispatch #68 성공. 0.3.142 일반 LCD 위치 XY 슬라이더(±98px/1px, 축 더블클릭 복원) 및 이미지 드래그 추가 후보. 아이콘 박스만 소폭 축소, 기존 버튼 너비·카드/제목/배율/배경 유지, 버튼 열 하단 일치. 상태별 위치 저장, DOM/Canvas 전체 키 영역 이동, Fusion·외부·와이드 보호. 빌드/실기 미확인.
 - 2026-12-10: 사용자 승인 0.3.141 일반 LCD 아이콘 80~120%/1% 슬라이더(기본 100, 수치 클릭 복원, 별도 텍스트 없음), 기존 배경색과 동일 행. 각 누름·Key Up/Down·OFF/ON 독립 저장, DOM/Canvas 중앙 배율·캐시 반영. 제목/배경/원본/기존 마퀴 정책 유지, Fusion·외부/SDK·와이드 보호. 회귀 시험 추가; 빌드·실기 미확인.
 - 2026-12-10: 사용자 승인 0.3.140 미등록 두 번/길게 누르기 속성창 불필요 스크롤 수정 후보. 비활성 삭제 버튼의 직접 하단 영역만 CSS에서 제외, 카드/상단 탭/실제 overflow auto 유지. 단축키 및 HA 스위치 미등록 탭 DOM 회귀 시험 추가. 빌드·실기 미확인; I 봉인/Fusion/다른 동작 무변경.
-- 2026-12-10: 사용자 승인 DeckForge I 가역 봉인 적용(개발 정책). 0.3.139 기준 7209bbc81de1d6b8545f5b0380b72bec7695801d; I 원본·이력 유지, II만 개발. 문제 시 별도 승인 후 필요한 범위 개봉·비교·복구·재봉인. [AGENTS.md](../AGENTS.md) 참조. 전수 감사·실기·감독 판정 미완료, 기술적 쓰기 잠금 아님.
-- 2026-12-10: 사용자 승인 0.3.139 Fusion 보조 5파일·미리보기 1개·AI 17파일(총 23개) 동일 blob 경로 이전. prepare의 기존 I 직접 소스 참조 제거, 설치본 경로·초기 연결/관리자 치환·공용 도구·AI 비활성 상태 유지. AI 원본 보존, 분리/삭제 금지. Windows #221 및 dispatch #67 성공, 실기 미확인; 기존 보류 유지.
 - 보류: 2-A HID 자동 복구, 2-B Electron 격리 CI, 3-A/8번 절전·복귀, 연결 상태 불일치, 관리자 터미널 최소화 복원, 탐색기 다중 탭 전환 지연, WebDAV 실기, PowerShell 인수 실행, 밝기 액션, 마퀴 최적화. 덱폴더 보호와 별개.
 - 이전 상태 전문: [0.3.142 기준 상태 및 이전 이력](https://github.com/SoonCheol/D200X-Deck/blob/5b7fbc3d6907975aec9113ed15030bd7cf90d60c/docs/D200X-CURRENT-STATUS.md).
 - 상세 이전 이력: https://github.com/SoonCheol/D200X-Deck/blob/f41be7ab8bd15b04206b3819a90b93f234b52940/docs/D200X-CURRENT-STATUS.md
