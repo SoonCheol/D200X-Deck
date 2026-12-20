@@ -6,7 +6,7 @@ test('only fixed loopback discovery accepted',()=>{
  for(const v of [{...info,host:'192.168.0.1'},{...info,port:0},{...info,version:2},{...info,token:'x'}])assert.equal(endpoint(v),null);
 });
 test('commands limited to existing key/page input',()=>{
- assert(command({type:'key',token:'p-1',index:13,phase:'down'}));assert(command({type:'page',token:'p-1',direction:-1}));assert(command({type:'cancel-all'}));
+ assert(command({type:'key',token:'p-1',index:13,phase:'down'}));assert(command({type:'page',token:'p-1',direction:-1}));assert(command({type:'cancel-all'}));assert(command({type:'home',token:'p-1'}));assert(!command({type:'home',token:'stale'}));assert(!command({type:'home'}));
  for(const v of [{type:'execute',code:'x'},{type:'key',token:'p-1',index:14,phase:'down'},{type:'page',token:'p-1',direction:0},{type:'key',token:'stale',index:0,phase:'up'}])assert(!command(v));
 });
 test('frame bounds',()=>{

@@ -8,6 +8,7 @@ function command(v){
  if(!v||typeof v!=='object'||Array.isArray(v))return false;
  if(v.type==='cancel-all')return true;
  if(typeof v.token!=='string'||!/^p-[0-9]+$/.test(v.token))return false;
+ if(v.type==='home')return true;
  if(v.type==='page')return v.direction===-1||v.direction===1;
  return v.type==='key'&&Number.isInteger(v.index)&&v.index>=0&&v.index<14&&['down','up','cancel'].includes(v.phase);
 }

@@ -51,14 +51,14 @@
   if(!rect.width||!rect.height)return;
   const metrics={edge:rect.width,gap:parseFloat(gcss.columnGap)||0,radius:parseFloat(css.borderTopLeftRadius)||0,border:parseFloat(css.borderTopWidth)||0};
   const folder=DeckCore.activeFolder(state),page=folder?(folder.pageIndex||0)+1:state.page+1,count=folder?DeckCore.folderPageCount(state):state.pages.length;
-  const locked=Boolean(inspectorSession?.dirty),nextMeta=JSON.stringify([token,page,count,locked,metrics]),keys=[];
+  const locked=Boolean(inspectorSession?.dirty),canHome=state.page!==0||Boolean(state.folderPath?.length),nextMeta=JSON.stringify([token,page,count,locked,canHome,metrics]),keys=[];
   for(let i=0;i<14;i++){
    const b=grid.children[i],root=roots[i],enabled=!!root||i===13&&(!!folder||wideDisplayAvailable());
    const nodes=enabled?[...b.children].filter(n=>n.matches('.ii-visual,.ii-wide-preview,.rendered-key-image,.glyph,.caption')).map(visual).filter(Boolean):[];
    const k={index:i,enabled,label:b.getAttribute('aria-label')||'',nodes};
    const sig=JSON.stringify(k);if(last[i]!==sig){last[i]=sig;keys.push(k);}
   }
-  if(keys.length||nextMeta!==meta){meta=nextMeta;bridge.frontendFrame({token,page,count,locked,metrics,keys});}
+  if(keys.length||nextMeta!==meta){meta=nextMeta;bridge.frontendFrame({token,page,count,locked,canHome,metrics,keys});}
  }
  function schedule(){if(active&&timer===null)timer=setTimeout(capture,30);}
  const observer=new MutationObserver(schedule);
@@ -74,6 +74,13 @@
  bridge.onFrontendCommand(v=>{
   if(v.type==='cancel-all'){cancelAll();schedule();return;}
   if(!active||v.token!==token||!sameScope()||inspectorSession?.dirty){cancelAll();schedule();return;}
+  if(v.type==='home'){
+   if(state.page!==0||state.folderPath?.length){
+    cancelAll();cancelFolderAutoExit();
+    if(DeckCore.applySideNavigation(state,{kind:'home'})){lastHardwareDown.clear();persist();render();}
+   }
+   schedule();return;
+  }
   if(v.type==='page'){cancelAll();document.getElementById(v.direction<0?'back-page':'next-page')?.click();schedule();return;}
   const index=v.index,root=roots[index],prior=held.get(index);
   if(v.phase==='down'){

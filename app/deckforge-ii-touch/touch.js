@@ -39,6 +39,7 @@
   keys.push(b);grid.append(b);
  }
  function control(id,fn){const b=document.getElementById(id);b.addEventListener('click',fn);return b;}
+ const home=control('home',()=>{if(token&&!home.disabled)send({type:'home',token});});
  const prev=control('prev',()=>{if(token)send({type:'page',token,direction:-1});}),next=control('next',()=>{if(token)send({type:'page',token,direction:1});});
  const pin=control('pin',()=>send({type:'toggle-pin'}));
  const maximize=control('maximize',()=>{cancel();send({type:'toggle-maximize'});});
@@ -64,7 +65,7 @@
  function clear(){
   token=null;held.clear();enabled.fill(false);
   for(const b of keys){b.replaceChildren();b.disabled=true;delete b.dataset.signature;delete b.dataset.pressed;}
-  page.textContent='– / –';prev.disabled=next.disabled=true;
+  page.textContent='– / –';home.disabled=prev.disabled=next.disabled=true;home.title='최상위 1페이지';
  }
  clear();fitGrid();
  document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
@@ -73,7 +74,7 @@
   if(token!==v.token){clear();token=v.token;}
   for(const n of ['edge','gap','radius','border'])if(Number.isFinite(v.metrics[n]))document.body.style.setProperty('--'+n,v.metrics[n]+'px');
   fitGrid();
-  page.textContent=v.page+' / '+v.count;prev.disabled=v.locked||v.page<=1;next.disabled=v.locked||v.page>=v.count;
+  page.textContent=v.page+' / '+v.count;home.disabled=v.locked||v.canHome!==true;home.title=typeof v.canHome==='boolean'?'최상위 1페이지':'DeckForge II 0.3.192 이상 필요';prev.disabled=v.locked||v.page<=1;next.disabled=v.locked||v.page>=v.count;
   for(const k of v.keys){
    const b=keys[k.index];if(!b)continue;enabled[k.index]=k.enabled;b.setAttribute('aria-label',String(k.label||''));
    const sig=JSON.stringify(k.nodes);if(b.dataset.signature===sig)continue;b.dataset.signature=sig;b.replaceChildren(...k.nodes.map(n=>create(n)).filter(Boolean));
