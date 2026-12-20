@@ -9112,6 +9112,27 @@ function bindSidebarHeader(){
       const id=DeckCore.createProfile(state,name);
       if(id){DeckCore.switchProfile(state,id);persist();render();}
     }));
+    entry(menu,'프로필 JSON 가져오기',run(async()=>{
+      const input=document.createElement('input');
+      input.type='file';input.accept='.json,application/json';
+      const file=await new Promise(resolve=>{
+        input.addEventListener('change',()=>resolve(input.files?.[0]||null),{once:true});
+        input.addEventListener('cancel',()=>resolve(null),{once:true});
+        input.click();
+      });
+      if(!file)return;
+      if(file.size>32*1024*1024)throw Error('프로필 JSON 파일은 32MB 이하여야 합니다.');
+      let payload;
+      try{payload=JSON.parse(await file.text());}
+      catch{throw Error('선택한 파일이 올바른 JSON 파일이 아닙니다.');}
+      const suggested=String(payload?.profile?.name||file.name.replace(/\\.json$/i,'')).slice(0,80);
+      const name=await askProfileName('가져올 프로필 이름',suggested||'가져온 프로필');
+      if(name===null)return;
+      const id=DeckCore.importSingleProfile(state,payload,name);
+      if(!persist())throw Error('가져온 프로필 저장에 실패했습니다.');
+      renderProfiles();
+      window.d200xActionStatus?.('프로필 JSON 가져오기 완료: '+name+' · 프로필 목록에서 선택하세요.');
+    }));
     const templatePanel=document.createElement('div');templatePanel.className='profile-global-panel';templatePanel.hidden=true;
     entry(menu,'사용자 템플릿 관리 ▸',()=>{templatePanel.hidden=!templatePanel.hidden;},'profile-global-trigger');
     const templates=(state.profileTemplates||[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));
