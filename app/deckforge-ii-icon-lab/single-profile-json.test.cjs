@@ -6,8 +6,9 @@ const C=require(path.resolve(stage,'editor','deck-core.js'));
 
 function makeState(){
   const action=C.createAction('text');action.title='가져올 텍스트';action.settings.text='JSON 프로필 데이터';
+  const plugin=C.createAction('sd-plugin');plugin.title='플러그인 버튼';
   return C.migrateState({
-    pages:[[action]],page:0,profileNames:[{id:'default',name:'기본 프로필',appPath:'',smartEnabled:false}],
+    pages:[[action,plugin]],page:0,profileNames:[{id:'default',name:'기본 프로필',appPath:'',smartEnabled:false}],
     profileId:'default',inactiveProfiles:[],profileSeq:1
   });
 }
@@ -21,6 +22,7 @@ test('single-profile JSON import creates an independent inactive profile without
   assert.equal(target.profileNames.length,2);
   assert.equal(target.profileNames.find(p=>p.id===id).name,'가져온 프로필');
   assert.equal(target.inactiveProfiles.find(p=>p.id===id).pages[0][0].settings.text,'JSON 프로필 데이터');
+  assert.notEqual(target.inactiveProfiles.find(p=>p.id===id).pages[0][1].instanceId,source.pages[0][1].instanceId);
   assert.equal(C.switchProfile(target,id),true);
   assert.equal(target.pages[0][0].settings.text,'JSON 프로필 데이터');
 });
@@ -51,6 +53,6 @@ test('imported action instances are cloned and imported Smart Profile metadata i
   assert.equal(profile.appPath,'C:\\Apps\\Example.exe');
   assert.equal(profile.smartEnabled,true);
   assert.equal(target.smartProfilesEnabled,true);
-  assert.notEqual(target.inactiveProfiles.find(p=>p.id===id).pages[0][0].instanceId,
-    source.pages[0][0].instanceId);
+  assert.notEqual(target.inactiveProfiles.find(p=>p.id===id).pages[0][1].instanceId,
+    source.pages[0][1].instanceId);
 });
