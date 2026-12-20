@@ -141,6 +141,7 @@ const persist=(scheduleSync=true)=>{
   }
   try {
     if(profileStorageFailure)throw Error('프로필 파일 읽기 실패 상태에서는 덮어쓰지 않습니다.');
+    DeckCore.normalizeSharedPopMenu(state);
     if(window.deckBridge?.writeProfile){
       const saved=window.deckBridge.writeProfile(state);
       if(!saved?.ok)throw Error(saved?.error||'프로필 파일 저장 실패');
@@ -2625,7 +2626,7 @@ function validateOrderedActionDraft(draft){
   return true;
 }
 function orderedMultiDialog(step,apply){
-  const draft=DeckCore.cleanAction(step),dialog=document.createElement('dialog');
+  const draft=step.type==='pop-menu'?DeckCore.sharedPopAction(state,step):DeckCore.cleanAction(step),dialog=document.createElement('dialog');
   dialog.className='deckforge-input-dialog ordered-multi-dialog';
   const title=document.createElement('strong');title.textContent=ACTIONS.get(step.type)?.label||step.type;
   const fields=document.createElement('div');fields.className='fields';
@@ -9133,24 +9134,13 @@ function bindSidebarHeader(){
       try{payload=JSON.parse(await file.text());}
       catch{throw Error('선택한 파일이 올바른 JSON 파일이 아닙니다.');}
       const suggested=String(payload?.profile?.name||file.name.replace(/\.json$/i,'')).slice(0,80);
-      const popActions=[];
-      const seen=new WeakSet();
-      const inspectPopActions=(value)=>{
-        if(!value||typeof value!=='object'||seen.has(value))return;
-        seen.add(value);
-        if(value.type==='pop-menu'&&(![1,2,3].includes(value.settings?.popKnob)))
-          popActions.push(value);
-        if(Array.isArray(value)){for(const item of value)inspectPopActions(item);return;}
-        for(const [key,item] of Object.entries(value)){
-          if(key==='settings'&&value.type==='pop-menu')continue;
-          inspectPopActions(item);
-        }
-      };
-      inspectPopActions(payload?.snapshot);
-      if(popActions.length&&!window.confirm(
-        '가져올 프로필에 노브가 지정되지 않은 POP 메뉴가 '+popActions.length+'개 있습니다.\\n'+
-        '이 상태에서는 해당 POP 메뉴 버튼을 눌러도 창이 열리지 않습니다.\\n\\n'+
-        '프로필을 가져온 뒤 각 POP 메뉴 속성에서 노브를 지정해야 합니다.\\n계속 가져오시겠습니까?'
+      const importedPop=DeckCore.migrateState(payload?.snapshot);
+      if(DeckCore.activePopButtons(importedPop).length&&!importedPop.sharedPopMenu?.popKnob&&!window.confirm(
+        '가져올 프로필의 공통 POP 메뉴에 노브가 지정되지 않았습니다.\n'+
+        '가져온 뒤 POP 메뉴 속성에서 노브를 지정해야 합니다.\n계속 가져오시겠습니까?'
+      ))return;
+      if(importedPop.legacyPopMenuConflicts?.length&&!window.confirm(
+        '서로 다른 기존 POP 설정이 있습니다. 공통 메뉴로 이전하고 나머지 원본 설정은 복구용으로 보존합니다.\n계속 가져오시겠습니까?'
       ))return;
       const name=await askProfileName('가져올 프로필 이름',suggested||'가져온 프로필');
       if(name===null)return;

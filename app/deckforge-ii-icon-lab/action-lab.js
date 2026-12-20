@@ -953,14 +953,16 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
     const priorName=item.settings?.commandName,priorEntity=item.settings?.entityId,priorHAName=item.settings?.autoEntityTitle||item.settings?.selectedDeviceName||haStates.get(priorEntity)?.name;
     const previousHotkey=item.type==='hotkey'?item.settings?.keys:undefined;
     if(item.type==='pop-menu'&&popInline){
-     const editing=popInline,previous=item.settings;
+     const editing=popInline,previous=item.settings,previousShared=state.sharedPopMenu;
      // Keep the saved profile independent from the still-editable dialog draft.
-     item.settings=clone({...draft.settings,...appearance});
+     DeckCore.setSharedPopMenu(state,draft);
+     item.settings=clone({...item.settings,...appearance});
      editing.committing=true;
      persistInspectorChange();
      saveInspector();
      if(inspectorSession?.dirty){
       item.settings=previous;
+      if(previousShared)state.sharedPopMenu=previousShared;else delete state.sharedPopMenu;
       persistInspectorChange();
       editing.committing=false;
       updateInspectorSaveButtons();
@@ -1104,21 +1106,22 @@ const popExecutionTypes=new Set(DeckCore.POP_SLOT_TYPES);
  const validPopTrigger=i=>Number.isInteger(i)&&(i>=0&&i<13||[14,15,19,20].includes(i));
  const popRoot=i=>i<13?DeckCore.visibleActions(state)[i]:DeckCore.controlBinding(state,popTriggerIndex(i))?.[i>=19?'sideHold':'down'];
  const popEnabled=(i,root)=>i>=14||pressEnabled(root,'single');
+ const popSignature=root=>JSON.stringify(DeckCore.sharedPopAction(state,root));
 window.IIPopTriggerSnapshot=index=>{
  if(!validPopTrigger(index)||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
- const root=popRoot(index),token=window.D200XPageEntryToken?.();
- if(root?.type!=='pop-menu'||!popEnabled(index,root)||![1,2,3].includes(root.settings?.popKnob)||typeof token!=='string'||!token)return null;
- const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
- return {token,knob:root.settings.popKnob,slots};
+ const root=popRoot(index),token=window.D200XPageEntryToken?.(),menu=DeckCore.sharedPopAction(state,root);
+ if(!menu||!popEnabled(index,root)||![1,2,3].includes(menu.settings.popKnob)||typeof token!=='string'||!token)return null;
+ const slots=menu.settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
+ return {token,knob:menu.settings.popKnob,slots};
 };
 window.IIPopDisplaySnapshot=async (index,appPath=null,verifiedFusion=false)=>{
  const initial=window.IIPopTriggerSnapshot(index);
  if(!initial)return null;
- const root=popRoot(index),signature=JSON.stringify(root);
- const {items,matched}=DeckCore.selectPopMenu(root,appPath,verifiedFusion);
+ const root=popRoot(index),signature=popSignature(root);
+ const {items,matched}=DeckCore.selectPopMenu(DeckCore.sharedPopAction(state,root),appPath,verifiedFusion);
  const slots=await Promise.all(items.map(async item=>item?{title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:await popSlotFrame(item)}:null));
  const current=window.IIPopTriggerSnapshot(index);
- if(!current||current.token!==initial.token||current.knob!==initial.knob||popRoot(index)!==root||JSON.stringify(root)!==signature)return null;
+ if(!current||current.token!==initial.token||current.knob!==initial.knob||popRoot(index)!==root||popSignature(root)!==signature)return null;
  const revision=++popSelectionSerial;
  popSelection={revision,index,token:current.token,knob:current.knob,root,signature,items,generation:physicalGeneration};
  return {...current,slots,revision,matched,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text'),guardedSlots:items.map(item=>!!item&&['system-scroll','edit-history','system-zoom','clipboard-edit','window-state','window-monitor','brush-size','timeline-step','timeline-zoom'].includes(item.type))};
@@ -1130,7 +1133,7 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  const captured=popSelection;
  if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=captured.items.length)return false;
  popSelection=null; // Consume exactly once, even on a rejected selection.
- const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&popRoot(index)===captured.root&&JSON.stringify(captured.root)===captured.signature&&popEnabled(index,captured.root);
+ const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&popRoot(index)===captured.root&&popSignature(captured.root)===captured.signature&&popEnabled(index,captured.root);
  if(!window.iiUpdateSafe?.()||!target())return false;
  const action=captured.items[selected];
  if(!action)return false;
@@ -1166,7 +1169,7 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
 };
 function invokePopTrigger(index,slot,physical,root){
  if(slot!=='single'||!popEnabled(index,root))return true;
- if(![1,2,3].includes(root.settings?.popKnob)){
+ if(![1,2,3].includes(DeckCore.sharedPopAction(state,root)?.settings.popKnob)){
   status('POP 메뉴 속성에서 노브를 지정하세요.');
   if(!document.querySelector('#ii-pop-knob-warning[open]')){
    const dialog=document.createElement('dialog');dialog.id='ii-pop-knob-warning';dialog.className='inspector-unsaved-dialog';
@@ -1178,13 +1181,13 @@ function invokePopTrigger(index,slot,physical,root){
  if(popTriggerPending){status('POP 호출 중입니다.');return true;}
  const target=window.IIPopTriggerSnapshot(index);
  if(!target){status('노브를 지정하고 변경 사항을 저장한 후 다시 시험하세요.');return true;}
- const signature=JSON.stringify(root),initialScope=scope(),generation=physicalGeneration;
+ const signature=popSignature(root),initialScope=scope(),generation=physicalGeneration;
  popTriggerPending=true;
  void(async()=>{
   try{
    const received=await window.deckBridge.labRun(popTriggerIndex(index),'pop-menu',{popKnob:target.knob});
    const latest=window.IIPopTriggerSnapshot(index);
-   if(received.type!=='pop-menu'||received.settings?.popKnob!==target.knob||!latest||latest.token!==target.token||latest.knob!==target.knob||scope()!==initialScope||popRoot(index)!==root||JSON.stringify(root)!==signature||(physical&&generation!==physicalGeneration)||(!physical&&state.selected!==popTriggerIndex(index)))return;
+   if(received.type!=='pop-menu'||received.settings?.popKnob!==target.knob||!latest||latest.token!==target.token||latest.knob!==target.knob||scope()!==initialScope||popRoot(index)!==root||popSignature(root)!==signature||(physical&&generation!==physicalGeneration)||(!physical&&state.selected!==popTriggerIndex(index)))return;
    const opened=await window.deckBridge.popTestOpen(index,target.knob,target.token);
    status(opened==='closed'?'POP 메뉴 닫기':opened?'POP 메뉴 호출 · 명령 선택':'POP 호출 불가 · 장치 상태를 확인하세요.');
   }catch(error){status('POP 호출 실패: '+String(error.message||error));}
@@ -1197,8 +1200,8 @@ window.IIPopInvokeSide=(index,gesture,root,physical)=>invokePopTrigger(gesture==
   if(popInline||inspectorSession?.dirty||!inspectorTargetCurrent(inspectorSession,item))return;
   orderedMultiDialog(item,(draft,keepOpen=false)=>{
    const editing=popInline;if(!editing||editing.item!==item||!inspectorTargetCurrent(editing.session,item))return false;
-   const previous=item.settings;item.settings=clone(draft.settings);editing.committing=true;persistInspectorChange();saveInspector();
-   if(inspectorSession?.dirty){item.settings=previous;persistInspectorChange();editing.committing=false;return false;}
+   const previous=item.settings,previousShared=state.sharedPopMenu;DeckCore.setSharedPopMenu(state,draft);editing.committing=true;persistInspectorChange();saveInspector();
+   if(inspectorSession?.dirty){item.settings=previous;if(previousShared)state.sharedPopMenu=previousShared;else delete state.sharedPopMenu;persistInspectorChange();editing.committing=false;return false;}
    editing.session=inspectorSession;editing.committing=false;if(!keepOpen)editing.close(false);render();return true;
   },true);
  };

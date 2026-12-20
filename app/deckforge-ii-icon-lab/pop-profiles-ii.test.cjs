@@ -120,6 +120,38 @@ test('POP slots retain executable timer, screenshot and other standalone actions
  const state=C.migrateState({pages:[[]]});C.controlBinding(state,14).down=side;C.controlBinding(state,15).sideHold=clone(side);
  const saved=C.migrateState(clone(state));
  assert.equal(C.sideActionConfig(C.controlBinding(saved,14),14).navigation,'pop-menu');
- assert.equal(C.controlBinding(saved,14).down.settings.popKnob,2);
+ assert.equal(C.sharedPopAction(saved,C.controlBinding(saved,14).down).settings.popKnob,2);
  assert.equal(C.sideActionConfig(C.controlBinding(saved,15),15,'hold').navigation,'pop-menu');
+});
+
+test('one stored POP menu survives LCD, physical down/hold, profile JSON and reload',()=>{
+ const a=legacy(),s=C.migrateState(null);
+ a.settings.popKnob=3;s.pages[0][0]=a;
+ const side=C.controlBinding(s,14);side.down=C.makeSideAction({navigation:'pop-menu'});side.sideHold=C.makeSideAction({navigation:'pop-menu'});
+ const restored=C.migrateState(clone(s)),roots=C.activePopButtons(restored);
+ assert.equal(roots.length,3);
+ for(const root of roots){
+   assert.equal(C.sharedPopAction(restored,root).settings.popKnob,3);
+   assert.equal(C.selectPopMenu(C.sharedPopAction(restored,root),other).items[0].title,'파일');
+   assert(!Object.hasOwn(root.settings,'popSlots'));assert(!Object.hasOwn(root.settings,'popKnob'));
+ }
+ const draft=C.sharedPopAction(restored,roots[2]);draft.settings.popKnob=1;draft.settings.popSlots[0].title='shared';
+ assert.equal(restored.sharedPopMenu.popKnob,3);
+ C.setSharedPopMenu(restored,draft);C.normalizeSharedPopMenu(restored);
+ assert(roots.every(root=>C.sharedPopAction(restored,root).settings.popSlots[0].title==='shared'));
+ const payload=C.exportSingleProfile(restored,restored.profileId);
+ assert.equal(payload.snapshot.sharedPopMenu.popKnob,1);
+ const id=C.importSingleProfile(restored,payload,'복제');assert(C.switchProfile(restored,id));
+ assert(C.activePopButtons(restored).every(root=>C.sharedPopAction(restored,root).settings.popKnob===1));
+ const blank=C.createProfile(restored,'빈 프로필');assert(C.switchProfile(restored,blank));assert.equal(restored.sharedPopMenu,undefined);
+ assert(C.switchProfile(restored,id));assert.equal(restored.sharedPopMenu.popKnob,1);
+});
+
+test('different legacy populated menus are kept for recovery, not used as separate triggers',()=>{
+ const a=legacy(),b=legacy();b.settings.popSlots[0].title='different';
+ const s=C.migrateState({pages:[[a,b]]});
+ assert.equal(s.legacyPopMenuConflicts.length,1);
+ assert.equal(s.legacyPopMenuConflicts[0].popSlots[0].title,'different');
+ assert.equal(C.sharedPopAction(s,s.pages[0][1]).settings.popSlots[0].title,a.settings.popSlots[0].title);
+ assert.equal(C.migrateState(clone(s)).legacyPopMenuConflicts.length,1);
 });
