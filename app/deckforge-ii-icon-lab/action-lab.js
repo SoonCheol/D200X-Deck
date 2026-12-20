@@ -15,7 +15,7 @@ window.deckBridge.onStatus(s=>{deviceOnline=!!s?.connected;const selected=DeckCo
 const foldKey='deckforge-ii-basic-action-folds';
 const folds=new Set();try{const saved=JSON.parse(localStorage.getItem(foldKey)||'[]');if(Array.isArray(saved))for(const x of saved)if(typeof x==='string')folds.add(x);}catch{}
 const saveFolds=()=>{try{localStorage.setItem(foldKey,JSON.stringify([...folds]));}catch{}};
-const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E","GitHub 마퀴 검증":"#A0F0D5"};
+const categoryColors={"D200X 장치·화면":"#8BC5F8","D200X 탐색":"#85D9DB","앱·파일·웹 실행":"#83D5AB","멀티미디어":"#C6A5F5","윈도우 창 관리":"#AEBBFF","키보드·마우스":"#F4D477","자동화·순차 동작":"#F3A4AB","POP 메뉴":"#F8C0D8","유틸리티":"#96CDBF","편집 작업 도구":"#DAB7EB","Home Assistant":"#70D2F2","GitHub":"#DCE1EA","Fusion":"#F5B16E","GitHub 마퀴 검증":"#A0F0D5"};
 const orderKey='deckforge-ii-action-category-order-v1';
 function defaultOrder(){return [...CATALOG.filter(([name])=>name!=='플러그인 · Home Assistant').map(([name])=>name),...externalCatalog.map(p=>(p.format==='elgato'?'elgato:':'ulanzi:')+p.uuid)];}
 function categoryOrder(){const defaults=defaultOrder();let saved=[];try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');if(Array.isArray(value))saved=value;}catch{}return [...new Set([...saved.filter(name=>defaults.includes(name)),...defaults])];}
