@@ -1,5 +1,5 @@
 # DeckForge II 현재 작업 상태
-- 2026-12-20: Touch 0.1.7 / II 0.3.192 (기준 9ca2db6): 홈 버튼→최상위 1페이지, 기존 applySideNavigation 재사용, 구 API/미저장 잠금 차단, 기타 UI·기능 유지. Node 11/11 및 구문 검사 통과. Windows 빌드·실기 대기.
+- 2026-12-20: Touch 0.1.7 / II 0.3.192 (기준 9ca2db6): 홈 버튼→최상위 1페이지, 기존 applySideNavigation 재사용, 구 API/미저장 잠금 차단, 기타 UI·기능 유지. Node 11/11 및 구문 검사 통과. 커밋 8c0fbb0, Windows Touch #8·II #331 성공, 양쪽 Beta EXE 게시. 실기 미검증.
 - 2026-12-20: 0.3.191 POP 공유 설정(기준 820dc2c): 덱 프로필당 노브/공용/전용 메뉴 1회 저장, 모든 LCD·물리 누름/길게 누름 트리거 공유. JSON·전환·템플릿 이전 및 미설정 경고 통합; 서로 다른 기존 데이터는 복구용 보존. 사용자 원본 JSON 3개 트리거 모두 노브 3, 공통 5·Fusion 2 유지, 충돌 0. 준비 소스 변환/구문 검사 및 POP·JSON Node 13/13 통과; Windows #329 실패(신규 UI 검증 3개 모두 true, 기대값 누락); 수정 171dcb5, #330 성공, SDK·패키지 양쪽 II_POP_APPLY_CANCEL_OK 및 II_POP_SHARED_SIDE_OK(모의 HID LCD/측면 짧게·길게 누르기, 실제 SDK·GET) 확인. 액션 dispatch #116 성공. Beta 0.3.191 EXE 게시. 실제 D200X 및 Fusion 실기 미검증.
 - 2026-12-20: 0.3.190 Windows #328 성공(820dc2c); POP 메뉴 별도 카테고리·물리 단추 누름/길게 누름 등록·노브 경고·지원 액션 확대·JSON 동일 이름 확인 후 덮어쓰기. 실기에서 LCD 노브 3과 물리 POP 노브 0의 별도 저장 오류 확인.
 - 2026-12-20: 0.3.187 사용자 승인 아이콘 배율 50~150%(기준 `a82e02a`): prepare-colors 슬라이더, view 렌더 배율, deck-core 저장 범위 통일. 100% 복원·1% 단위·±2 스냅·XY·기존 적용 제외 기능 유지. main CI 기존 독립 상태 및 DOM/Canvas 시험에 50/150 경계 추가. JS 구문 검사 통과, Windows #313 성공(`3e6d0ec`), SDK/패키지 양쪽 ICON_SCALE_II_OK(50/80/100/120/150) 확인, Beta EXE 게시. 실기 미검증.
