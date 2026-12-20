@@ -9125,7 +9125,7 @@ function bindSidebarHeader(){
       let payload;
       try{payload=JSON.parse(await file.text());}
       catch{throw Error('선택한 파일이 올바른 JSON 파일이 아닙니다.');}
-      const suggested=String(payload?.profile?.name||file.name.replace(/\\.json$/i,'')).slice(0,80);
+      const suggested=String(payload?.profile?.name||file.name.replace(/\.json$/i,'')).slice(0,80);
       const name=await askProfileName('가져올 프로필 이름',suggested||'가져온 프로필');
       if(name===null)return;
       const id=DeckCore.importSingleProfile(state,payload,name);
