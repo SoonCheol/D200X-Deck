@@ -1765,8 +1765,12 @@ app.whenReady().then(async()=>{
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId).filter(id=>id!=='fusion-command')");
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
-   await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==="+JSON.stringify(id));
-   if(id!=='pop-menu')await run("document.querySelector('#ii-action-settings').click()");
+   if(id==='pop-menu'){
+    await until("!!document.querySelector('dialog.ii-pop-inline[open]')&&DeckCore.visibleActions(state)[state.selected]?.type==='pop-menu'");
+   }else{
+    await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==="+JSON.stringify(id));
+    await run("document.querySelector('#ii-action-settings').click()");
+   }
    await until("!!document.querySelector('dialog.ii-action-dialog')");
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title strong').textContent"),await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"] .action-caption').textContent"));
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .sdk-state-preview')===null"),true);
