@@ -56,3 +56,21 @@ test('imported action instances are cloned and imported Smart Profile metadata i
   assert.notEqual(target.inactiveProfiles.find(p=>p.id===id).pages[0][1].instanceId,
     source.pages[0][1].instanceId);
 });
+
+test('confirmed duplicate import preserves profile identity, supports active and inactive replacement',()=>{
+  const target=makeState(),source=makeState();
+  source.pages[0][0].title='덮어쓴 내용';
+  const payload=C.exportSingleProfile(source,'default'),before=JSON.stringify(target);
+  assert.throws(()=>C.importSingleProfile(target,payload,'기본 프로필'),/같은 이름/);
+  assert.throws(()=>C.importSingleProfile(target,payload,'기본 프로필','wrong-id'),/같은 이름/);
+  assert.equal(JSON.stringify(target),before);
+  assert.equal(C.importSingleProfile(target,payload,'기본 프로필','default'),'default');
+  assert.equal(target.profileNames.length,1);assert.equal(target.profileId,'default');
+  assert.equal(target.pages[0][0].title,'덮어쓴 내용');
+  const id=C.importSingleProfile(target,payload,'복사본');
+  source.pages[0][0].title='비활성 덮어쓰기';
+  assert.equal(C.importSingleProfile(target,C.exportSingleProfile(source,'default'),'복사본',id),id);
+  assert.equal(target.profileNames.length,2);
+  assert.equal(target.pages[0][0].title,'덮어쓴 내용');
+  assert.equal(target.inactiveProfiles.find(p=>p.id===id).pages[0][0].title,'비활성 덮어쓰기');
+});

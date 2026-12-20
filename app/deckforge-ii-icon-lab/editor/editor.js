@@ -751,6 +751,7 @@ function newAction(id){
 function currentPage(){return DeckCore.currentActions(state);}
 function reservedWideSlot(index){return index===13;}
 function sideDropConfig(id,item=null){
+  if(id==='pop-menu')return {navigation:'pop-menu'};
   if(id==='folder')return {navigation:'folder-target',rootPage:-1,route:[]};
   if(!['previous','next','goto','profile','side-nav'].includes(id))return null;
   return DeckCore.sideConfig(item||newAction(id));
@@ -767,7 +768,7 @@ function assignSideControl(index,gesture,config,draft=false){
   return true;
 }
 function setItem(index,item){
-  if(item?.type==='pop-menu'&&(!Number.isInteger(index)||index<0||index>=13)){window.d200xActionStatus?.('POP는 일반 LCD 버튼에만 등록할 수 있습니다.');return false;}
+  if(item?.type==='pop-menu'&&(!Number.isInteger(index)||index<0||index===13||index>=16)){window.d200xActionStatus?.('POP는 일반 LCD 버튼 또는 측면 단추에 등록할 수 있습니다.');return false;}
   if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>setItem(index,item));return;}
   if(reservedWideSlot(index)){
     window.d200xActionStatus?.('가로 화면은 표시 모드 전용입니다. 일반 액션을 등록할 수 없습니다.');
@@ -862,7 +863,7 @@ function choose(index){
   activePressTab='single';state.selected=index;persist();render();
 }
 function controlDrop(index,id,gesture='down',direct=true){
-  if(id==='pop-menu'){window.d200xActionStatus?.('POP는 일반 LCD 버튼에만 등록할 수 있습니다.');return;}
+  if(id==='pop-menu'&&index>=16){window.d200xActionStatus?.('POP는 LCD 또는 측면 단추에 등록할 수 있습니다.');return;}
   if(!isAssignableAction(id))return;
   const draft=!!inspectorSession&&state.selected===index;
   if(!draft&&inspectorSession?.dirty){showInspectorLeaveDialog(()=>controlDrop(index,id,gesture,direct));return;}
@@ -1442,6 +1443,7 @@ function hideReplacedTooltip(root){
 function shortSideDescription(config){
   const nav=config.navigation;
   switch(nav){
+    case 'pop-menu':return 'POP 메뉴';
     case 'first':return '현재 덱의 첫 페이지로 이동';
     case 'previous':return '현재 덱의 이전 페이지로 이동';
     case 'next':return '현재 덱의 다음 페이지로 이동';
@@ -3857,7 +3859,7 @@ function commitExternalSdkSettings(instance,settings,request=null,haName=null){
 function inspectorTargetCurrent(session,item){
   if(!session||session!==inspectorSession||!item)return false;
   const selected=state.selected;
-  const current=selected>=14?DeckCore.activeControlAction(DeckCore.controlBinding(state,selected),controlGesture):
+  const current=selected===14||selected===15?DeckCore.controlBinding(state,selected)?.[controlGesture==='hold'?'sideHold':'down']:selected>=14?DeckCore.activeControlAction(DeckCore.controlBinding(state,selected),controlGesture):
     Number.isInteger(selected)?DeckCore.visibleActions(state)[selected]:null;
   return !!current&&(current===item||Object.values(current.pressActions||{}).includes(item)||current.children?.includes(item)||
     current.sequences?.some(steps=>steps.includes(item))||Object.values(current.slots||{}).includes(item));
@@ -4013,6 +4015,10 @@ function renderSideBindings(root,index,binding,indicator=null){
     test.setAttribute('aria-label',title+' 실행 테스트');test.dataset.blocked=String(config.navigation==='none');
     test.addEventListener('click',()=>runActionPreview(gesture));row.append(label,choice,test);column.append(row);
     const raw=indicator?null:gesture==='down'?binding.down:binding.sideHold;
+    if(raw?.type==='pop-menu'){
+      const settings=createInspectorCommand('속성편집',()=>{if(inspectorSession?.dirty){saveInspector();if(inspectorSession?.dirty)return;}controlGesture=gesture;window.IIPopOpenSideSettings(raw);});
+      settings.dataset.sidePopSettings=gesture;column.append(settings);
+    }
     if(raw&&config.navigation==='none'&&raw.type!=='side-nav'){
       const note=document.createElement('div');note.className='hint';note.textContent='기존 비탐색 액션은 보존되어 있으나 측면 단추에서 실행하지 않습니다.';column.append(note);
     }
@@ -5695,7 +5701,7 @@ function renderInspector(){
     if(lastInspectorPreviewItem)clearVisualPreview(lastInspectorPreviewItem);
     lastInspectorPreviewItem=item;
   }
-  if(state.selected!==null&&state.selected>=14){
+  if(state.selected!==null&&state.selected>=14&&!window.IIPopInspectorActive?.()){
     renderControlInspector();
     return;
   }
@@ -6911,10 +6917,11 @@ function invalidateSidePresses(){
 function sidePressContext(index){
   if(index<13){const item=DeckCore.visibleActions(state)[index];return JSON.stringify([openAppHoldScope(),item?.type,DeckCore.sharedIndicatorConfig(state,item),DeckCore.sharedIndicatorConfig(state,item,'hold')]);}
   const b=DeckCore.controlBinding(state,index);
-  return JSON.stringify([openAppHoldScope(),DeckCore.sideActionConfig(b,index),DeckCore.sideActionConfig(b,index,'hold')]);
+  return JSON.stringify([openAppHoldScope(),DeckCore.sideActionConfig(b,index),DeckCore.sideActionConfig(b,index,'hold'),b?.down?.type==='pop-menu'?b.down.settings:null,b?.sideHold?.type==='pop-menu'?b.sideHold.settings:null]);
 }
 function executeSideNavigation(index,gesture,event){
   const indicator=index<13;
+  if(!indicator){const binding=DeckCore.controlBinding(state,index),item=binding?.[gesture==='hold'?'sideHold':'down'];if(item?.type==='pop-menu'){window.IIPopInvokeSide(index,gesture,item,!!event);return 'POP 메뉴';}}
   const outcome=indicator?DeckCore.planFixedIndicatorNavigation(state,index,gesture):DeckCore.planSideNavigation(state,index,gesture);
   if(!outcome)return null;
   reportInputEvidence(event,'planned',{outcome:outcome.kind});
@@ -9139,7 +9146,7 @@ function bindSidebarHeader(){
           inspectPopActions(item);
         }
       };
-      inspectPopActions(payload?.snapshot?.pages);
+      inspectPopActions(payload?.snapshot);
       if(popActions.length&&!window.confirm(
         '가져올 프로필에 노브가 지정되지 않은 POP 메뉴가 '+popActions.length+'개 있습니다.\\n'+
         '이 상태에서는 해당 POP 메뉴 버튼을 눌러도 창이 열리지 않습니다.\\n\\n'+
@@ -9147,10 +9154,16 @@ function bindSidebarHeader(){
       ))return;
       const name=await askProfileName('가져올 프로필 이름',suggested||'가져온 프로필');
       if(name===null)return;
-      const id=DeckCore.importSingleProfile(state,payload,name);
-      if(!persist())throw Error('가져온 프로필 저장에 실패했습니다.');
-      renderProfiles();
-      window.d200xActionStatus?.('프로필 JSON 가져오기 완료: '+name+' · 프로필 목록에서 선택하세요.');
+      const existing=state.profileNames.filter(p=>p.name.trim().toLowerCase()===name.trim().toLowerCase());
+      if(existing.length>1)throw Error('같은 이름의 프로필이 여러 개 있습니다. 먼저 이름을 구분하세요.');
+      if(existing.length&&!window.confirm('같은 이름의 프로필 "'+existing[0].name+'"이 있습니다.\n기존 설정을 가져온 JSON으로 덮어쓰시겠습니까?'))return;
+      if(inspectorSession?.dirty)throw Error('먼저 변경 사항을 저장하세요.');
+      const previous=state,session=inspectorSession,next=clone(state);
+      const id=DeckCore.importSingleProfile(next,payload,name,existing[0]?.id??null);
+      state=next;inspectorSession=null;
+      if(!persist()){state=previous;inspectorSession=session;throw Error('가져온 프로필 저장에 실패했습니다.');}
+      render();
+      window.d200xActionStatus?.('프로필 JSON '+(existing.length?'덮어쓰기':'가져오기')+' 완료: '+name);
     }));
     const templatePanel=document.createElement('div');templatePanel.className='profile-global-panel';templatePanel.hidden=true;
     entry(menu,'사용자 템플릿 관리 ▸',()=>{templatePanel.hidden=!templatePanel.hidden;},'profile-global-trigger');

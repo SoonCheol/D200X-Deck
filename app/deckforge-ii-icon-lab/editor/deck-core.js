@@ -270,7 +270,7 @@
     'screenshot','clipboard-edit','window-state','window-monitor','explorer-open',
     'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test','pop-menu'];
   const PLUGIN_ACTION_IDS=['ha-toggle','ha-temp-humidity','sd-plugin'];
-  const POP_SLOT_TYPES=Object.freeze(['hotkey','file-open','folder-shortcut','open-app','website','text','media','fusion-command']);
+  const POP_SLOT_TYPES=Object.freeze(["hotkey","file-open","folder-shortcut","open-app","open","close","website","text","media","audio-play","audio-stop","timer","brightness","system-volume","system-mute","system-scroll","edit-history","window-switch","desktop-switch","system-zoom","device-brightness","screenshot","clipboard-edit","window-state","window-monitor","explorer-open","brush-size","timeline-step","timeline-zoom","terminal","terminal-admin","fusion-command"]);
   const DEFAULTS={
     'audio-play':{file:'',mode:'play-stop',fade:'none',fadeDuration:2,volume:50,output:'default'},
     'audio-stop':{},timer:{seconds:30,sound:'connect',soundFile:'',soundVolume:100},
@@ -1218,7 +1218,7 @@
     first:'첫 페이지',previous:'이전 페이지',next:'다음 페이지',last:'마지막 페이지',goto:'선택 페이지',
     'profile-previous':'이전 프로필','profile-next':'다음 프로필','profile-select':'선택 프로필',
     'folder-target':'지정 폴더로 이동','folder-back':'상위 폴더로 이동','folder-root':'모든 폴더 나가기',
-    home:'홈',none:'동작 없음'
+    home:'홈','pop-menu':'POP 메뉴',none:'동작 없음'
   });
   const INDICATOR_NAV_LABELS=Object.freeze(Object.fromEntries(
     ['none','first','previous','history-back','next','last','goto','profile-previous','profile-history','profile-next','profile-select','folder-back','folder-history','home','editor-open']
@@ -1232,11 +1232,12 @@
   function sideConfig(action){
     if(!action)return {navigation:'none'};
     const s=action.settings||{};
+    if(action.type==='pop-menu')return {navigation:'pop-menu'};
     if(['previous','next'].includes(action.type))return {navigation:action.type};
     if(action.type==='goto')return {navigation:'goto',page:Number(s.page)};
     if(action.type==='profile')return s.profile==='previous'||s.profile==='next'
       ?{navigation:'profile-'+s.profile}:{navigation:'profile-select',profile:typeof s.profile==='string'?s.profile:''};
-    if(action.type!=='side-nav'||!Object.hasOwn(SIDE_NAV_LABELS,s.navigation))return {navigation:'none'};
+    if(action.type!=='side-nav'||s.navigation==='pop-menu'||!Object.hasOwn(SIDE_NAV_LABELS,s.navigation))return {navigation:'none'};
     const navigation=s.navigation;
     if(navigation==='goto')return {navigation,page:Number.isInteger(s.page)?s.page:-1};
     if(navigation==='profile-select')return {navigation,profile:typeof s.profile==='string'?s.profile:''};
@@ -1247,6 +1248,7 @@
     return {navigation};
   }
   function makeSideAction(config){
+    if(config.navigation==='pop-menu')return createAction('pop-menu');
     const action=createAction('side-nav');
     action.settings=sideConfig({type:'side-nav',settings:config});
     return action;
@@ -1957,7 +1959,7 @@
     };
     return data;
   }
-  function importSingleProfile(state,payload,name){
+  function importSingleProfile(state,payload,name,overwriteId=null){
     if(!state||!Array.isArray(state.profileNames)||!Array.isArray(state.inactiveProfiles))
       throw Error('현재 프로필 데이터를 확인할 수 없습니다.');
     if(payload?.format!=='d200x-single-profile-v1'||!payload.profile||typeof payload.profile!=='object')
@@ -1968,8 +1970,12 @@
       payload.snapshot.pages.some(row=>!Array.isArray(row)||row.length>19))
       throw Error('프로필 페이지 수 또는 버튼 데이터가 올바르지 않습니다.');
     const label=templateName(name);
-    if(state.profileNames.length>=50)throw Error('프로필은 최대 50개입니다.');
-    if(state.profileNames.some(p=>sameName(p.name,label)))throw Error('같은 이름의 프로필이 이미 있습니다.');
+    const duplicate=state.profileNames.filter(p=>sameName(p.name,label));
+    if(duplicate.length>1)throw Error('같은 이름의 프로필이 여러 개 있습니다. 먼저 이름을 구분하세요.');
+    const existing=duplicate[0];
+    if(existing&&existing.id!==overwriteId)throw Error('같은 이름의 프로필이 이미 있습니다.');
+    if(overwriteId!==null&&existing?.id!==overwriteId)throw Error('덮어쓸 프로필이 변경되었습니다.');
+    if(!existing&&state.profileNames.length>=50)throw Error('프로필은 최대 50개입니다.');
     const source=templateSnapshot(payload.snapshot);
     const clean=cloneActionInstances(profileSnapshot(migrateState(source)));
     const sourceProfile=payload.profile;
@@ -1978,18 +1984,23 @@
       throw Error('가져올 프로필의 연결 프로그램 경로가 올바르지 않습니다.');
     const fusionScope=cleanFusionScope(sourceProfile.fusionScope);
     if(sourceProfile.fusionScope&&!fusionScope)throw Error('가져올 프로필의 Fusion 연결 정보가 올바르지 않습니다.');
-    if(fusionScope&&state.profileNames.some(p=>p.fusionScope?.workspace===fusionScope.workspace&&
+    if(fusionScope&&state.profileNames.some(p=>p.id!==existing?.id&&p.fusionScope?.workspace===fusionScope.workspace&&
       (p.fusionScope?.tab||'')===(fusionScope.tab||'')))
       throw Error('같은 Fusion 작업영역 또는 탭에 이미 연결된 프로필이 있습니다.');
-    const id=createProfile(state,label);
+    const id=existing?.id||createProfile(state,label);
     if(!id)throw Error('새 프로필을 만들 수 없습니다.');
     const record=state.profileNames.find(p=>p.id===id);
     record.appPath=appPath;
     record.smartEnabled=sourceProfile.smartEnabled===true;
-    if(fusionScope)record.fusionScope=fusionScope;
+    if(fusionScope)record.fusionScope=fusionScope;else delete record.fusionScope;
     state.smartProfilesEnabled=state.profileNames.some(p=>p.smartEnabled);
-    const index=state.inactiveProfiles.findIndex(p=>p.id===id);
-    state.inactiveProfiles[index]={id,...clean,page:0,folderPath:[]};
+    const snapshot={id,...clean,page:0,folderPath:[]};
+    if(id===state.profileId){
+      const {id:unused,...active}=snapshot;Object.assign(state,active);if(!active.indicatorCommon)delete state.indicatorCommon;state.selected=null;
+    }else{
+      const index=state.inactiveProfiles.findIndex(p=>p.id===id);
+      if(index<0)state.inactiveProfiles.push(snapshot);else state.inactiveProfiles[index]=snapshot;
+    }
     return id;
   }
   // Independent, local whole-profile snapshots. Reuse never activates a profile.

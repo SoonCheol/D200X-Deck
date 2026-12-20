@@ -36,13 +36,14 @@ function bindCategoryMove(section,header,category,query,label=category){const gr
 window.iconLabSupports=id=>!II_RETIRED_ACTIONS.has(id)&&supported(id);
 function status(message){window.d200xActionStatus?.(message);const node=document.getElementById('ii-action-status');if(node)node.textContent=message;}
 const log=record=>window.deckBridge.labLog(record).catch(()=>{});
-function configureHA(id,index){if(id==='fusion-command'){document.querySelector('#ii-action-settings')?.click();return;}const page=window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
+function configureHA(id,index){if(id==='pop-menu'){document.querySelector('#ii-action-settings')?.click();return;}if(id==='fusion-command'){document.querySelector('#ii-action-settings')?.click();return;}const page=window.IIGitHub.isGitHub(id)?'github':haKinds.has(id)?'ha':null;if(!page)return;const initial=scope();void (page==='fusion'?window.IISettings.needsFusion():page==='github'?window.IISettings.needsGitHub():window.IISettings.needsHA()).then(needed=>{if(!needed||scope()!==initial||state.selected!==index)return;window.IISettings.open(page,()=>{if(scope()===initial&&state.selected===index)document.querySelector('#ii-action-settings')?.click();});}).catch(e=>status(String(e.message||e)));}
 window.iconLabConfigureIntegration=configureHA;
 window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=>{
  if(popInline){status('POP 슬롯으로 액션을 드래그하세요.');return;}
  if(/^(?:ulanzi|elgato)::/.test(String(id)))return window.IIExternalAssignments.assign(id,index,confirmed);
  if(II_RETIRED_ACTIONS.has(id)||!supported(id)||!Number.isInteger(index)||index<0)return;
- if(id==='pop-menu'&&(index>=13||(!drop&&index===state.selected&&activePressTab!=='single'))){status('POP는 일반 LCD 버튼의 한 번 누르기에만 등록할 수 있습니다.');return;}
+ if(id==='pop-menu'&&(index===13||index>=16||(index<13&&!drop&&index===state.selected&&activePressTab!=='single'))){status('POP는 일반 LCD 버튼 또는 측면 단추에 등록할 수 있습니다.');return;}
+ if(id==='pop-menu'&&(index===14||index===15)){if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>window.iconLabAssignAction(id,index,drop,confirmed));return;}const gesture=controlGesture==='hold'?'hold':'down',binding=DeckCore.controlBinding(state,index);if(binding?.[gesture==='hold'?'sideHold':'down']?.type!=='pop-menu')assignSideControl(index,gesture,{navigation:'pop-menu'},false);else choose(index);controlGesture=gesture;renderControlInspector();document.querySelector('[data-side-pop-settings="'+gesture+'"]')?.click();return;}
  if(index>=14&&index<=18){const rotation=index>=16&&controllerTab==='Encoder'&&knobActionIds.has(id)&&['system-volume','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom','previous','next'].includes(id);controlDrop(index,id,rotation?'down':controlGesture,rotation);return;}
  if(index>=13)return;
  if(busy||activeRuns.size){status('실행 중에는 액션을 바꿀 수 없습니다.');return;}
@@ -62,7 +63,7 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
   dialog.append(title,message,footer);document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return;
  }
- if(old?.type===id){choose(index);configureHA(id,index);return;}
+ if(old?.type===id){choose(index);if(!drop||id!=='pop-menu')configureHA(id,index);return;}
  if(!drop&&old&&pressIsOrdinary(old)&&pressActionAssigned(old)&&DeckCore.PRESS_ACTION_TYPES.includes(id)){if(setPressSlot(index,'single',next,true))configureHA(id,index);return;}
  // A different action starts with its own title, artwork and defaults.
  // Explicit catalogue assignment after the unsaved-edit guard.
@@ -70,7 +71,7 @@ window.iconLabAssignAction=(id,index=state.selected,drop=false,confirmed=false)=
  inspectorSession=null;activePressTab='single';page[index]=next;state.selected=index;
  if(!persist(false)){page[index]=previous;state.selected=previousSelected;inspectorSession=previousSession;activePressTab=previousTab;render();return;}
  render();
- log({event:'action-select',slot:index,type:id});configureHA(id,index);
+ log({event:'action-select',slot:index,type:id});if(!drop||id!=='pop-menu')configureHA(id,index);
 };
 // Existing built-in actions with verified rotation bindings or useful knob
 // press/gesture assignments. Do not invent new executable actions.
@@ -288,8 +289,10 @@ window.iconLabRenderLibrary=()=>{
    const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=id;
    const icon=document.createElement('span');icon.className='action-icon';icon.append(window.D200XPanelIcons.create(id));
    const name=document.createElement('span');name.className='action-caption';name.textContent=label;entry.append(icon,name);
-   if(supported(id)){
-    entry.draggable=true;entry.title=label+' · 클릭 또는 버튼으로 드래그';entry.onclick=()=>window.iconLabAssignAction(id);
+   if(popInline&&!DeckCore.POP_SLOT_TYPES.includes(id)){
+    entry.disabled=true;entry.draggable=false;entry.title='POP 슬롯에서 실행할 수 없는 액션';
+   }else if(supported(id)){
+    entry.draggable=true;entry.title=label+(popInline?' · POP 슬롯으로 드래그':' · 클릭 또는 버튼으로 드래그');entry.onclick=()=>window.iconLabAssignAction(id);
     entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',id);e.dataTransfer.effectAllowed='copy';};
    }else{
     entry.disabled=true;entry.title='실기·탐색·복합 동작 연결 단계에서 구현';
@@ -314,12 +317,12 @@ window.iconLabRenderLibrary=()=>{
   title.setAttribute('aria-expanded',String(!body.hidden));title.onclick=()=>{body.hidden=!body.hidden;title.setAttribute('aria-expanded',String(!body.hidden));if(body.hidden)folds.add(category);else folds.delete(category);saveFolds();};
   const gear=createInspectorCommand('⚙',()=>window.IISettings.open('plugins'),'ii-integration-gear');gear.title='플러그인 관리';gear.setAttribute('aria-label',p.name+' 관리');header.append(title,gear);
   for(const a of visible){
-   const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=externalId(p,a);entry.disabled=!p.supported||!p.trusted;entry.draggable=!entry.disabled;
+   const entry=document.createElement('button');entry.type='button';entry.className='action-item ii-library-action';entry.dataset.actionId=externalId(p,a);entry.disabled=!!popInline||!p.supported||!p.trusted;entry.draggable=!entry.disabled;
    if(!entry.disabled){entry.onclick=()=>assignExternal(externalId(p,a),state.selected);entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',externalId(p,a));e.dataTransfer.setData('application/x-deckforge-external-action','1');for(const c of a.controllers)e.dataTransfer.setData('application/x-deckforge-external-'+c.toLowerCase(),'1');e.dataTransfer.effectAllowed='copy';};}
    const icon=document.createElement('span');icon.className='action-icon';
    if(a.iconData){const img=document.createElement('img');img.src=a.iconData;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:contain';icon.append(img);}else icon.textContent='◇';
    const caption=document.createElement('span');caption.className='action-caption';caption.textContent=a.name;
-   const note=document.createElement('small');note.textContent=!p.supported?'실행 환경 미지원':!p.trusted?'실행 승인 필요':'';
+   const note=document.createElement('small');note.textContent=popInline?'POP 슬롯 미지원':!p.supported?'실행 환경 미지원':!p.trusted?'실행 승인 필요':'';
    entry.title=[a.name,a.tooltip,note.textContent].filter(Boolean).join(' · ');entry.append(icon,caption);if(note.textContent)entry.append(note);body.append(entry);
   }
   bindCategoryMove(section,header,category,query,p.name);section.append(header,body);root.append(section);
@@ -520,13 +523,13 @@ window.IIPopInlineOpen=(dialog,item)=>{
   canvas.classList.remove('ii-pop-editing');
   canvas.style.removeProperty('--ii-pop-extra');
   window.removeEventListener('keydown',onKey,true);
-  if(redraw)renderInspector();
+  window.iconLabRenderLibrary();if(redraw)renderInspector();
  };
  session.close=(redraw=true)=>{if(dialog.open)dialog.close();restore(redraw);dialog.remove();};
  const onKey=e=>{if(e.key==='Escape'&&dialog.open&&!document.querySelector('dialog[open]:modal')&&$('icon-library').hidden&&$('icon-maker').hidden){e.preventDefault();e.stopImmediatePropagation();if(!editor.dismissMenu())session.close();}};
  popInline=session;dialog.classList.add('ii-pop-inline');canvas.classList.add('ii-pop-editing');
  editor.mountChrome(dialog);canvas.append(dialog);fit();dialog.addEventListener('close',()=>restore(),{once:true});window.addEventListener('keydown',onKey,true);
- try{dialog.show();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();void editor.detectFusionPath();}catch(error){restore();dialog.remove();throw error;}
+ try{dialog.show();window.iconLabRenderLibrary();observer.observe(grid);observer.observe(physical);observer.observe(pages);observer.observe(canvas);observer.observe(document.querySelector('#inspector'));canvas.addEventListener('scroll',fit);renderInspector();fit();void editor.detectFusionPath();}catch(error){restore();dialog.remove();throw error;}
 };
 function renderPopSlots(fields,draft){
  const cleaned=DeckCore.cleanAction(draft).settings;
@@ -1022,7 +1025,7 @@ window.iconLabBindAction=(root,item,executeButton,host=null)=>{
  if(deviceKinds.has(item.type)&&(!deviceOnline||item.type==='gesture-test')){executeButton.dataset.blocked='true';executeButton.disabled=true;executeButton.title='D200X 실기 연결 후 실행 검증';notice.textContent='실기 연결 후 검증';}
  else executeButton.title='Ulanzi SDK 실행 이벤트를 통해 저장된 동작을 실행합니다';
 };
-window.iiUpdateSafe=()=>!popInline&&!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open]');
+window.iiUpdateSafe=()=>!popInline&&!inspectorSession?.dirty&&!busy&&!activeRuns.size&&!document.querySelector('dialog.ii-action-dialog[open],#ii-pop-knob-warning[open]');
 const doubleClickKey='deckforge-ii-editor-doubleclick-v1';
 window.IIEditorDoubleClick={
  get(){const v=localStorage.getItem(doubleClickKey);return ['properties','execute','none'].includes(v)?v:'properties';},
@@ -1096,25 +1099,29 @@ window.iconLabRunFusion=async(item,index,assertTarget=()=>{})=>{
 let popTriggerPending=false,popSelectionSerial=0,popSelection=null;
 window.IIPopTriggerIdle=()=>!popTriggerPending;
 // POP input is returned only to the trusted main callback for a native foreground check.
-const popExecutionTypes=new Set(['file-open','folder-shortcut','open-app','website','media','hotkey','text','fusion-command']);
+const popExecutionTypes=new Set(DeckCore.POP_SLOT_TYPES);
+ const popTriggerIndex=i=>i>=19?i-5:i;
+ const validPopTrigger=i=>Number.isInteger(i)&&(i>=0&&i<13||[14,15,19,20].includes(i));
+ const popRoot=i=>i<13?DeckCore.visibleActions(state)[i]:DeckCore.controlBinding(state,popTriggerIndex(i))?.[i>=19?'sideHold':'down'];
+ const popEnabled=(i,root)=>i>=14||pressEnabled(root,'single');
 window.IIPopTriggerSnapshot=index=>{
- if(!Number.isInteger(index)||index<0||index>=13||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
- const root=DeckCore.visibleActions(state)[index],token=window.D200XPageEntryToken?.();
- if(root?.type!=='pop-menu'||!pressEnabled(root,'single')||![1,2,3].includes(root.settings?.popKnob)||typeof token!=='string'||!token)return null;
+ if(!validPopTrigger(index)||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
+ const root=popRoot(index),token=window.D200XPageEntryToken?.();
+ if(root?.type!=='pop-menu'||!popEnabled(index,root)||![1,2,3].includes(root.settings?.popKnob)||typeof token!=='string'||!token)return null;
  const slots=DeckCore.cleanAction(root).settings.popSlots.map(item=>{if(!item)return null;const visual=popSlotVisual(item);return {title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:visual?.icon?.kind==='file'?visual.icon.value:null};});
  return {token,knob:root.settings.popKnob,slots};
 };
 window.IIPopDisplaySnapshot=async (index,appPath=null,verifiedFusion=false)=>{
  const initial=window.IIPopTriggerSnapshot(index);
  if(!initial)return null;
- const root=DeckCore.visibleActions(state)[index],signature=JSON.stringify(root);
+ const root=popRoot(index),signature=JSON.stringify(root);
  const {items,matched}=DeckCore.selectPopMenu(root,appPath,verifiedFusion);
  const slots=await Promise.all(items.map(async item=>item?{title:popSlotLabel(item),glyph:popGlyphs[item.type]||'•',image:await popSlotFrame(item)}:null));
  const current=window.IIPopTriggerSnapshot(index);
- if(!current||current.token!==initial.token||current.knob!==initial.knob||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature)return null;
+ if(!current||current.token!==initial.token||current.knob!==initial.knob||popRoot(index)!==root||JSON.stringify(root)!==signature)return null;
  const revision=++popSelectionSerial;
  popSelection={revision,index,token:current.token,knob:current.knob,root,signature,items,generation:physicalGeneration};
- return {...current,slots,revision,matched,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text')};
+ return {...current,slots,revision,matched,hasHotkey:items.some(item=>item?.type==='hotkey'),hasText:items.some(item=>item?.type==='text'),guardedSlots:items.map(item=>!!item&&['system-scroll','edit-history','system-zoom','clipboard-edit','window-state','window-monitor','brush-size','timeline-step','timeline-zoom'].includes(item.type))};
 };
 window.IIPopHotkeyResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 단축키 실행 완료':'POP 단축키 실행 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
 window.IIPopTextResult=(revision,ok)=>{if(revision===popSelectionSerial)status(ok===true?'POP 상용구 입력 완료':'POP 상용구 입력 실패 · 대상 창 또는 입력 상태를 확인하세요.');};
@@ -1123,17 +1130,17 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  const captured=popSelection;
  if(!captured||captured.revision!==revision||captured.index!==index||captured.token!==token||captured.knob!==knob||!Number.isInteger(selected)||selected<0||selected>=captured.items.length)return false;
  popSelection=null; // Consume exactly once, even on a rejected selection.
- const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&DeckCore.visibleActions(state)[index]===captured.root&&JSON.stringify(captured.root)===captured.signature&&pressEnabled(captured.root,'single');
+ const target=()=>deviceOnline&&captured.generation===physicalGeneration&&!inspectorSession?.dirty&&!popInline&&!window.D200XPageEntryPending?.()&&!window.D200XUnsavedWarning?.()&&window.D200XPageEntryToken?.()===token&&popRoot(index)===captured.root&&JSON.stringify(captured.root)===captured.signature&&popEnabled(index,captured.root);
  if(!window.iiUpdateSafe?.()||!target())return false;
  const action=captured.items[selected];
  if(!action)return false;
  if(!popExecutionTypes.has(action.type)){status('POP: 지원하지 않는 액션입니다.');return false;}
  const settings=clone(action.settings||{});
  for(const key of ['keyPressIcons','sdkStateIcons','stateTitles','keyBackgrounds','iconScales','iconPositions'])delete settings[key];
- const runKey=DeckCore.runtimeActionKey(state,index,'down'),controller=new AbortController();
+ const runKey=DeckCore.runtimeActionKey(state,popTriggerIndex(index),index>=19?'hold':'down'),controller=new AbortController();
  activeRuns.set(runKey,{controller,gate:null,physical:true});
  try{
-  const received=await window.deckBridge.labRun(index,action.type,settings);
+  const received=await window.deckBridge.labRun(popTriggerIndex(index),action.type,settings);
   if(controller.signal.aborted||!target()||received.type!==action.type)return false;
   if(action.type==='hotkey'){
    const outcome=DeckCore.planAction({...action,settings:received.settings},state.page,state.pages.length);
@@ -1158,7 +1165,16 @@ window.IIPopExecuteSelection=async(index,token,knob,revision,selected)=>{
  finally{activeRuns.delete(runKey);}
 };
 function invokePopTrigger(index,slot,physical,root){
- if(slot!=='single'||!pressEnabled(root,'single'))return true;
+ if(slot!=='single'||!popEnabled(index,root))return true;
+ if(![1,2,3].includes(root.settings?.popKnob)){
+  status('POP 메뉴 속성에서 노브를 지정하세요.');
+  if(!document.querySelector('#ii-pop-knob-warning[open]')){
+   const dialog=document.createElement('dialog');dialog.id='ii-pop-knob-warning';dialog.className='inspector-unsaved-dialog';
+   const title=document.createElement('strong');title.textContent='POP 메뉴 노브 미설정';
+   const message=document.createElement('p');message.textContent='POP 메뉴 속성에서 사용할 노브를 지정하고 저장한 후 다시 실행하세요.';
+   const footer=document.createElement('div');footer.className='inspector-unsaved-actions';footer.append(createInspectorCommand('확인',()=>dialog.close(),'primary'));dialog.append(title,message,footer);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();if(physical)void window.deckBridge.popKnobWarning().catch(error=>status(String(error.message||error)));
+  }return true;
+ }
  if(popTriggerPending){status('POP 호출 중입니다.');return true;}
  const target=window.IIPopTriggerSnapshot(index);
  if(!target){status('노브를 지정하고 변경 사항을 저장한 후 다시 시험하세요.');return true;}
@@ -1166,9 +1182,9 @@ function invokePopTrigger(index,slot,physical,root){
  popTriggerPending=true;
  void(async()=>{
   try{
-   const received=await window.deckBridge.labRun(index,'pop-menu',{popKnob:target.knob});
+   const received=await window.deckBridge.labRun(popTriggerIndex(index),'pop-menu',{popKnob:target.knob});
    const latest=window.IIPopTriggerSnapshot(index);
-   if(received.type!=='pop-menu'||received.settings?.popKnob!==target.knob||!latest||latest.token!==target.token||latest.knob!==target.knob||scope()!==initialScope||DeckCore.visibleActions(state)[index]!==root||JSON.stringify(root)!==signature||(physical&&generation!==physicalGeneration)||(!physical&&state.selected!==index))return;
+   if(received.type!=='pop-menu'||received.settings?.popKnob!==target.knob||!latest||latest.token!==target.token||latest.knob!==target.knob||scope()!==initialScope||popRoot(index)!==root||JSON.stringify(root)!==signature||(physical&&generation!==physicalGeneration)||(!physical&&state.selected!==popTriggerIndex(index)))return;
    const opened=await window.deckBridge.popTestOpen(index,target.knob,target.token);
    status(opened==='closed'?'POP 메뉴 닫기':opened?'POP 메뉴 호출 · 명령 선택':'POP 호출 불가 · 장치 상태를 확인하세요.');
   }catch(error){status('POP 호출 실패: '+String(error.message||error));}
@@ -1176,7 +1192,17 @@ function invokePopTrigger(index,slot,physical,root){
  })();
  return true;
 }
-window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false,githubMode='refresh')=>{
+window.IIPopInvokeSide=(index,gesture,root,physical)=>invokePopTrigger(gesture==='hold'?index+5:index,'single',physical,root);
+ window.IIPopOpenSideSettings=item=>{
+  if(popInline||inspectorSession?.dirty||!inspectorTargetCurrent(inspectorSession,item))return;
+  orderedMultiDialog(item,(draft,keepOpen=false)=>{
+   const editing=popInline;if(!editing||editing.item!==item||!inspectorTargetCurrent(editing.session,item))return false;
+   const previous=item.settings;item.settings=clone(draft.settings);editing.committing=true;persistInspectorChange();saveInspector();
+   if(inspectorSession?.dirty){item.settings=previous;persistInspectorChange();editing.committing=false;return false;}
+   editing.session=inspectorSession;editing.committing=false;if(!keepOpen)editing.close(false);render();return true;
+  },true);
+ };
+ window.iconLabRunAction=(index=state.selected,slot=activePressTab,fromPress=false,githubMode='refresh')=>{
  const physical=fromPress==='physical',initialScope=scope();
  const root=DeckCore.visibleActions(state)[index],item=pressIsOrdinary(root)?pressSlotAction(root,slot):root;
  if(root?.type==='pop-menu')return invokePopTrigger(index,slot,physical,root);

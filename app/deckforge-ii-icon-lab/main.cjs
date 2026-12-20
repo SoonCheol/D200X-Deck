@@ -274,7 +274,7 @@ async function output(p){
  return promise;
 }
 async function runSDK(slot,type,settings){
- if(!Number.isInteger(slot)||slot<0||slot>=13||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
+ if(!Number.isInteger(slot)||!(slot>=0&&slot<13||slot===14||slot===15)||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
  await startSDK();
  if(!sdkReady||!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
  const key=String(slot),id=uuid+'.'+type,context=sdk.encodeContext({uuid,key,actionid:id});
@@ -463,6 +463,7 @@ app.whenReady().then(async()=>{
  handler('settings-open-location',async kind=>{if(selfTest)return true;const shell=require('electron').shell;if(kind==='data'){const error=await shell.openPath(app.getPath('userData'));if(error)throw Error(error);return true;}if(kind==='builds'){await shell.openExternal('https://github.com/SoonCheol/D200X-Deck/actions/workflows/deckforge-ii-icon-lab.yml?query=branch%3Adeckforge-ii');return true;}throw Error('지원하지 않는 위치');});
  handler('output',output);
  handler('run',runSDK);
+  handler('pop-knob-warning',()=>{showEditor();return true;});
  handler('press',pressSDK);
  // Lazy construction: existing profiles without external actions retain the original path.
  const external=()=>{
@@ -743,7 +744,7 @@ app.whenReady().then(async()=>{
  win.on('focus',()=>popTest?.raise());win.on('always-on-top-changed',()=>popTest?.raise());
  ipcMain.handle('ii:pop-test-open',async(event,slot,knob,token)=>{
   checked(event);
-  if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||slot<0||slot>=13||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
+  if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||!(slot>=0&&slot<13||[14,15,19,20].includes(slot))||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
   const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
   // A repeat of the owner LCD key closes before capturing or replacing the selection snapshot.
   if(popTest.closeFromTrigger(slot,16+knob,token))return 'closed';
@@ -773,7 +774,7 @@ app.whenReady().then(async()=>{
    if(quitting||!win||win.isDestroyed()||win.webContents.isDestroyed()||!s.connected||s.paused||s.inputSuspended)return false;
    // App-specific actions activate only the frozen target. Abort if foreground changed or Windows denies activation.
    let activated=false;
-   if(current.matched===true){try{if(!await activateTarget(valid))return false;activated=true;}catch{return false;}}
+   if(current.matched===true||current.guardedSlots?.[selected]===true){try{if(!await activateTarget(valid))return false;activated=true;}catch{return false;}}
    const result=await win.webContents.executeJavaScript('window.IIPopExecuteSelection?.('+JSON.stringify(slot)+','+JSON.stringify(token)+','+JSON.stringify(knob)+','+JSON.stringify(current.revision)+','+JSON.stringify(selected)+')');
    if(result?.kind==='pop-fusion'){
     const report=ok=>{if(!quitting&&win&&!win.isDestroyed()&&!win.webContents.isDestroyed())void win.webContents.executeJavaScript('window.IIPopFusionResult?.('+JSON.stringify(current.revision)+','+ok+')').catch(()=>{});};
@@ -831,6 +832,10 @@ app.whenReady().then(async()=>{
    assert.equal(await run("window.deckBridge.popTestOpen(13,1,'ci-page')"),false);
    assert.equal(await run("window.deckBridge.popTestOpen(0,4,'ci-page')"),false);
    console.log('II_LCD_POP_REGISTRATION_OK: action ID, saved knob, no nesting, invalid slot and knob rejected');
+   const popWarning=await run(`(()=>{const old=state,session=inspectorSession,tab=activePressTab;try{state=clone(state);state.selected=0;activePressTab='single';inspectorSession=null;currentPage()[0]=DeckCore.createAction('pop-menu');window.iconLabRunAction(0,'single');const d=document.querySelector('#ii-pop-knob-warning[open]');const result=!!d&&d.textContent.includes('노브');d?.close();return result;}finally{state=old;inspectorSession=session;activePressTab=tab;}})()`);
+   assert.equal(popWarning,true);
+   const sidePop=await run(`(()=>{const s=DeckCore.migrateState(clone(state)),binding=DeckCore.controlBinding(s,14);binding.down=DeckCore.makeSideAction({navigation:'pop-menu'});binding.down.settings.popKnob=2;return DeckCore.sideActionConfig(binding,14).navigation==='pop-menu';})()`);assert.equal(sidePop,true);
+
    const slots=await run(`(()=>{const a=DeckCore.createAction('pop-menu'),key=DeckCore.createAction('hotkey');key.title='복사';key.settings.keys='Ctrl+C';key.pressActions={double:DeckCore.createAction('text')};a.settings.popSlots=[key,DeckCore.createAction('pop-menu'),DeckCore.createAction('multi'),null,null,null,null,DeckCore.createAction('file-open'),key];const saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(a)));const host=document.createElement('div');window.iconLabSpecialFields(host,saved);const list=host.querySelectorAll('[data-pop-slot]');const transfer=new DataTransfer();transfer.setData('application/x-d200x-action','text');list[3].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));saved.settings.popSlots[3].title='메모';return {len:saved.settings.popSlots.length,types:saved.settings.popSlots.map(x=>x?.type||null),key:saved.settings.popSlots[0].settings.keys,secondary:!!saved.settings.popSlots[0].pressActions,title:saved.settings.popSlots[3].title,buttons:list.length,old:DeckCore.cleanAction({type:'pop-menu',settings:{popKnob:1}}).settings.popSlots.every(x=>x===null)};})()`);
    assert.deepEqual(slots,{len:8,types:['hotkey',null,null,'text',null,null,null,'file-open'],key:'Ctrl+C',secondary:false,title:'메모',buttons:8,old:true});
    const moved=await run(`(()=>{const draft=DeckCore.createAction('pop-menu'),host=document.createElement('div');window.iconLabSpecialFields(host,draft);const drop=(n,id)=>{const data=new DataTransfer();data.setData('application/x-d200x-action',id);host.querySelector('[data-pop-slot="'+n+'"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));};drop(0,'hotkey');drop(2,'pop-menu');const data=new DataTransfer();host.querySelector('[data-pop-slot="0"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:data}));host.querySelector('[data-pop-slot="7"]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));return {moved:draft.settings.popSlots[7]?.type,source:draft.settings.popSlots[0],rejected:draft.settings.popSlots[2],selector:host.querySelector('#ii-pop-slot-type').tagName};})()`);
@@ -1758,7 +1763,7 @@ app.whenReady().then(async()=>{
   for(const id of ids){
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
    await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==="+JSON.stringify(id));
-   await run("document.querySelector('#ii-action-settings').click()");
+   if(id!=='pop-menu')await run("document.querySelector('#ii-action-settings').click()");
    await until("!!document.querySelector('dialog.ii-action-dialog')");
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .ii-action-title strong').textContent"),await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"] .action-caption').textContent"));
    assert.equal(await run("document.querySelector('dialog.ii-action-dialog[open] .sdk-state-preview')===null"),true);

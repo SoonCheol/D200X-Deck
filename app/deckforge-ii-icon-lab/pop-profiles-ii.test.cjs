@@ -110,3 +110,16 @@ test('migration prefers nonempty over empty but never silently overwrites distin
  b.settings.popFusion=clone(a.settings.popFusion);b.settings.popFusion.path='D:\\Other\\Fusion360.exe';
  const beforePath=clone(source);assert.throws(()=>C.migratePopProfiles(source),/실행 경로가 다릅니다/);assert.deepEqual(source,beforePath);
 });
+
+test('POP slots retain executable timer, screenshot and other standalone actions; unsupported nesting is rejected',()=>{
+ const a=C.createAction('pop-menu');a.settings.popSlots=[C.createAction('timer'),C.createAction('screenshot'),C.createAction('system-volume'),C.createAction('audio-play'),C.createAction('terminal'),C.createAction('multi'),C.createAction('pop-menu'),C.createAction('folder')];
+ a.settings.popSlots[0].settings.seconds=42;
+ const clean=C.cleanAction(clone(a));assert.deepEqual(clean.settings.popSlots.map(x=>x?.type||null),['timer','screenshot','system-volume','audio-play','terminal',null,null,null]);
+ assert.equal(clean.settings.popSlots[0].settings.seconds,42);assert.equal(C.planAction(clean.settings.popSlots[1],0,1).kind,'system-shortcut');
+ const side=C.makeSideAction({navigation:'pop-menu'});side.settings.popKnob=2;
+ const state=C.migrateState({pages:[[]]});C.controlBinding(state,14).down=side;C.controlBinding(state,15).sideHold=clone(side);
+ const saved=C.migrateState(clone(state));
+ assert.equal(C.sideActionConfig(C.controlBinding(saved,14),14).navigation,'pop-menu');
+ assert.equal(C.controlBinding(saved,14).down.settings.popKnob,2);
+ assert.equal(C.sideActionConfig(C.controlBinding(saved,15),15,'hold').navigation,'pop-menu');
+});

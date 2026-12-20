@@ -1,4 +1,5 @@
 # DeckForge II 현재 작업 상태
+- 2026-12-20: 0.3.190 POP 메뉴 별도 카테고리·클릭 속성편집, 측면 단추 누름/길게 누름 POP 등록, 노브 미설정 모달, 기존 순차 실행 지원 액션 POP 확장 및 미지원 비활성화, JSON 동일 이름 확인 후 기존 ID 유지 덮어쓰기. 자동 회귀 시험 추가; Windows CI 및 실기 결과 대기.
 - 2026-12-20: 0.3.187 사용자 승인 아이콘 배율 50~150%(기준 `a82e02a`): prepare-colors 슬라이더, view 렌더 배율, deck-core 저장 범위 통일. 100% 복원·1% 단위·±2 스냅·XY·기존 적용 제외 기능 유지. main CI 기존 독립 상태 및 DOM/Canvas 시험에 50/150 경계 추가. JS 구문 검사 통과, Windows #313 성공(`3e6d0ec`), SDK/패키지 양쪽 ICON_SCALE_II_OK(50/80/100/120/150) 확인, Beta EXE 게시. 실기 미검증.
 - 2026-12-20: 0.3.186 POP 슬롯 Windows 시작 메뉴 드래그 등록(기준 `e4d4714`). `action-lab.js`에서 기존 native-drop bridge와 inspectDroppedTarget 재사용, EXE/LNK/AppID→open-app·자동 제목/아이콘, 페이지/메뉴/취소 시 드래그 세션 해제, 비동기 대상 검증. LCD 드래그·Fusion 등록 경로·native helper 불변. `main.cjs`에 가상 hover/합성 native 결과/실 EXE 확인/취소 격리 CI 추가. JS 구문 검사 통과, Windows #312 성공(`fdf16c0`), SDK·편집기/패키지 각각 II_POP_NATIVE_DROP_OK 확인, Beta EXE 게시. 실제 사용자 시작 메뉴 OLE 드래그·실행 미검증.
 - 2026-12-20: 사용자 요청 빌드 기능 입증 0.3.185(`47c84df`): `device-policy-ii.cjs` 초 단위 설명 주석 한 줄 및 배포 중복 방지용 package.json 버전만 변경. 기능 무변경. Windows #311 성공, 0.3.185 Beta EXE 게시 확인. 실기 시험 불필요(기능 변경 없음), 기존 종료·절전 조사 보류 유지.
