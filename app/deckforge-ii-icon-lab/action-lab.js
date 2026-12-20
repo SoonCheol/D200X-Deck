@@ -289,7 +289,7 @@ window.iconLabRenderLibrary=()=>{
    const icon=document.createElement('span');icon.className='action-icon';icon.append(window.D200XPanelIcons.create(id));
    const name=document.createElement('span');name.className='action-caption';name.textContent=label;entry.append(icon,name);
    if(supported(id)){
-    entry.draggable=true;entry.title=label+' · 클릭하여 공용 설정 열기 또는 버튼으로 드래그';
+    entry.draggable=true;entry.title=label+(id==='pop-menu-call'?' · 클릭하여 공용 설정 열기 또는 버튼으로 드래그':' · 클릭 또는 버튼으로 드래그');
     entry.onclick=id==='pop-menu-call'?()=>window.IISharedPopMenuOpen?.():()=>window.iconLabAssignAction(id);
     entry.ondragstart=e=>{e.dataTransfer.setData('application/x-d200x-action',id);e.dataTransfer.effectAllowed='copy';};
    }else{
@@ -450,7 +450,12 @@ if(window.deckBridge?.labSelfTest)window.IIPopTestNativeDrop=async(index,path,ki
  await handlePopNativeDrop({id:session.id,type:'result',result:{index,candidate:{value:path,kind}}});return true;
 };
 // The native Fusion manager belongs to this exact POP draft, never an LCD action.
-window.IIPopFusionPanelActive=()=>!!popFusionOwner&&popInline===popFusionOwner&&window.IIPopInspectorActive()&&scope()===popFusionOwner.scope&&inspectorTargetCurrent(popFusionOwner.session,popFusionOwner.item);
+function popTargetCurrent(target){
+ return !!target&&scope()===target.scope&&(target.shared?target.owner===state&&!inspectorSession?.dirty:inspectorTargetCurrent(target.session,target.item));
+}
+window.IIPopSharedActive=()=>!!popInline?.shared&&window.IIPopInspectorActive();
+window.IIPopSharedTargetCurrent=()=>window.IIPopSharedActive()&&popTargetCurrent(popInline);
+window.IIPopFusionPanelActive=()=>!!popFusionOwner&&popInline===popFusionOwner&&window.IIPopInspectorActive()&&popTargetCurrent(popFusionOwner);
 window.IIPopFusionPanelOwnsDialog=node=>window.IIPopFusionPanelActive()&&node===popFusionOwner.dialog;
 window.IIPopFusionPanelClosed=()=>{const owner=popFusionOwner;popFusionOwner=null;owner?.editor.setFusionPanel(false);};
 window.IIPopFusionInsert=cmd=>window.IIPopFusionPanelActive()?popFusionOwner.editor.insertFusion(cmd):false;
@@ -471,11 +476,11 @@ window.IIPopGuardInspector=root=>{
  popInline.fit?.();
 };
 window.IIPopInlineValidate=()=>{
- if(popInline&&!popInline.committing&&(!popInline.dialog.open||scope()!==popInline.scope||!inspectorTargetCurrent(popInline.session,popInline.item)))popInline.close(false);
+ if(popInline&&!popInline.committing&&(!popInline.dialog.open||!popTargetCurrent(popInline)))popInline.close(false);
 };
-window.IIPopInlineOpen=(dialog,item)=>{
+window.IIPopInlineOpen=(dialog,item,shared=false)=>{
  const canvas=document.querySelector('#app>.work>.canvas'),device=canvas?.querySelector('.device-layout'),pages=canvas?.querySelector('.page-controls'),grid=device?.querySelector('#key-grid'),physical=device?.querySelector('#physical-controls'),editor=popEditors.get(dialog.querySelector('.fields'));
- if(!canvas||!device||!pages||!grid||!physical||!editor||popInline||!inspectorTargetCurrent(inspectorSession,item))throw Error('POP 속성 대상이 바뀌었습니다.');
+ if(!canvas||!device||!pages||!grid||!physical||!editor||popInline||(shared?inspectorEditing||inspectorSession?.dirty:!inspectorTargetCurrent(inspectorSession,item)))throw Error('POP 속성 대상이 바뀌었습니다.');
  const locked=[];
  const lock=node=>{if(!node)return;locked.push([node,node.inert]);node.inert=true;};
  // Preserve normal layout boxes and the lower inspector card geometry.
@@ -483,7 +488,7 @@ window.IIPopInlineOpen=(dialog,item)=>{
  lock(device);lock(pages);
  lock(document.querySelector('.library>.sidebar-header'));
  lock(document.querySelector('.library>.ai-launch-row'));
- const session={dialog,item,editor,session:inspectorSession,scope:scope(),close:null,committing:false,fit:null};
+ const session={dialog,item,editor,shared,owner:state,session:inspectorSession,scope:scope(),close:null,committing:false,fit:null};
  let extra=0;
  const fit=()=>{
   if(popInline!==session)return;
