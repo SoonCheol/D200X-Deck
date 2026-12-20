@@ -6,7 +6,7 @@ body{padding:0 10px 10px;background:#25252d;border-radius:10px;display:flex;flex
 /* Paint the frame over the entire window, including titlebar, without shrinking the key grid or intercepting input. */
 body::after{content:"";position:fixed;inset:0;border:3px solid #776587;border-radius:10px;z-index:2147483647;pointer-events:none;}
 #touch-grid{display:grid;grid-template-columns:repeat(5,var(--edge));grid-template-rows:repeat(3,var(--edge));gap:var(--gap);flex:0 0 auto}
-.deck-key{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;min-width:0;min-height:0;margin:0;padding:6px;border-radius:var(--radius);border:var(--border) solid #64646e;outline:none;overflow:hidden;background:#484851;color:#fff;text-align:center;box-shadow:0 2px 5px #0005;touch-action:none;-webkit-app-region:no-drag}
+.deck-key{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;min-width:0;min-height:0;margin:0;padding:0;border-radius:var(--radius);border:var(--border) solid #64646e;outline:none;overflow:hidden;background:#484851;color:#fff;text-align:center;box-shadow:0 2px 5px #0005;touch-action:none;-webkit-app-region:no-drag}
 /* Match the editor's rendered-image key: the bitmap already contains its icon and title. */
 .deck-key:has(> img){padding:0;gap:0}
 .deck-key.wide{grid-column:4/span 2}

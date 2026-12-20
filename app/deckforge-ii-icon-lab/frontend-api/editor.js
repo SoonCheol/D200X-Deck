@@ -7,7 +7,7 @@
  const held=new Map(),indicatorOwned=new Map(),physicalPressed=window.D200XPhysicalKeyPressed;
  window.D200XPhysicalKeyPressed=index=>Boolean(physicalPressed?.(index)||held.has(index));
  const scope=()=>JSON.stringify([state.profileId,state.page,state.folderPath||[],DeckCore.activeFolder(state)?.pageIndex||0,window.D200XPageStructureEpoch?.()||0,Boolean(inspectorSession?.dirty)]);
- const props=['display','position','top','right','bottom','left','width','height','min-width','max-width','max-height','box-sizing','background-color','border-radius','border-width','border-style','border-color','color','font-family','font-size','font-weight','font-style','line-height','text-align','text-decoration-line','white-space','overflow','overflow-wrap','text-overflow','object-fit','object-position','opacity','padding','margin','gap','flex-direction','flex-wrap','align-items','justify-content','align-self','flex','-webkit-text-stroke-width','-webkit-text-stroke-color','paint-order','clip-path','letter-spacing','z-index'];
+ const props=['display','position','top','right','bottom','left','width','height','min-width','max-width','max-height','box-sizing','background-color','border-radius','border-width','border-style','border-color','color','font-family','font-size','font-weight','font-style','line-height','text-align','text-decoration-line','white-space','overflow','overflow-wrap','text-overflow','object-fit','object-position','opacity','padding','margin','gap','flex-direction','flex-wrap','align-items','justify-content','align-self','flex','-webkit-text-stroke-width','-webkit-text-stroke-color','paint-order','clip-path','letter-spacing','z-index','transform','transform-origin','min-height'];
  const tags=new Set(['DIV','SPAN','STRONG','IMG','B','I']);
  const imagePattern=/^data:image\/(?:png|gif|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
  function visual(n){
@@ -22,6 +22,7 @@
    const effect=n.getAnimations()[0]?.effect;
    const duration=effect?.getTiming().duration;
    if(Number.isFinite(duration)&&duration>0){
+    delete out.style.transform;
     out.marquee={duration,frames:effect.getKeyframes().map(k=>({transform:k.transform,offset:k.offset})),repeat:n.dataset.repeat,gap:getComputedStyle(n,'::after').marginLeft||n.style.getPropertyValue('--ii-marquee-gap')};
    }
   }
