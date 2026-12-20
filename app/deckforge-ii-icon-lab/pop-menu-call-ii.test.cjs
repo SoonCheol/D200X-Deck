@@ -86,11 +86,12 @@ test('prepared shared POP routes through inline owner and preserves saved data o
   let commit, config, valid=true, saved=false;
   const ctx={state,DeckCore,inspectorEditing:false,inspectorSession:null,clone:structuredClone,
     document:{querySelector:()=>null},window:{IIPopInspectorActive:()=>false,IIPopSharedTargetCurrent:()=>valid},
-    persist:()=>saved,orderedMultiDialog:(draft,apply,basic,opts)=>{commit=apply;config=opts;assert(basic);assert.notEqual(draft.settings,state.popMenuCall);}};
+    persist:()=>{assert.equal(ctx.inspectorEditing,false);return saved;},orderedMultiDialog:(draft,apply,basic,opts)=>{commit=apply;config=opts;assert(basic);assert.notEqual(draft.settings,state.popMenuCall);}};
   vm.runInNewContext(source,ctx);
+  ctx.inspectorEditing=true; // Capture handler also runs on the shared settings/confirm button.
   assert(ctx.window.IISharedPopMenuOpen());assert.equal(config.sharedPop,true);
   const updated=DeckCore.createAction('pop-menu');updated.settings.popKnob=2;
   assert.equal(commit(updated),false);assert.equal(state.popMenuCall,original);
   saved=true;valid=false;assert.equal(commit(updated),false);assert.equal(state.popMenuCall,original);
-  valid=true;assert.equal(commit(updated),true);assert.equal(state.popMenuCall.popKnob,2);
+  valid=true;assert.equal(commit(updated),true);assert.equal(state.popMenuCall.popKnob,2);assert.equal(ctx.inspectorEditing,true);
 });

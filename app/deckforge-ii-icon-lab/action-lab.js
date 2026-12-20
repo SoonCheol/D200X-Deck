@@ -480,7 +480,7 @@ window.IIPopInlineValidate=()=>{
 };
 window.IIPopInlineOpen=(dialog,item,shared=false)=>{
  const canvas=document.querySelector('#app>.work>.canvas'),device=canvas?.querySelector('.device-layout'),pages=canvas?.querySelector('.page-controls'),grid=device?.querySelector('#key-grid'),physical=device?.querySelector('#physical-controls'),editor=popEditors.get(dialog.querySelector('.fields'));
- if(!canvas||!device||!pages||!grid||!physical||!editor||popInline||(shared?inspectorEditing||inspectorSession?.dirty:!inspectorTargetCurrent(inspectorSession,item)))throw Error('POP 속성 대상이 바뀌었습니다.');
+ if(!canvas||!device||!pages||!grid||!physical||!editor||popInline||(shared?inspectorSession?.dirty:!inspectorTargetCurrent(inspectorSession,item)))throw Error('POP 속성 대상이 바뀌었습니다.');
  const locked=[];
  const lock=node=>{if(!node)return;locked.push([node,node.inert]);node.inert=true;};
  // Preserve normal layout boxes and the lower inspector card geometry.

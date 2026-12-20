@@ -533,7 +533,9 @@ change('editor.js',s=>{
 });
 // POP-only target routing. Existing inspector DOM, geometry and visual controls are unchanged.
 change('editor.js',s=>{
- s=replace(s,"    orderedMultiDialog(draft,updated=>{\n      if(inspectorEditing||inspectorSession?.dirty){","    orderedMultiDialog(draft,updated=>{\n      if(!window.IIPopSharedTargetCurrent?.()||inspectorEditing||inspectorSession?.dirty){");
+ s=replace(s,"    orderedMultiDialog(draft,updated=>{\n      if(inspectorEditing||inspectorSession?.dirty){","    orderedMultiDialog(draft,updated=>{\n      if(!window.IIPopSharedTargetCurrent?.()||inspectorSession?.dirty){");
+ s=replace(s,"window.IISharedPopMenuOpen=()=>{\n  if(inspectorEditing||inspectorSession?.dirty){","window.IISharedPopMenuOpen=()=>{\n  if(inspectorSession?.dirty){");
+ s=replace(s,"      if(!persist()){state.popMenuCall=previous;return false;}\n      return true;","      // The inspector capture listener marks even the POP Confirm click as editing.\n      // The shared draft is not a button edit: perform the actual profile write.\n      const wasEditing=inspectorEditing;inspectorEditing=false;\n      try{if(!persist()){state.popMenuCall=previous;return false;}}finally{inspectorEditing=wasEditing;}\n      return true;");
  s=replace(s,"  const rootItem=state.selected===null?null:state.selected>=14?null:DeckCore.visibleActions(state)[state.selected];","  const rootItem=window.IIPopSharedActive?.()?null:state.selected===null?null:state.selected>=14?null:DeckCore.visibleActions(state)[state.selected];");
  s=replace(s,"  if(state.selected!==null&&state.selected>=14){\n    renderControlInspector();","  if(!window.IIPopSharedActive?.()&&state.selected!==null&&state.selected>=14){\n    renderControlInspector();");
  s=replace(s,"  if(state.selected===13&&wideDisplayAvailable()){renderWideInspector();return;}","  if(!window.IIPopSharedActive?.()&&state.selected===13&&wideDisplayAvailable()){renderWideInspector();return;}");

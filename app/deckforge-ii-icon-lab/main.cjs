@@ -1770,11 +1770,11 @@ app.whenReady().then(async()=>{
      const draft=hover.defaultPrevented&&handled&&item?.type==='open-app'&&state.popMenuCall.popSlots[3]===null;
      knob.value='2';knob.dispatchEvent(new Event('change',{bubbles:true}));
      [...d.querySelectorAll('.ii-pop-footer>button')].find(b=>b.textContent.trim()==='확인').click();
-     const committed=!d.open&&state.popMenuCall.popKnob===2&&state.popMenuCall.popSlots[3]?.type==='open-app';
+     const disk=window.deckBridge.readProfile?.();const committed=!d.open&&state.popMenuCall.popKnob===2&&state.popMenuCall.popSlots[3]?.type==='open-app'&&(!disk||disk.ok&&disk.state?.popMenuCall?.popSlots[3]?.type==='open-app');
      window.IIPopInlineValidate();
      currentPage()[0]=DeckCore.createAction('pop-menu-call');state.selected=0;activePressTab='single';inspectorSession=null;render();
      document.querySelector('#ii-action-settings').click();const again=document.querySelector('dialog.ii-pop-inline[open]');
-     const reopened=!!again&&again.querySelector('#ii-pop-knob')?.value==='2'&&again.querySelector('[data-pop-slot="3"]')?.classList.contains('ii-pop-slot-registered');
+     const reopened=!!again&&again!==d&&again.querySelector('#ii-pop-knob')?.value==='2'&&again.querySelector('[data-pop-slot="3"]')?.classList.contains('ii-pop-slot-registered');
      again?.close();window.IIPopInlineValidate();
      return {opened:true,chrome,draft,committed,reopened};
     }finally{document.querySelector('dialog.ii-pop-inline[open]')?.close();window.IIPopInlineValidate();state=saved;inspectorSession=null;activePressTab=tab;persist(false);render();}})()`);
