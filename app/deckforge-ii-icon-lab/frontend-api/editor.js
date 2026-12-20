@@ -54,7 +54,12 @@
   const locked=Boolean(inspectorSession?.dirty),canHome=state.page!==0||Boolean(state.folderPath?.length),nextMeta=JSON.stringify([token,page,count,locked,canHome,metrics]),keys=[];
   for(let i=0;i<14;i++){
    const b=grid.children[i],root=roots[i],enabled=!!root||i===13&&(!!folder||wideDisplayAvailable());
-   const nodes=enabled?[...b.children].filter(n=>n.matches('.ii-visual,.ii-wide-preview,.rendered-key-image,.glyph,.caption')).map(visual).filter(Boolean):[];
+   const nodes=enabled?[...b.children].filter(n=>n.matches('.ii-visual,.ii-wide-preview,.rendered-key-image,.glyph,.caption,.deck-key-press-number')).map(visual).filter(Boolean):[];
+   if(enabled&&(b.classList.contains('pin-shared')||b.classList.contains('pin-shadowed'))){
+    const css=getComputedStyle(b,'::after');
+    const style=Object.fromEntries(props.map(p=>[p,css.getPropertyValue(p)]).filter(([,v])=>v&&!v.includes('url(')));
+    nodes.push({tag:'span',style:{...style,filter:'grayscale(1)'},children:[{text:'📌'}]});
+   }
    const k={index:i,enabled,label:b.getAttribute('aria-label')||'',nodes};
    const sig=JSON.stringify(k);if(last[i]!==sig){last[i]=sig;keys.push(k);}
   }

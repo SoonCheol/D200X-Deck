@@ -13,6 +13,7 @@
   if(!tags.has(n.tag))return null;
   const el=document.createElement(n.tag);
   for(const [p,v] of Object.entries(n.style||{}))if(styles.has(p)&&typeof v==='string'&&!v.includes('url('))el.style.setProperty(p,v);
+  if(n.style?.filter==='grayscale(1)')el.style.filter='grayscale(1)';
   if(depth===0&&n.tag==='div'&&/^rgb\(8,\s*9,\s*12\)$/.test(n.style?.['background-color']||''))el.style.backgroundColor='#484851';
   if(n.tag==='img'){if(typeof n.src!=='string'||!imagePattern.test(n.src))return null;el.src=n.src;el.alt=String(n.alt||'');el.draggable=false;}
   else for(const c of n.children||[]){const node=create(c,depth+1);if(node)el.append(node);}
