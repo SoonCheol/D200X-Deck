@@ -1957,6 +1957,41 @@
     };
     return data;
   }
+  function importSingleProfile(state,payload,name){
+    if(!state||!Array.isArray(state.profileNames)||!Array.isArray(state.inactiveProfiles))
+      throw Error('현재 프로필 데이터를 확인할 수 없습니다.');
+    if(payload?.format!=='d200x-single-profile-v1'||!payload.profile||typeof payload.profile!=='object')
+      throw Error('지원하지 않는 프로필 JSON 형식입니다.');
+    if(!payload.snapshot||!Array.isArray(payload.snapshot.pages)||!payload.snapshot.controls||!Array.isArray(payload.snapshot.pinned))
+      throw Error('프로필 JSON의 페이지 또는 버튼 설정이 올바르지 않습니다.');
+    if(payload.snapshot.pages.length<1||payload.snapshot.pages.length>128||
+      payload.snapshot.pages.some(row=>!Array.isArray(row)||row.length>19))
+      throw Error('프로필 페이지 수 또는 버튼 데이터가 올바르지 않습니다.');
+    const label=templateName(name);
+    if(state.profileNames.length>=50)throw Error('프로필은 최대 50개입니다.');
+    if(state.profileNames.some(p=>sameName(p.name,label)))throw Error('같은 이름의 프로필이 이미 있습니다.');
+    const source=templateSnapshot(payload.snapshot);
+    const clean=cloneActionInstances(profileSnapshot(migrateState(source)));
+    const sourceProfile=payload.profile;
+    const appPath=typeof sourceProfile.appPath==='string'?sourceProfile.appPath:'';
+    if(appPath&&(appPath.length>1024||!/^([A-Za-z]:\\)/.test(appPath)||!appPath.toLowerCase().endsWith('.exe')))
+      throw Error('가져올 프로필의 연결 프로그램 경로가 올바르지 않습니다.');
+    const fusionScope=cleanFusionScope(sourceProfile.fusionScope);
+    if(sourceProfile.fusionScope&&!fusionScope)throw Error('가져올 프로필의 Fusion 연결 정보가 올바르지 않습니다.');
+    if(fusionScope&&state.profileNames.some(p=>p.fusionScope?.workspace===fusionScope.workspace&&
+      (p.fusionScope?.tab||'')===(fusionScope.tab||'')))
+      throw Error('같은 Fusion 작업영역 또는 탭에 이미 연결된 프로필이 있습니다.');
+    const id=createProfile(state,label);
+    if(!id)throw Error('새 프로필을 만들 수 없습니다.');
+    const record=state.profileNames.find(p=>p.id===id);
+    record.appPath=appPath;
+    record.smartEnabled=sourceProfile.smartEnabled===true;
+    if(fusionScope)record.fusionScope=fusionScope;
+    state.smartProfilesEnabled=state.profileNames.some(p=>p.smartEnabled);
+    const index=state.inactiveProfiles.findIndex(p=>p.id===id);
+    state.inactiveProfiles[index]={id,...clean,page:0,folderPath:[]};
+    return id;
+  }
   // Independent, local whole-profile snapshots. Reuse never activates a profile.
   const TEMPLATE_LIMIT=50;
   function templateName(value){
@@ -2346,5 +2381,5 @@
       url:action.settings?.url||'',mode:action.settings?.open||'default',browserPath:action.settings?.browserPath||''};
     return {kind:'unsupported',message:'이 동작의 실행 기능은 아직 구현되지 않았습니다.'};
   }
-  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,popProfileCatalog,createPopProfile,updatePopProfile,duplicatePopProfile,exportPopProfile,importPopProfile,assignPopProfiles,popProfileUseCount,deletePopProfile,materializePopProfileAction,selectLinkedPopMenu,migratePopProfiles,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
+  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,popProfileCatalog,createPopProfile,updatePopProfile,duplicatePopProfile,exportPopProfile,importPopProfile,assignPopProfiles,popProfileUseCount,deletePopProfile,materializePopProfileAction,selectLinkedPopMenu,migratePopProfiles,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,importSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
 });
