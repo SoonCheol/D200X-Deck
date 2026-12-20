@@ -1164,10 +1164,10 @@ app.whenReady().then(async()=>{
     const item=DeckCore.createAction('ha-toggle');item.icon={kind:'file',value:art.toDataURL('image/png')};item.title='A';page[i]=item;inspectorSession=null;activePressTab='single';renderInspector();
     const sliders=[...document.querySelectorAll('#inspector .ii-icon-scale')],buttons=[...document.querySelectorAll('#inspector .ii-icon-scale-value')];
     const originalValues=sliders.map(x=>x.value),ranges=sliders.map(x=>[x.min,x.max,x.step]),sameRow=sliders.every(x=>x.parentElement.contains(x.parentElement.querySelector('.key-background-toggle')));
-    for(const [n,v] of [[0,80],[1,120]]){sliders[n].value=String(v);sliders[n].dispatchEvent(new Event('input',{bubbles:true}));}
+    for(const [n,v] of [[0,50],[1,150]]){sliders[n].value=String(v);sliders[n].dispatchEvent(new Event('input',{bubbles:true}));}
     const stored=clone(item.settings.iconScales),saved=DeckCore.cleanAction(JSON.parse(JSON.stringify(item))).settings.iconScales;
     const states=[false,true].map(on=>window.iconLabHAVisual(item,on).iconScale);
-    const screen=[];const pixels=[];for(const v of [80,100,120]){
+    const screen=[];const pixels=[];for(const v of [50,80,100,120,150]){
      const sample={type:'website',title:'A',titleStyle:{...DeckCore.TITLE,align:'bottom'},icon:item.icon,iconScale:v};
      await window.iconLabPaint(host,sample,0,false);const img=host.querySelector('.ii-image'),label=host.querySelector('.ii-label');screen.push({height:img.getBoundingClientRect().height,bottom:parseFloat(getComputedStyle(label).bottom)});
      const png=await window.renderDeckKeyImage(sample,0,false),image=new Image();image.src='data:image/png;base64,'+png;await image.decode();const c=document.createElement('canvas');c.width=c.height=196;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);pixels.push([ctx.getImageData(30,10,1,1).data[1],ctx.getImageData(98,73,1,1).data[1],ctx.getImageData(30,146,1,1).data[1]]);
@@ -1175,11 +1175,11 @@ app.whenReady().then(async()=>{
     buttons[0].click();return {originalValues,ranges,sameRow,stored,saved,states,screen,pixels,reset:item.settings.iconScales.first,other:item.settings.iconScales.second,scroll:document.getElementById('inspector').scrollHeight-document.getElementById('inspector').clientHeight};
    }finally{host.remove();page[i]=original;inspectorSession=session;activePressTab=tab;renderInspector();}
   })()`);
-  assert.deepEqual(iconScaleAudit.originalValues,['100','100']);assert.deepEqual(iconScaleAudit.ranges,[['80','120','1'],['80','120','1']]);assert(iconScaleAudit.sameRow);
-  assert.deepEqual(iconScaleAudit.stored,{first:80,second:120});assert.deepEqual(iconScaleAudit.saved,iconScaleAudit.stored);assert.deepEqual(iconScaleAudit.states,[80,120]);
-  assert(iconScaleAudit.screen.every((v,i)=>Math.abs(v.height-146*[.8,1,1.2][i])<1&&Math.abs(v.bottom-5)<1),JSON.stringify(iconScaleAudit));
-  assert.deepEqual(iconScaleAudit.pixels,[[9,255,9],[255,255,9],[255,255,9]]);assert.equal(iconScaleAudit.reset,100);assert.equal(iconScaleAudit.other,120);assert(iconScaleAudit.scroll<=1,JSON.stringify(iconScaleAudit));
-  console.log('ICON_SCALE_II_OK: independent states, normalized settings, 80/100/120 DOM and Canvas, reset, existing row');
+  assert.deepEqual(iconScaleAudit.originalValues,['100','100']);assert.deepEqual(iconScaleAudit.ranges,[['50','150','1'],['50','150','1']]);assert(iconScaleAudit.sameRow);
+  assert.deepEqual(iconScaleAudit.stored,{first:50,second:150});assert.deepEqual(iconScaleAudit.saved,iconScaleAudit.stored);assert.deepEqual(iconScaleAudit.states,[50,150]);
+  assert(iconScaleAudit.screen.every((v,i)=>Math.abs(v.height-146*[.5,.8,1,1.2,1.5][i])<1&&Math.abs(v.bottom-5)<1),JSON.stringify(iconScaleAudit));
+  assert.deepEqual(iconScaleAudit.pixels,[[9,255,9],[9,255,9],[255,255,9],[255,255,9],[255,255,9]]);assert.equal(iconScaleAudit.reset,100);assert.equal(iconScaleAudit.other,150);assert(iconScaleAudit.scroll<=1,JSON.stringify(iconScaleAudit));
+  console.log('ICON_SCALE_II_OK: independent states, normalized settings, 50/80/100/120/150 DOM and Canvas, reset, existing row');
   const iconPositionAudit=await run(`(async()=>{
    const page=currentPage(),i=state.selected,original=page[i],session=inspectorSession,tab=activePressTab;
    const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:196px;height:196px;z-index:-1';document.body.append(host);

@@ -48,11 +48,11 @@ window.iiFusionArtworkLayout=item=>{
 };
 // Ordinary titled keys use a fixed 45px title band plus 5px bottom gap,
  // in the 196px logical image. Never shrink further for large/multiline titles.
- window.iiIconScalePercent=(item,key='default')=>{const v=item?.settings?.iconScales?.[key];return Number.isInteger(v)?Math.max(80,Math.min(120,v)):100;};
+ window.iiIconScalePercent=(item,key='default')=>{const v=item?.settings?.iconScales?.[key];return Number.isInteger(v)?Math.max(50,Math.min(150,v)):100;};
  window.iiIconScaleAllowed=(item,index)=>!!item&&Number.isInteger(index)&&index>=0&&index<13&&!['sd-plugin','wide-display','folder-back','press-empty'].includes(item.type)&&!String(item.type||'').startsWith('fusion')&&!item.settings?.runtime&&!item.fusionCommandArtwork&&!item.marqueeDiagnostic;
  window.iiIconPosition=(item,key='default')=>{const p=item?.settings?.iconPositions?.[key];const axis=(n,limit)=>Number.isInteger(n)?Math.max(-limit,Math.min(limit,n)):0;return {x:axis(p?.x,98),y:axis(p?.y,123)};};
  window.iiIconRenderPosition=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return {x:0,y:0};const p=item.iconPosition||window.iiIconPosition(item);const axis=n=>Number.isInteger(n)?n:0;const base=window.iiIconTitleLayout(item,index)?.centerY||98;return {x:Math.max(-98,Math.min(98,axis(p.x))),y:Math.max(-base,Math.min(196-base,axis(p.y)))};};
- window.iiIconScaleFactor=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return 1;const value=item.iconScale;return (Number.isInteger(value)?Math.max(80,Math.min(120,value)):window.iiIconScalePercent(item))/100;};
+ window.iiIconScaleFactor=(item,index)=>{if(!window.iiIconScaleAllowed(item,index))return 1;const value=item.iconScale;return (Number.isInteger(value)?Math.max(50,Math.min(150,value)):window.iiIconScalePercent(item))/100;};
  const titleKeyLayout=Object.freeze({edge:196,band:45,bottom:5,topInset:4});
  window.iiTitleKeyLayout=titleKeyLayout;
  window.iiIconTitleLayout=(item,index)=>{

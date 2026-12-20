@@ -21,8 +21,8 @@ function iiRangeCenterSnap(input,center,radius){
 }
 function iiIconScaleControls(item,key){
   const slider=document.createElement('input'),percent=document.createElement('button');
-  slider.type='range';slider.className='ii-icon-scale';slider.min='80';slider.max='120';slider.step='1';
-  slider.title='80–120%';slider.setAttribute('aria-label','아이콘 배율');
+  slider.type='range';slider.className='ii-icon-scale';slider.min='50';slider.max='150';slider.step='1';
+  slider.title='50–150%';slider.setAttribute('aria-label','아이콘 배율');
   percent.type='button';percent.className='ii-icon-scale-value';percent.title='100% 복원';percent.setAttribute('aria-label','아이콘 배율 100% 복원');
   const refresh=()=>{slider.value=String(window.iiIconScalePercent(item,key));percent.textContent=slider.value+'%';};
   const save=value=>{if(!item||!isCurrentInspectorAction(item))return;item.settings??={};item.settings.iconScales??={};item.settings.iconScales[key]=value;refresh();persistInspectorChange();renderGrid();refreshTitlePreview(item);};

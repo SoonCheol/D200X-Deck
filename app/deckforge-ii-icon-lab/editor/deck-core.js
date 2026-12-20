@@ -884,7 +884,7 @@
     }
     if(base.settings.iconScales!==undefined){
       const raw=base.settings.iconScales,cleaned={};
-      for(const key of ['default','first','second'])if(Number.isInteger(raw?.[key]))cleaned[key]=Math.max(80,Math.min(120,raw[key]));
+      for(const key of ['default','first','second'])if(Number.isInteger(raw?.[key]))cleaned[key]=Math.max(50,Math.min(150,raw[key]));
       base.settings.iconScales=cleaned;
     }
     if(base.settings.keyBackgrounds!==undefined){
