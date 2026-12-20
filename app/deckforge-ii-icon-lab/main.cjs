@@ -1756,32 +1756,6 @@ app.whenReady().then(async()=>{
   let inspectedControls=0;
   const ids=await run("Array.from(document.querySelectorAll('.ii-library-action:not(:disabled)'),x=>x.dataset.actionId).filter(id=>id!=='fusion-command')");
   for(const id of ids){
-   if(id==='pop-menu-call'){
-    const sharedPop=await run(`(async()=>{const saved=clone(state),tab=activePressTab,appPath=${JSON.stringify(process.execPath)};try{
-     state.selected=null;inspectorSession=null;state.popMenuCall=DeckCore.createAction('pop-menu').settings;render();
-     document.querySelector('[data-action-id=pop-menu-call]').click();
-     const d=document.querySelector('dialog.ii-pop-inline[open]');
-     if(!d)return {opened:false};
-     const slot=d.querySelector('[data-pop-slot="3"]'),menu=d.querySelector('#ii-pop-app-menu'),knob=d.querySelector('#ii-pop-knob');
-     const chrome=!!(slot&&menu&&knob&&d.querySelector('#ii-pop-fusion-manager'));
-     if(!chrome)return {opened:true,chrome:false};
-     const hover=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:new DataTransfer()});slot.dispatchEvent(hover);
-     const handled=await window.IIPopTestNativeDrop(3,appPath),item=window.IIPopInspectorItem();
-     const draft=hover.defaultPrevented&&handled&&item?.type==='open-app'&&state.popMenuCall.popSlots[3]===null;
-     knob.value='2';knob.dispatchEvent(new Event('change',{bubbles:true}));
-     [...d.querySelectorAll('.ii-pop-footer>button')].find(b=>b.textContent.trim()==='확인').click();
-     const disk=window.deckBridge.readProfile?.();const committed=!d.open&&state.popMenuCall.popKnob===2&&state.popMenuCall.popSlots[3]?.type==='open-app'&&(!disk||disk.ok&&disk.state?.popMenuCall?.popSlots[3]?.type==='open-app');
-     window.IIPopInlineValidate();
-     currentPage()[0]=DeckCore.createAction('pop-menu-call');state.selected=0;activePressTab='single';inspectorSession=null;render();
-     document.querySelector('#ii-action-settings').click();const again=document.querySelector('dialog.ii-pop-inline[open]');
-     const reopened=!!again&&again!==d&&again.querySelector('#ii-pop-knob')?.value==='2'&&again.querySelector('[data-pop-slot="3"]')?.classList.contains('ii-pop-slot-registered');
-     again?.close();window.IIPopInlineValidate();
-     return {opened:true,chrome,draft,committed,reopened};
-    }finally{document.querySelector('dialog.ii-pop-inline[open]')?.close();window.IIPopInlineValidate();state=saved;inspectorSession=null;activePressTab=tab;persist(false);render();}})()`);
-    assert.deepEqual(sharedPop,{opened:true,chrome:true,draft:true,committed:true,reopened:true});
-    console.log('II_SHARED_POP_CALL_OK: panel with no selection, inline controls, native drop, shared save and button reopen');
-    continue;
-   }
    await run("document.querySelector('[data-action-id="+JSON.stringify(id)+"]').click()");
    await until("document.querySelector('.ii-action-controls strong')?.dataset.actionType==="+JSON.stringify(id));
    await run("document.querySelector('#ii-action-settings').click()");

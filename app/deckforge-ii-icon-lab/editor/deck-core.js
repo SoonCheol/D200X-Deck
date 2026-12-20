@@ -268,7 +268,7 @@
   // New D200X actions stay separate from the original 24.
   const D200X_ACTION_IDS=['system-volume','system-mute','system-scroll','edit-history','window-switch','desktop-switch','device-brightness','system-zoom',
     'screenshot','clipboard-edit','window-state','window-monitor','explorer-open',
-    'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test','pop-menu','pop-menu-call'];
+    'brush-size','timeline-step','timeline-zoom','file-open','folder-shortcut','terminal','terminal-admin','gesture-test','pop-menu'];
   const PLUGIN_ACTION_IDS=['ha-toggle','ha-temp-humidity','sd-plugin'];
   const POP_SLOT_TYPES=Object.freeze(['hotkey','file-open','folder-shortcut','open-app','website','text','media','fusion-command']);
   const DEFAULTS={
@@ -278,7 +278,6 @@
     multi:{},'multi-switch':{activeState:0},random:{},logic:{},
     'gesture-test':{single:'hotkey',double:'open-app',hold:'folder-shortcut',logEnabled:true},
     'press-empty':{},'pop-menu':{popKnob:0,popSlots:Array(8).fill(null),popPages:[],popMode:'foreground',popApps:[],popFusion:{path:'',slots:Array(8).fill(null),pages:[]}},
-    'pop-menu-call':{},
     website:{url:'',open:'default',browserPath:''},'hotkey-switch':{first:'',second:''},
     hotkey:{keys:'',source:'preset'},open:{path:'',args:''},
     'open-app':{app:'',args:'',hold:'close',foreground:true,preventDuplicate:true},close:{path:'',force:false},
@@ -834,7 +833,7 @@
     }
     // An absent pressActions value preserves legacy immediate and native hold actions.
     if(value.pressActions&&typeof value.pressActions==='object'&&!Array.isArray(value.pressActions)&&
-      !['virtual','gesture-test','multi','multi-switch','random','logic','sd-plugin','pop-menu','pop-menu-call'].includes(value.type)){
+      !['virtual','gesture-test','multi','multi-switch','random','logic','sd-plugin','pop-menu'].includes(value.type)){
       const bindings={double:null,hold:null};
       for(const slot of ['double','hold']){
         const candidate=value.pressActions[slot];
@@ -852,8 +851,8 @@
       !['virtual','gesture-test','multi','multi-switch','random','logic','sd-plugin','indicator','folder'].includes(value.type)){
       const enabled=value.pressMeta.enabled||{};
       base.pressMeta={
-        enabled:{single:enabled.single!==false,double:!['pop-menu','pop-menu-call'].includes(value.type)&&enabled.double!==false,hold:!['pop-menu','pop-menu-call'].includes(value.type)&&enabled.hold!==false},
-        representative:!['pop-menu','pop-menu-call'].includes(value.type)&&['single','double','hold'].includes(value.pressMeta.representative)
+        enabled:{single:enabled.single!==false,double:value.type!=='pop-menu'&&enabled.double!==false,hold:value.type!=='pop-menu'&&enabled.hold!==false},
+        representative:value.type!=='pop-menu'&&['single','double','hold'].includes(value.pressMeta.representative)
           ?value.pressMeta.representative:'single'
       };
     }
@@ -1828,8 +1827,7 @@
   }
 
   function migrateState(value){
-    const state={pages:[blankPage()],page:0,selected:null,controls:emptyControls(1),folderPath:[],pinned:Array.from({length:14},()=>null),wideDisplay:cleanWideDisplay(value?.wideDisplay),
-      popMenuCall:cleanAction({type:'pop-menu',settings:value?.popMenuCall}).settings};
+    const state={pages:[blankPage()],page:0,selected:null,controls:emptyControls(1),folderPath:[],pinned:Array.from({length:14},()=>null),wideDisplay:cleanWideDisplay(value?.wideDisplay)};
     // Legacy single-profile storage gains metadata but never loses its pages.
     if(!value||typeof value!=='object'||!Array.isArray(value.pages)||!value.pages.length){
       initProfiles(state,value);return normalizeInstanceIds(state);
@@ -2263,7 +2261,6 @@
     if(action.type==='profile')return {kind:'profile',profile:action.settings?.profile||'next'};
     if(action.type==='gesture-test')return {kind:'gesture-test'};
     if(action.type==='pop-menu')return {kind:'pop-menu',knob:[1,2,3].includes(action.settings?.popKnob)?action.settings.popKnob:0};
-    if(action.type==='pop-menu-call')return {kind:'pop-menu',knob:0};
     if(action.type==='multi')return {kind:'composite',type:'multi'};
     if(action.type==='multi-switch')return {kind:'composite',type:'multi-switch'};
     if(action.type==='random')return {kind:'composite',type:'random'};

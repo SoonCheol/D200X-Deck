@@ -437,7 +437,7 @@ change('editor.js',s=>{
  s=replace(s,"  host.append(grid);\n  attachPressPreviewBadges(root,inspector);","  host.append(grid);\n  if(!ordinary){inspector.querySelector(':scope > .action-layout-toolbar')?.prepend(host);return;}\n  attachPressPreviewBadges(root,inspector);");
  s=replace(s,"  renderFixedIndicatorBindings(fields);","  // Fixed indicator gestures use the common press tile renderer.");
  s=replace(s,"  previewButton.addEventListener('click',()=>runActionPreview('down'));","  previewButton.addEventListener('click',()=>runActionPreview(item.type==='indicator'?activePressTab:'down'));");
- s=replace(s,"  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();\n  if(draft.type==='audio-play')","  dialog.addEventListener('close',()=>{dialog.remove();opts?.onClose?.();},{once:true});if(basic&&step.type==='pop-menu')window.IIPopInlineOpen(dialog,step,!!opts?.sharedPop);else dialog.showModal();\n  if(draft.type==='audio-play')");
+ s=replace(s,"  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();\n  if(draft.type==='audio-play')","  dialog.addEventListener('close',()=>{dialog.remove();opts?.onClose?.();},{once:true});if(basic&&step.type==='pop-menu')window.IIPopInlineOpen(dialog,step);else dialog.showModal();\n  if(draft.type==='audio-play')");
  s=replace(s,"    if(!held){useRow.classList.add('knob-reserved-row');use.disabled=true;}\n    useRow.setAttribute('aria-hidden',String(!held));","    if(!held||externalKnob){useRow.classList.add('knob-reserved-row');use.disabled=true;}\n    useRow.setAttribute('aria-disabled',String(use.disabled));");
  s=replace(s,"  scope.addEventListener('change',()=>{DeckCore.changeControlScope(state,index,scope.value);persist();render();});","  scope.addEventListener('change',()=>{if(externalKnob&&inspectorSession?.dirty){scope.value=state.controls.scopes[offset];return;}const old=clone(state.controls);DeckCore.changeControlScope(state,index,scope.value);if(!persist())state.controls=old;render();});");
  s=replace(s,"    mode.disabled=heldDisabled;","    mode.disabled=heldDisabled||externalKnob;");
@@ -499,9 +499,9 @@ change('editor.js',s=>{
 });
 // LCD POP: preserve common gesture tiles; disable only the two unsupported POP slots.
 change('editor.js',s=>{
- s=replace(s,"if(!root||(root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;","if(!root||(root.type==='pop-menu'||root.type==='pop-menu-call'||root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;");
- s=replace(s,"if(rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';","if(rootItem?.type==='pop-menu'||rootItem?.type==='pop-menu-call'||rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';");
- s=replace(s,"haLocked=iiHaSingleGesture(root)&&slot!=='single';","haLocked=iiHaSingleGesture(root)&&slot!=='single',popLocked=['pop-menu','pop-menu-call'].includes(root.type)&&slot!=='single';");
+ s=replace(s,"if(!root||(root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;","if(!root||(root.type==='pop-menu'||root.type==='github-multi'||iiHaSingleGesture(root))&&slot!=='single')return null;");
+ s=replace(s,"if(rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';","if(rootItem?.type==='pop-menu'||rootItem?.type==='github-multi'||iiHaSingleGesture(rootItem))activePressTab='single';");
+ s=replace(s,"haLocked=iiHaSingleGesture(root)&&slot!=='single';","haLocked=iiHaSingleGesture(root)&&slot!=='single',popLocked=root.type==='pop-menu'&&slot!=='single';");
  s=replace(s,"choose.disabled=locked||multiLocked||haLocked;","choose.disabled=locked||multiLocked||haLocked||popLocked;");
  s=replace(s,"if(!locked&&!multiLocked&&!haLocked)bindPressTabSelection","if(!locked&&!multiLocked&&!haLocked&&!popLocked)bindPressTabSelection");
  s=replace(s,"check.disabled=!ordinary||!action||multiLocked||haLocked;","check.disabled=!ordinary||!action||multiLocked||haLocked||popLocked;");
@@ -533,13 +533,6 @@ change('editor.js',s=>{
 });
 // POP-only target routing. Existing inspector DOM, geometry and visual controls are unchanged.
 change('editor.js',s=>{
- s=replace(s,"    orderedMultiDialog(draft,updated=>{\n      if(inspectorEditing||inspectorSession?.dirty){","    orderedMultiDialog(draft,updated=>{\n      if(!window.IIPopSharedTargetCurrent?.()||inspectorSession?.dirty){");
- s=replace(s,"window.IISharedPopMenuOpen=()=>{\n  if(inspectorEditing||inspectorSession?.dirty){","window.IISharedPopMenuOpen=()=>{\n  if(inspectorSession?.dirty){");
- s=replace(s,"      if(!persist()){state.popMenuCall=previous;return false;}\n      return true;","      // The inspector capture listener marks even the POP Confirm click as editing.\n      // The shared draft is not a button edit: perform the actual profile write.\n      const wasEditing=inspectorEditing;inspectorEditing=false;\n      try{if(!persist()){state.popMenuCall=previous;return false;}}finally{inspectorEditing=wasEditing;}\n      return true;");
- s=replace(s,"  const rootItem=state.selected===null?null:state.selected>=14?null:DeckCore.visibleActions(state)[state.selected];","  const rootItem=window.IIPopSharedActive?.()?null:state.selected===null?null:state.selected>=14?null:DeckCore.visibleActions(state)[state.selected];");
- s=replace(s,"  if(state.selected!==null&&state.selected>=14){\n    renderControlInspector();","  if(!window.IIPopSharedActive?.()&&state.selected!==null&&state.selected>=14){\n    renderControlInspector();");
- s=replace(s,"  if(state.selected===13&&wideDisplayAvailable()){renderWideInspector();return;}","  if(!window.IIPopSharedActive?.()&&state.selected===13&&wideDisplayAvailable()){renderWideInspector();return;}");
- s=replace(s,"    if(inspectorSession?.dirty)appendInspectorSaveBar(root);return;","    if(inspectorSession?.dirty)appendInspectorSaveBar(root);window.IIPopGuardInspector?.(root);return;");
  s=replace(s,"  footer.append(createInspectorCommand('확인',()=>{\n    if(!validateOrderedActionDraft(draft))return;\n    apply(draft);dialog.close();\n  }));","  if(basic&&step.type==='pop-menu')footer.append(createInspectorCommand('적용',()=>{if(validateOrderedActionDraft(draft))apply(draft,true);}));\n  footer.append(createInspectorCommand('확인',()=>{\n    if(!validateOrderedActionDraft(draft))return;\n    if(basic&&step.type==='pop-menu'){if(apply(draft,false)===false)return;}else apply(draft);\n    dialog.close();\n  }));");
  s=replace(s,"function refreshTitlePreview(item){","function refreshTitlePreview(item){\n  if(window.IIPopInspectorActive?.()){void refreshSelectedVisual();void refreshStateTitleCards(item);return;}");
  s=replace(s,"function renderInspector(){","function renderInspector(){\n  window.IIPopInlineValidate?.();");
