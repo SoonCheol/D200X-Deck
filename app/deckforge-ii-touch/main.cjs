@@ -6,7 +6,7 @@ app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Touch'));
 app.setAppUserModelId('net.homedisk.deckforge.ii.touch');
 const selfTest=process.argv.includes('--self-test');
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-touch-test-')));
-let win=null,tray=null,connection=null,quitting=false,ready=false,shown=false,alwaysOnTop=false,launchAtLogin=false,lastFrame=null;
+let win=null,tray=null,trayMenu=null,connection=null,quitting=false,ready=false,shown=false,alwaysOnTop=false,launchAtLogin=false,lastFrame=null;
 let updateTimer=null,updateAbort=null,updateBusy=false,updateInstalling=false,updateReady=null,updateLabel='업데이트 확인',updateNotified=null;
 function updateMenuItems(){return [
  {label:updateLabel,enabled:!updateBusy&&!updateInstalling,click:()=>void checkUpdate(true)},
@@ -69,7 +69,8 @@ function setAlwaysOnTop(value){
 }
 function updateTrayMenu(){
  if(quitting||!tray||tray.isDestroyed())return;
- tray.setContextMenu(Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{label:'Windows 시작 시 실행',type:'checkbox',checked:launchAtLogin,click:item=>setLaunchAtLogin(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]));
+ trayMenu=Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{label:'Windows 시작 시 실행',type:'checkbox',checked:launchAtLogin,click:item=>setLaunchAtLogin(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]);
+ tray.setContextMenu(trayMenu);
 }
 function stopConnection(){const current=connection;connection=null;current?.stop();}
 
@@ -168,7 +169,7 @@ else{
    assert.equal(chrome.pinInTitle,true);assert.equal(chrome.navInFooter,true);assert.deepEqual(chrome.navOrder,['home','prev','page','next']);assert.equal(chrome.titleAbove,true);assert.equal(chrome.footerBelow,true);assert.equal(chrome.footerFits,true);assert.equal(chrome.edge,80);assert.equal(chrome.color,'rgb(72, 72, 81)');assert.equal(chrome.navCentered,true);assert.equal(chrome.drag,'drag');assert.equal(chrome.frameWidth,'3px');assert.equal(chrome.frameColor,'rgb(119, 101, 135)');assert.equal(chrome.framePointer,'none');
    console.log('TOUCH_CHROME_LAYOUT_OK: draggable title, original key size, light gray base, centered footer');
    assert.equal(win.isAlwaysOnTop(),false);
-   const startupItem=tray.getContextMenu().items.find(item=>item.label==='Windows 시작 시 실행');
+   const startupItem=trayMenu.items.find(item=>item.label==='Windows 시작 시 실행');
    assert(startupItem&&startupItem.type==='checkbox','Windows startup toggle missing from tray menu');
    console.log('TOUCH_STARTUP_MENU_OK: Windows login launch toggle is available');
    const until=async predicate=>{for(let i=0;i<60;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,50));}throw Error('Touch window test timeout');};
