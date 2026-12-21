@@ -1,4 +1,5 @@
 # DeckForge II 현재 작업 상태
+- 2026-12-21: Touch 0.1.11: 트레이 메뉴에 `Windows 시작 시 실행` 체크 옵션 추가. Electron 로그인 항목 설정으로 현재 등록 상태를 읽고 사용자 선택에 따라 Windows 로그인 자동 실행을 등록/해제. Touch 본체·기존 메뉴/기능 유지. Windows Actions 빌드 및 패키지 자체시험 대기.
 - 2026-12-21: Touch 0.1.10 / II 0.3.194(기준 6a51b4d): 편집기 API 및 Touch의 transform/transform-origin/min-height 전달·적용, 마퀴 동적 transform 제외, 실제 편집기처럼 키 padding 0. 기존 색·동작·홈·배지 유지. API 회귀 및 Touch 모의 적용·구문 통과. Chromium 실행 바이너리 없음→화면 비교 미검증. 양쪽 Windows 빌드 대기.
 - 2026-12-20: Touch 0.1.9 / II 0.3.193 (기준 7d5b9e6): `frontend-api/editor.js` 숫자 배지·고정 핀(겹침 불투명도) 노드 전달, `touch.js` 회색 필터, 양쪽 package 버전만 수정(4def27e). 본체 #332 기존 모의 DOM classList 누락으로 실패→server.test.cjs fixture 보완·배지 회귀 추가(7c726f0). 로컬 Node 12/12, 구문·모의 전달/표시/삭제 통과. Touch #12 EXE·Beta 게시 성공. 본체 #333 SDK·패키지 실행 검증 통과, 설치본 자체시험 렌더러 스크립트 오류로 실패(게시 안 됨). 12-21 #333 동일 SHA 재실행 요청 성공, 재실행 성공. 다른 동작 및 UI 유지, 실기 미검증.
 - 2026-12-20: Touch 0.1.7 / II 0.3.192 (기준 9ca2db6): 홈 버튼→최상위 1페이지, 기존 applySideNavigation 재사용, 구 API/미저장 잠금 차단, 기타 UI·기능 유지. Node 11/11 및 구문 검사 통과. 커밋 8c0fbb0, Windows Touch #8·II #331 성공, 양쪽 Beta EXE 게시. 실기 미검증.
