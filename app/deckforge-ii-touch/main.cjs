@@ -6,7 +6,7 @@ app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Touch'));
 app.setAppUserModelId('net.homedisk.deckforge.ii.touch');
 const selfTest=process.argv.includes('--self-test');
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-touch-test-')));
-let win=null,tray=null,connection=null,quitting=false,ready=false,shown=false,alwaysOnTop=false,lastFrame=null;
+let win=null,tray=null,connection=null,quitting=false,ready=false,shown=false,alwaysOnTop=false,launchAtLogin=false,lastFrame=null;
 let updateTimer=null,updateAbort=null,updateBusy=false,updateInstalling=false,updateReady=null,updateLabel='업데이트 확인',updateNotified=null;
 function updateMenuItems(){return [
  {label:updateLabel,enabled:!updateBusy&&!updateInstalling,click:()=>void checkUpdate(true)},
@@ -46,6 +46,21 @@ function startUpdates(){if(selfTest||!app.isPackaged)return;void checkUpdate();u
 const positionFile=()=>path.join(app.getPath('userData'),'position.json');
 const preferenceFile=()=>path.join(app.getPath('userData'),'window.json');
 function readPreference(){try{alwaysOnTop=JSON.parse(fs.readFileSync(preferenceFile(),'utf8')).alwaysOnTop===true;}catch{alwaysOnTop=false;}}
+function readLaunchAtLogin(){
+ try{launchAtLogin=process.platform==='win32'&&app.getLoginItemSettings({path:process.execPath,args:[]}).openAtLogin===true;}
+ catch{launchAtLogin=false;}
+}
+function setLaunchAtLogin(value){
+ if(quitting||process.platform!=='win32')return;
+ try{
+  app.setLoginItemSettings({openAtLogin:value===true,path:process.execPath,args:[]});
+  readLaunchAtLogin();
+ }catch(error){
+  readLaunchAtLogin();
+  updateMessage('Windows 시작 프로그램 설정 실패: '+String(error.message||error));
+ }
+ updateTrayMenu();
+}
 function setAlwaysOnTop(value){
  if(quitting||!win||win.isDestroyed())return;
  alwaysOnTop=value===true;win.setAlwaysOnTop(alwaysOnTop);
@@ -54,7 +69,7 @@ function setAlwaysOnTop(value){
 }
 function updateTrayMenu(){
  if(quitting||!tray||tray.isDestroyed())return;
- tray.setContextMenu(Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]));
+ tray.setContextMenu(Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{label:'Windows 시작 시 실행',type:'checkbox',checked:launchAtLogin,click:item=>setLaunchAtLogin(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]));
 }
 function stopConnection(){const current=connection;connection=null;current?.stop();}
 
@@ -125,7 +140,7 @@ else{
  app.whenReady().then(async()=>{
   const icon=nativeImage.createFromPath(path.join(__dirname,'app.png')),trayIcon=nativeImage.createFromPath(path.join(__dirname,'tray.png'));
   if(icon.isEmpty()||trayIcon.isEmpty())throw Error('Touch icon missing');
-  readPreference();
+  readPreference();readLaunchAtLogin();
   const width=464,height=374;
   win=new BrowserWindow({...initialPosition(width,height),width,height,useContentSize:true,title:'DeckForge II Touch '+app.getVersion()+' Beta',icon,frame:false,focusable:true,alwaysOnTop,skipTaskbar:false,minimizable:true,resizable:true,maximizable:true,fullscreenable:false,show:false,backgroundColor:'#25252d',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   // Windows exposes the nonactivating window on the taskbar via APPWINDOW.
@@ -153,6 +168,9 @@ else{
    assert.equal(chrome.pinInTitle,true);assert.equal(chrome.navInFooter,true);assert.deepEqual(chrome.navOrder,['home','prev','page','next']);assert.equal(chrome.titleAbove,true);assert.equal(chrome.footerBelow,true);assert.equal(chrome.footerFits,true);assert.equal(chrome.edge,80);assert.equal(chrome.color,'rgb(72, 72, 81)');assert.equal(chrome.navCentered,true);assert.equal(chrome.drag,'drag');assert.equal(chrome.frameWidth,'3px');assert.equal(chrome.frameColor,'rgb(119, 101, 135)');assert.equal(chrome.framePointer,'none');
    console.log('TOUCH_CHROME_LAYOUT_OK: draggable title, original key size, light gray base, centered footer');
    assert.equal(win.isAlwaysOnTop(),false);
+   const startupItem=tray.getContextMenu().items.find(item=>item.label==='Windows 시작 시 실행');
+   assert(startupItem&&startupItem.type==='checkbox','Windows startup toggle missing from tray menu');
+   console.log('TOUCH_STARTUP_MENU_OK: Windows login launch toggle is available');
    const until=async predicate=>{for(let i=0;i<60;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,50));}throw Error('Touch window test timeout');};
    const pinState=()=>win.webContents.executeJavaScript("document.getElementById('pin').getAttribute('aria-pressed')");
    await until(async()=>await pinState()==='false');
