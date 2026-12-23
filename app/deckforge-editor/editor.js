@@ -999,7 +999,7 @@ function renderWideInspector(){
   }
   root.append(list);
   const pressTitle=document.createElement('p');pressTitle.className='hint';
-  pressTitle.textContent='와이드 버튼 동작 · 물리 단추와 동일한 한 번 누르기 / 길게 누르기 목록';
+  pressTitle.textContent='와이드 버튼 길게 누르기 · 물리 단추와 동일한 등록 목록';
   root.append(pressTitle);
   renderSideBindings(root,13,cfg);
   const advance=document.createElement('button');advance.type='button';
@@ -3893,7 +3893,8 @@ function renderSideBindings(root,index,binding,indicator=null){
   const assign=(gesture,next)=>{
     if(!indicator&&index===13){
       const cfg=state.wideDisplay=DeckCore.cleanWideDisplay(state.wideDisplay);
-      cfg[gesture==='hold'?'sideHold':'down']=DeckCore.makeSideAction(next);
+      if(gesture!=='hold')return false;
+      cfg.sideHold=DeckCore.makeSideAction(next);
       persistInspectorChange();renderWideInspector();return true;
     }
     if(!indicator)return assignSideControl(index,gesture,next,true);
@@ -3901,7 +3902,7 @@ function renderSideBindings(root,index,binding,indicator=null){
     persistInspectorChange();renderGrid();renderInspector();
   };
   const pair=document.createElement('div');pair.className='side-binding-pair';
-  for(const [gesture,title] of [['down','한 번 누르기'],['hold','길게 누르기']]){
+  for(const [gesture,title] of (index===13&&!indicator?[['hold','길게 누르기']]:[['down','한 번 누르기'],['hold','길게 누르기']])){
     const config=configFor(gesture);
     const column=document.createElement('div');column.className='side-binding-column';pair.append(column);
     const row=document.createElement('div');row.className='control-config side-binding-choice';
@@ -6824,8 +6825,9 @@ function sidePressContext(index){
   return JSON.stringify([openAppHoldScope(),DeckCore.sideActionConfig(b,index),DeckCore.sideActionConfig(b,index,'hold')]);
 }
 function executeWideNavigation(gesture,event){
+  if(gesture==='down')return advanceWideDisplay();
   const config=DeckCore.sideActionConfig(DeckCore.cleanWideDisplay(state.wideDisplay),13,gesture);
-  if(config.navigation==='none')return gesture==='down'?advanceWideDisplay():null;
+  if(config.navigation==='none')return null;
   const outcome=DeckCore.planWideNavigation(state,gesture);
   if(!outcome)return null;
   if(outcome.kind==='invalid')return outcome.message;

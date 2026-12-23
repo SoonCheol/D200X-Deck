@@ -1171,7 +1171,6 @@
     if(!enabled.length)enabled.push('clock');
     const current=enabled.includes(value?.current)?value.current:order.find(id=>enabled.includes(id));
     return {order,enabled,current,
-      down:value?.down?cleanAction(value.down):makeSideAction({navigation:'none'}),
       sideHold:value?.sideHold?cleanAction(value.sideHold):makeSideAction({navigation:'none'})};
   }
   // Some layouts expose the right half of the double-width screen as slot 14.
