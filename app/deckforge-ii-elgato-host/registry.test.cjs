@@ -16,6 +16,20 @@ async function archive(root,file){
  const zip=new JSZip();function walk(dir,rel){for(const name of fs.readdirSync(dir)){const p=path.join(dir,name),r=rel+'/'+name;if(fs.statSync(p).isDirectory())walk(p,r);else zip.file(r,fs.readFileSync(p));}}walk(root,path.basename(root));fs.writeFileSync(file,await zip.generateAsync({type:'nodebuffer'}));
 }
 async function main(){
+ const {displayImage,inspectorImagePayload,ElgatoFrames}=require('./frames.cjs');
+ const imageRoot=path.join(temp,'image-fixtures');fs.mkdirSync(imageRoot);
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="red"/></svg>';
+ const pngPath=path.join(imageRoot,'sample.svg'),outside=path.join(temp,'outside.svg');fs.writeFileSync(pngPath,svg);fs.writeFileSync(outside,svg);
+ const oldAppData=process.env.APPDATA,cacheDir=path.join(temp,'Elgato','StreamDeck','Data','com.deckforge.test','images');fs.mkdirSync(cacheDir,{recursive:true});const cached=path.join(cacheDir,'cached.svg');fs.writeFileSync(cached,svg);
+ const percent='data:image/svg+xml,'+encodeURIComponent(svg),canonical='data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
+ assert.equal(displayImage(imageRoot,percent).data,canonical);
+ assert.equal(displayImage(imageRoot,canonical).data,canonical);
+ const visual=new ElgatoFrames(imageRoot,{States:[{Image:'sample.svg'}]});
+ visual.apply('setImage',{image:percent});assert.equal(visual.snapshot().image,canonical);
+ const payload={items:[{filePath:pngPath},{filePath:outside},{filePath:'https://example.com/a.svg'}],unrelated:pngPath};
+ let adapted;try{process.env.APPDATA=temp;adapted=inspectorImagePayload(imageRoot,'com.deckforge.test',payload);assert.equal(inspectorImagePayload(imageRoot,'com.deckforge.test',{filePath:cached}).filePath,canonical);assert.equal(inspectorImagePayload(imageRoot,'com.deckforge.other',{filePath:cached}).filePath,cached);}finally{if(oldAppData===undefined)delete process.env.APPDATA;else process.env.APPDATA=oldAppData;}
+ assert.equal(adapted.items[0].filePath,canonical);assert.equal(adapted.items[1].filePath,outside);assert.equal(adapted.items[2].filePath,payload.items[2].filePath);assert.equal(adapted.unrelated,pngPath);assert.equal(payload.items[0].filePath,pngPath);
+ console.log('ELGATO_IMAGE_COMPAT_OK: percent SVG, frame, PI scoped paths and outside-root refusal');
  const original=hashes(folder),file=path.join(temp,uuid+'.streamDeckPlugin');await archive(folder,file);
  const registry=createElgatoRegistry({userData,host});
  assert.equal(registry.list().plugins.length,0);

@@ -9,10 +9,38 @@ function manifestImage(root,ref){
  for(const candidate of candidates){try{return fileImage(root,candidate);}catch(e){if(e.code!=='ENOENT')throw e;failure=e;}}
  throw failure||Error('Manifest image missing');
 }
+// Stream Deck accepts percent-encoded SVG data URLs as well as Base64.
 function displayImage(root,ref){
  if(typeof ref!=='string'||!ref)throw Error('Invalid image');
+ const svg=/^data:image\/svg\+xml(?:;charset=utf-8|;utf8)?,([\s\S]+)$/i.exec(ref);
+ if(svg)return dataImage('data:image/svg+xml;base64,'+Buffer.from(decodeURIComponent(svg[1]),'utf8').toString('base64'));
  if(ref.startsWith('data:'))return dataImage(ref);
  return fileImage(root,ref);
+}
+// The original PI is served over loopback HTTP. Its image elements cannot open
+// absolute Windows file paths. Adapt only image-path fields sent by the trusted
+// plugin, within its own package or its per-plugin official SDK data directory.
+function inspectorImagePayload(root,uuid,payload){
+ const dataRoots=[process.env.APPDATA,path.join(require('node:os').homedir(),'AppData','Roaming')].filter(Boolean).map(base=>path.join(base,'Elgato','StreamDeck','Data',uuid));
+ const roots=[root,...dataRoots].flatMap(dir=>{try{return [fs.realpathSync(dir)];}catch{return [];}});
+ const imageFields=new Set(['filePath','imagePath','thumbnailPath','iconPath','src','image','thumbnail']);
+ const seen=new Map();let total=0;
+ function rewrite(value,key){
+  if(Array.isArray(value))return value.map(x=>rewrite(x,key));
+  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,rewrite(v,k)]));
+  if(typeof value!=='string'||!imageFields.has(key))return value;
+  let candidate=value;
+  try{if(candidate.startsWith('file:'))candidate=require('node:url').fileURLToPath(candidate);}catch{return value;}
+  if(!path.isAbsolute(candidate)||! /\.(?:png|gif|svg|jpe?g|webp)$/i.test(candidate))return value;
+  if(seen.has(candidate))return seen.get(candidate);
+  try{
+   const file=fs.realpathSync(candidate),base=roots.find(dir=>{const rel=path.relative(dir,file);return rel&&!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep);});
+   if(!base)return value;
+   const st=fs.statSync(file);if(!st.isFile()||st.size>16*1024*1024||total+st.size>32*1024*1024)return value;
+   const data=fileImage(base,path.relative(base,file)).data;total+=st.size;seen.set(candidate,data);return data;
+  }catch{return value;}
+ }
+ return rewrite(payload);
 }
 // Parse the original package's layout, never execute it or resolve outside its root.
 function readLayout(root,layout){
@@ -40,7 +68,7 @@ function fieldType(key,definition){
 function normalizeValue(root,type,value){
  if(type==='image'){
   if(typeof value!=='string'||!value)return null;
-  return (value.startsWith('data:')?dataImage(value):manifestImage(root,value))?.data??null;
+  return (value.startsWith('data:')?displayImage(root,value):manifestImage(root,value))?.data??null;
  }
  return typeof value==='string'||typeof value==='number'&&Number.isFinite(value)?value:undefined;
 }
@@ -124,4 +152,4 @@ class ElgatoFrames{
   return {...software,hardware};
  }
 }
-module.exports={ElgatoFrames,manifestImage};
+module.exports={ElgatoFrames,manifestImage,displayImage,inspectorImagePayload};

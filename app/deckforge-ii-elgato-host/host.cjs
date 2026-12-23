@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto'),{spawn}=require('node:child_process'),{EventEmitter}=require('node:events');
 const {SettingsStore}=require('../deckforge-ii-plugin-host/settings.cjs');
 const {createInspector}=require('../deckforge-ii-plugin-host/inspector.cjs');
+const {inspectorImagePayload}=require('./frames.cjs');
 const uuid=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$/;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const clone=v=>JSON.parse(JSON.stringify(v));
@@ -191,7 +192,7 @@ class ElgatoNodeHost extends EventEmitter{
   if(!c){this.emit('diagnostic','Unknown action context for '+String(m.event));return;}
   if(m.event==='getSettings'){this.event(p,c,'didReceiveSettings',{},m.id);return;}
   if(m.event==='setSettings'){this.settings.setAction(p.manifest.UUID,c,m.payload);c.settings=clone(m.payload);for(const i of p.inspectors.values())if(i.c===c)this.sendInspectorSettings(i);this.emit('settings',{context:c.actionid,settings:clone(c.settings)});return;}
-  if(m.event==='sendToPropertyInspector'){for(const i of p.inspectors.values())if(i.c===c)this.sendInspector(i,{event:m.event,action:c.uuid,context:c.actionid,payload:m.payload});return;}
+  if(m.event==='sendToPropertyInspector'){const targets=[...p.inspectors.values()].filter(i=>i.c===c);if(targets.length){const payload=inspectorImagePayload(p.root,p.manifest.UUID,m.payload);for(const i of targets)this.sendInspector(i,{event:m.event,action:c.uuid,context:c.actionid,payload});}return;}
   if(m.event==='setState'){
    if(!Number.isInteger(m.payload?.state)||m.payload.state<0||m.payload.state>=c.states)throw Error('Invalid action state');
    c.state=m.payload.state;
