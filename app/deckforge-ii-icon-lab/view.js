@@ -98,7 +98,7 @@ function paint(host,layer,p,data,text,type,started){
   img.setAttribute('data-render-source',data);
   img.onload=()=>{if(type!==undefined)log({event:'image-loaded',slot:p.slot,type,ms:performance.now()-started,width:img.naturalWidth,height:img.naturalHeight});};
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
-  if(/^data:image\\/svg\\+xml;base64,/i.test(data)&&window.DeckForgeSvg){try{const prepared=window.DeckForgeSvg.create(data,196,196);img._deckForgeSvgUrl=prepared.url;img.src=prepared.url;}catch(error){log({event:'external-svg-error',slot:p.slot,message:String(error?.message||error)});img.removeAttribute('src');}}
+  if(/^data:image\/svg\\+xml;base64,/i.test(data)&&window.DeckForgeSvg){try{const prepared=window.DeckForgeSvg.create(data,196,196);img._deckForgeSvgUrl=prepared.url;img.src=prepared.url;}catch(error){log({event:'external-svg-error',slot:p.slot,message:String(error?.message||error)});img.removeAttribute('src');}}
   else img.src=data;
  }
  img.hidden=p.haValuesOnly===true;label.style.bottom='';
