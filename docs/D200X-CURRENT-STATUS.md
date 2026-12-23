@@ -1,18 +1,32 @@
-# DeckForge II 현재 작업 상태
-- 2026-12-23: II 0.3.204 / Touch 0.1.15 (기준 `9860857`): #346/#21 설치 EXE 생성 후 기존 0.3.202/0.1.13 릴리스 충돌로 게시 실패. 이전 SVG Blob 렌더·Touch 원본 데이터 전달 복원, 편집기 실제 디코딩 CI 검증 조건 수정(원본 일치·Blob·naturalWidth 유지), Touch 0.1.14 동작 코드 동일 복원 및 버전만 증가. 사용자 Touch 정상 보고, 편집기 실기 및 새 Windows 빌드 대기.
-- 2026-12-23: II 0.3.198 (기준 `c51f811`): 0.3.197 Windows #337 성공, 사용자 실기 편집기 Weather에 기본 ◆ 표시. 원인 `view.js` 외부 원본 이미지 직접 표시 분기가 Ulanzi만 허용, Elgato 누락. 두 런타임 공통 분기로 수정(원본·호스트·D200X 출력 경로 불변). 로컬 모의 DOM 양사 SVG 이미지·제목 표시 및 내장 경로 불변 확인. Windows 빌드 및 실기 재시험 대기.
-- 2026-12-23: II 0.3.197 (기준 `fd40307`): 사용자 실기 Weather 설치 후 4개 액션 전부 표시 실패, 속성창 이미지 깨짐. 원본 SVG URL 인코딩 setImage/Encoder feedback을 기존 Base64 검증 경로로 정규화. PI sendToPropertyInspector의 이미지 경로만 플러그인 자체 폴더/SDK Data UUID에 한정해 data URI 변환, 다른 경로/기존 Ulanzi 및 원본 유지. 로컬 프레임(소프트웨어/하드웨어) 및 이미지 경로·범위 시험 통과. Windows 빌드/실제 Weather 표시·설정 저장 실기 미검증.
-- 2026-12-23: II 0.3.196 (기준 `7cdc357`): 사용자 요청 실험용 Elgato 보호 manifest 읽기 연결. 설치된 Stream Deck.exe만 로컬 읽기, 8.0.0.24582 패턴 및 개별 시드, Node 내장 암호화/인증, 원본 패키지 바이트 보존, 미일치/미설치 거부, 기존 신뢰 승인 유지. Weather 1.4.1.9 원본으로 인증·4개 액션·Node 24·원본 유지 및 레지스트리 설치/미승인 확인, Windows 빌드 및 실행·실기 미검증. MIT 고지 포함.
-- 2026-12-23: II 0.3.195 (기준 `b352d18`): Elgato Windows EXE 원본 패키지 설치/신뢰 승인/공식 등록 인자 실행 경로 추가, Node 20/24 유지. `ELGATO` 보호 manifest 명시 차단(원본 수정·우회 없음). SDK manifest CodePathWin 참조: https://docs.elgato.com/streamdeck/sdk/references/manifest/ . Node 구문 검사 및 원본 ZIP 설치·바이트 보존·신뢰 차단·보호 manifest 거부 집중 시험 통과. Windows 빌드 및 실제 EXE 플러그인 실행·실기 미검증.
-- 2026-12-21: Touch 0.1.12: #15 설치본 자체시험에서 `Tray.getContextMenu()`가 Electron API에 없어 실패한 원인을 수정. 메뉴 객체를 생성 시 `trayMenu`로 보관하고 실제 Tray에 적용, 자체시험은 보관 객체를 검사하도록 변경. 설치 빌드는 성공했으며 실패는 패키지 자체시험 단계. Windows Actions #16 대기.
-- 2026-12-21: Touch 0.1.11: 트레이 메뉴에 `Windows 시작 시 실행` 체크 옵션 추가. Electron 로그인 항목 설정으로 현재 등록 상태를 읽고 사용자 선택에 따라 Windows 로그인 자동 실행을 등록/해제. Touch 본체·기존 메뉴/기능 유지. Windows Actions 빌드 및 패키지 자체시험 대기.
-- 2026-12-21: Touch 0.1.10 / II 0.3.194(기준 6a51b4d): 편집기 API 및 Touch의 transform/transform-origin/min-height 전달·적용, 마퀴 동적 transform 제외, 실제 편집기처럼 키 padding 0. 기존 색·동작·홈·배지 유지. API 회귀 및 Touch 모의 적용·구문 통과. Chromium 실행 바이너리 없음→화면 비교 미검증. 양쪽 Windows 빌드 대기.
-- 2026-12-20: Touch 0.1.9 / II 0.3.193 (기준 7d5b9e6): `frontend-api/editor.js` 숫자 배지·고정 핀(겹침 불투명도) 노드 전달, `touch.js` 회색 필터, 양쪽 package 버전만 수정(4def27e). 본체 #332 기존 모의 DOM classList 누락으로 실패→server.test.cjs fixture 보완·배지 회귀 추가(7c726f0). 로컬 Node 12/12, 구문·모의 전달/표시/삭제 통과. Touch #12 EXE·Beta 게시 성공. 본체 #333 SDK·패키지 실행 검증 통과, 설치본 자체시험 렌더러 스크립트 오류로 실패(게시 안 됨). 12-21 #333 동일 SHA 재실행 요청 성공, 재실행 성공. 다른 동작 및 UI 유지, 실기 미검증.
-- 2026-12-20: Touch 0.1.7 / II 0.3.192 (기준 9ca2db6): 홈 버튼→최상위 1페이지, 기존 applySideNavigation 재사용, 구 API/미저장 잠금 차단, 기타 UI·기능 유지. Node 11/11 및 구문 검사 통과. 커밋 8c0fbb0, Windows Touch #8·II #331 성공, 양쪽 Beta EXE 게시. 실기 미검증.
-- 2026-12-20: 0.3.191 POP 공유 설정(기준 820dc2c): 덱 프로필당 노브/공용/전용 메뉴 1회 저장, 모든 LCD·물리 누름/길게 누름 트리거 공유. JSON·전환·템플릿 이전 및 미설정 경고 통합; 서로 다른 기존 데이터는 복구용 보존. 사용자 원본 JSON 3개 트리거 모두 노브 3, 공통 5·Fusion 2 유지, 충돌 0. 준비 소스 변환/구문 검사 및 POP·JSON Node 13/13 통과; Windows #329 실패(신규 UI 검증 3개 모두 true, 기대값 누락); 수정 171dcb5, #330 성공, SDK·패키지 양쪽 II_POP_APPLY_CANCEL_OK 및 II_POP_SHARED_SIDE_OK(모의 HID LCD/측면 짧게·길게 누르기, 실제 SDK·GET) 확인. 액션 dispatch #116 성공. Beta 0.3.191 EXE 게시. 실제 D200X 및 Fusion 실기 미검증.
-- 2026-12-20: 0.3.190 Windows #328 성공(820dc2c); POP 메뉴 별도 카테고리·물리 단추 누름/길게 누름 등록·노브 경고·지원 액션 확대·JSON 동일 이름 확인 후 덮어쓰기. 실기에서 LCD 노브 3과 물리 POP 노브 0의 별도 저장 오류 확인.
-- 2026-12-20: 0.3.187 사용자 승인 아이콘 배율 50~150%(기준 `a82e02a`): prepare-colors 슬라이더, view 렌더 배율, deck-core 저장 범위 통일. 100% 복원·1% 단위·±2 스냅·XY·기존 적용 제외 기능 유지. main CI 기존 독립 상태 및 DOM/Canvas 시험에 50/150 경계 추가. JS 구문 검사 통과, Windows #313 성공(`3e6d0ec`), SDK/패키지 양쪽 ICON_SCALE_II_OK(50/80/100/120/150) 확인, Beta EXE 게시. 실기 미검증.
-- 2026-12-20: 0.3.186 POP 슬롯 Windows 시작 메뉴 드래그 등록(기준 `e4d4714`). `action-lab.js`에서 기존 native-drop bridge와 inspectDroppedTarget 재사용, EXE/LNK/AppID→open-app·자동 제목/아이콘, 페이지/메뉴/취소 시 드래그 세션 해제, 비동기 대상 검증. LCD 드래그·Fusion 등록 경로·native helper 불변. `main.cjs`에 가상 hover/합성 native 결과/실 EXE 확인/취소 격리 CI 추가. JS 구문 검사 통과, Windows #312 성공(`fdf16c0`), SDK·편집기/패키지 각각 II_POP_NATIVE_DROP_OK 확인, Beta EXE 게시. 실제 사용자 시작 메뉴 OLE 드래그·실행 미검증.
-- 2026-12-20: 사용자 요청 빌드 기능 입증 0.3.185(`47c84df`): `device-policy-ii.cjs` 초 단위 설명 주석 한 줄 및 배포 중복 방지용 package.json 버전만 변경. 기능 무변경. Windows #311 성공, 0.3.185 Beta EXE 게시 확인. 실기 시험 불필요(기능 변경 없음), 기존 종료·절전 조사 보류 유지.
-- 2026-12-20: 종료·절전 진입 원인 범위 조사(`d31fd86`): `device-host.cjs:70–80` 정상 detach는 SLEEP(설정 초) 후 HID 종료만 수행, `transport.cjs:222–233` 절전은 SLEEP(1) 후 입력/갱신 차단, `main.cjs:43–53`→proxy 일반 요청 큐→worker. 공개 Companion `src/protocol.ts`/`device.ts`의 LOCK(0x0F)/UNLOCK(0x10)은 화면 잠금용이며 Studio 종료 내장 화면·즉시 소등 명령은 확인되지 않음. 추측 패킷 금지. Studio 3.4.16의 종료/절전 USB 전송 캡처 필요. 코드/빌드 무변경, 기존 정상 복귀 유지.
-- 상세 이전 이력: https://github.com/SoonCheol/D200X-Deck/blob/f41be7ab8bd15b04206b3819a90b93f234b52940/docs/D200X-CURRENT-STATUS.md
+# DeckForge II 현재 작업 상태 (2026-12-24)
+
+## 기준선
+- II 0.3.204 / Touch 0.1.15, 코드 커밋 `075d97c`. [Windows #347](https://github.com/SoonCheol/D200X-Deck/actions/runs/51360834785)·[Touch #22](https://github.com/SoonCheol/D200X-Deck/actions/runs/51360834647) 성공. 최신 설치 버전의 직접 조회는 하지 않았다.
+- 사용자 확인: Weather 이미지 D200X 실기·Touch·편집기 모두 정상 표시. 이 표시 문제는 합격/종료; 4개 액션의 전체 동작·PI 저장/복원·노브·장시간 동작은 별도 미검증.
+- 변경 근거: `9860857`의 버전 롤백으로 #346/#21 게시 충돌. `075d97c`에서 편집기 SVG Blob/Touch 원본 데이터 전달 복원, 원본 일치·Blob·실제 naturalWidth CI 검사, Touch 정상 코드 동일 복원 및 버전 갱신. 구문 검사 및 두 Windows 빌드 성공. D200X 출력 경로 불변.
+
+## 로드맵 대비 현황
+| 범위 | 상태 | 남은 확인 |
+|---|---|---|
+| 제품 격리·별도 설치 | 구현/Windows 빌드 성공 | 최종 I 데이터·업데이트/복구 R01/R09 |
+| 기존 기본 액션·폴더/페이지·노브 | 부분 실기 합격, 보호 계약 유지 | R05 전체 회귀, 12번 감독 최종 판정 보류 |
+| HA/Fusion/GitHub | 내장 연결·기존 기능 구현 | R06 종합 실기 및 보호 계약 |
+| Ulanzi/Elgato 원본 호스트 | 설치·원본 PI·입출력 공통 경로 구현/자동 시험 | R02~R04 원본 실기, 시스템 API 및 혼합 페이지 전수 합격 미확정 |
+| Weather (Elgato 1.4.1.9) | 원본 설치·세 화면 이미지 표시 실기 합격 | R10 PI 설정/저장·4개 액션·페이지 재진입 실기 |
+| Touch 독립 앱 | 별도 빌드/Weather 표시 실기 합격 | 기타 버튼·업데이트/장시간 회귀 별도 |
+| USB·절전·마퀴·장시간 | 일부 실기 확인; 종합 미완료 | R07/R08 실사용 관찰 |
+| DeckForge I 가역 봉인 | 유지 | 전체 의존성 감사·완전 독립화 미완료 |
+| POP | 기존 구현·자동 시험 통과 | 기존 승인 범위 회귀; 신규 확장 보류 |
+| 통합 스토어 및 1.0.0 | 보류 | 출시 게이트 통과 후 별도 승인 |
+
+## 다음 권고 순서 (착수는 사용자 승인 후)
+1. Weather 남은 액션/설정 확인 → 다른 Stream Deck 원본 한 개로 공통 설치·출력·입력 검증.
+2. 기존 Probe 비교, Ulanzi Dice 및 양사 Excel 원본 각각 확보·실기 검증. 기존 기능·혼합 페이지 회귀.
+3. USB/절전·재연결/장시간/백업·업데이트 검증 후 출시 판정. 별도 보류된 작업은 임의 재개하지 않는다.
+
+## 보존/주의
+- 기존 폴더 진입·미저장 경고, 12번 드래그, Fusion, 터미널 종료 정책 등 AGENTS 보호 계약 유지.
+- Elgato Windows EXE 실행 경로(0.3.195), 실험용 보호 manifest 호환(0.3.196, 설치된 Stream Deck.exe 버전/패턴 의존; 불일치 거부), SVG/PI 경로 처리(0.3.197~204). 원본 보존, 다른 보호 manifest 버전 호환과 전체 플러그인 호환은 미검증.
+- 종료/절전 내장 화면·즉시 소등 명령은 근거 미확보로 보류; 기존 정상 복귀 유지.
+- 기존 POP 공유 설정/시작 메뉴 드래그 및 아이콘 배율은 유지. 0.3.191 Windows #330·dispatch #116, 0.3.187 #313, 0.3.186 #312 성공 기록; 전체 실제 환경 회귀와 구분.
+- 과거 상세 기록은 [정리 전 기준 커밋](https://github.com/SoonCheol/D200X-Deck/blob/075d97c43d063373723fcf4e455da176ae290443/docs/D200X-CURRENT-STATUS.md)의 Git 이력에 보존. 별도 진행 로그를 만들지 않는다.

@@ -1,3 +1,4 @@
-# 이전 로드맵 링크
+# 로드맵 안내
 
-현재 개발 기준은 [DeckForge 개발 로드맵](DECKFORGE-ROADMAP.md)입니다. 기존 링크 호환용이며 별도 개발 지시가 아닙니다.
+- DeckForge II 현재 개발 기준: [로드맵](DECKFORGE-II-PLAN.md) · [현재 상태](D200X-CURRENT-STATUS.md)
+- 기존 DeckForge I: [기존 로드맵](DECKFORGE-ROADMAP.md) (보존용)
