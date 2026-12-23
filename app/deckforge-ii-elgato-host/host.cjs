@@ -17,11 +17,11 @@ function packageFile(root,relative){
  if(path.isAbsolute(rel)||rel.startsWith('..'+path.sep)||rel==='..')throw Error('Package path escapes root');
  return real;
 }
-function inspectNodePackage(folder){
+function inspectNodePackage(folder,options){
  const st=fs.lstatSync(folder);
  if(!st.isDirectory()||st.isSymbolicLink()||!path.basename(folder).endsWith('.sdPlugin'))throw Error('Expected original .sdPlugin directory');
- const root=fs.realpathSync(folder),raw=fs.readFileSync(packageFile(root,'manifest.json'),'utf8').replace(/^\uFEFF/,'');
- if(raw.startsWith('ELGATO'))throw Error('Elgato protected manifest: original package requires a supported readable manifest; protected packages cannot be installed');
+ const root=fs.realpathSync(folder),bytes=fs.readFileSync(packageFile(root,'manifest.json'));
+ const raw=(bytes.subarray(0,6).toString('ascii')==='ELGATO'?require('./protected-manifest.cjs').readProtectedManifest(bytes,options):bytes.toString('utf8')).replace(/^\uFEFF/,'');
  let manifest;try{manifest=JSON.parse(raw);}catch{throw Error('Manifest not readable JSON; invalid or unsupported package');}
  if(!object(manifest)||!uuid.test(manifest.UUID||'')||!Array.isArray(manifest.Actions)||!manifest.Actions.length)throw Error('Invalid manifest');
  if(![2,3].includes(manifest.SDKVersion))throw Error('Unsupported SDK manifest version');

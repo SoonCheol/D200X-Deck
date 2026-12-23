@@ -21,7 +21,7 @@ fs.mkdirSync(externalOut);
 for(const n of ['host.cjs','registry.cjs','settings.cjs','inspector.cjs','inspector-window.cjs','inspector-preload.cjs','visuals.cjs','device-output.cjs','device-raster.cjs','device-raster.html','page-router.cjs','system-bridge.cjs','window-services.cjs','external-runtime.cjs'])fs.copyFileSync(path.join(externalSrc,n),path.join(externalOut,n));
 // Stage only the production Elgato modules alongside the existing common runtime.
 const elgatoSrc=path.join(__dirname,'../deckforge-ii-elgato-host'),elgatoOut=path.join(out,'elgato');fs.mkdirSync(elgatoOut);
-for(const n of ['host.cjs','registry.cjs','fleet.cjs','frames.cjs','inspector-window.cjs','archive.cjs','mixed-routing.cjs','node-runtime.cjs','node-runtime.json']){
+for(const n of ['host.cjs','registry.cjs','fleet.cjs','frames.cjs','inspector-window.cjs','archive.cjs','mixed-routing.cjs','node-runtime.cjs','node-runtime.json','protected-manifest.cjs','LICENSE.elgato-decrypter']){
  const source=fs.readFileSync(path.join(elgatoSrc,n),'utf8');
  const staged=source.replaceAll('../deckforge-ii-plugin-host/','../external/');
  if(n.endsWith('.cjs'))new (require('node:vm').Script)(staged,{filename:n});
