@@ -93,10 +93,13 @@ function makeLayer(host){
 }
 function paint(host,layer,p,data,text,type,started){
  const img=layer.querySelector('.ii-image'),label=layer.querySelector('.ii-label'),txt=layer.querySelector('.ii-text');
- if(img.getAttribute('src')!==data){
+ if(img.getAttribute('data-render-source')!==data){
+  if(img._deckForgeSvgUrl){URL.revokeObjectURL(img._deckForgeSvgUrl);img._deckForgeSvgUrl=null;}
+  img.setAttribute('data-render-source',data);
   img.onload=()=>{if(type!==undefined)log({event:'image-loaded',slot:p.slot,type,ms:performance.now()-started,width:img.naturalWidth,height:img.naturalHeight});};
   img.onerror=()=>log({event:'image-error',slot:p.slot,type});
-  img.src=data;
+  if(/^data:image\\/svg\\+xml;base64,/i.test(data)&&window.DeckForgeSvg){try{const prepared=window.DeckForgeSvg.create(data,196,196);img._deckForgeSvgUrl=prepared.url;img.src=prepared.url;}catch(error){log({event:'external-svg-error',slot:p.slot,message:String(error?.message||error)});img.removeAttribute('src');}}
+  else img.src=data;
  }
  img.hidden=p.haValuesOnly===true;label.style.bottom='';
  const rows=p.haRows||[],sensorLayout=haSensorLayout(rows.length,p.text,p.style,p.haValuesOnly===true);
