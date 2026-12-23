@@ -182,6 +182,22 @@ class ElgatoNodeHost extends EventEmitter{
  }
  receive(p,m){
   if(m.event==='logMessage')return;
+  // Diagnostic-only trace: record what the original plugin sends without logging
+  // image bytes, settings values, credentials, or arbitrary PI payload contents.
+  const describe=value=>{
+   if(typeof value==='string')return {type:'string',length:value.length,prefix:value.slice(0,96),dataUri:/^data:/i.test(value)};
+   if(Array.isArray(value))return {type:'array',length:value.length,items:value.slice(0,8).map(describe)};
+   if(value&&typeof value==='object'){
+    const out={type:'object',keys:Object.keys(value).slice(0,40)};
+    for(const key of ['image','base64','path','url','src','icons','state','target','clear','layout'])if(Object.prototype.hasOwnProperty.call(value,key))out[key]=describe(value[key]);
+    return out;
+   }
+   return {type:typeof value};
+  };
+  if(['setImage','setTitle','setState','setFeedback','setFeedbackLayout','sendToPropertyInspector'].includes(m.event)){
+   const context=p.contexts.get(m.context);
+   this.emit('diagnostic',JSON.stringify({kind:'elgato-payload-received',event:m.event,action:context?.uuid||m.action||null,context:m.context||null,controller:context?.controller||null,payload:describe(m.payload)}));
+  }
   if(['getGlobalSettings','setGlobalSettings'].includes(m.event)){
    if(m.context!==p.registration)throw Error('Unknown plugin registration');
    if(m.event==='setGlobalSettings'){this.settings.setGlobal(p.manifest.UUID,m.payload);for(const i of p.inspectors.values())this.sendInspector(i,this.globalMessage(p));}
