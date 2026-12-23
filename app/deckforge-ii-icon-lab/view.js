@@ -180,7 +180,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
  host._iiRefreshPosition?.(v);
  // The external host already resolves image state and title. Do not send
  // these frames through the separate built-in SDK visual round trip.
- if(v.settings?.runtime==='ulanzi-original'){
+ if(['ulanzi-original','elgato-original'].includes(v.settings?.runtime)){
   revisions.set(host,(revisions.get(host)||0)+1);const pending=cache.get(host);if(pending){pending.next=null;pending.last=null;}
   const layer=makeLayer(host),image=layer.querySelector('.ii-image'),label=layer.querySelector('.ii-label');
   const data=v.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp|svg\+xml);base64,/.test(v.icon.value)?v.icon.value:'';
