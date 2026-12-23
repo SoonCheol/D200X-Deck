@@ -998,9 +998,10 @@ function renderWideInspector(){
     list.append(row);
   }
   root.append(list);
-  const notice=document.createElement('p');notice.className='hint';
-  notice.textContent='노브 정보는 기본 해제입니다. 선택하면 현재 프로필의 노브 1~3 설정을 표시합니다.';
-  root.append(notice);
+  const pressTitle=document.createElement('p');pressTitle.className='hint';
+  pressTitle.textContent='와이드 버튼 동작 · 물리 단추와 동일한 한 번 누르기 / 길게 누르기 목록';
+  root.append(pressTitle);
+  renderSideBindings(root,13,cfg);
   const advance=document.createElement('button');advance.type='button';
   advance.className='wide-mode-reset';advance.textContent='다음 화면 표시 ▶';
   advance.addEventListener('click',()=>{advanceWideDisplay();});
@@ -3890,6 +3891,11 @@ function renderFixedIndicatorBindings(root){
 function renderSideBindings(root,index,binding,indicator=null){
   const configFor=gesture=>indicator?DeckCore.sharedIndicatorConfig(state,indicator,gesture):DeckCore.sideActionConfig(binding,index,gesture);
   const assign=(gesture,next)=>{
+    if(!indicator&&index===13){
+      const cfg=state.wideDisplay=DeckCore.cleanWideDisplay(state.wideDisplay);
+      cfg[gesture==='hold'?'sideHold':'down']=DeckCore.makeSideAction(next);
+      persistInspectorChange();renderWideInspector();return true;
+    }
     if(!indicator)return assignSideControl(index,gesture,next,true);
     DeckCore.updateIndicatorCommon(state,indicator,{[gesture==='hold'?'indicatorHold':'indicatorDown']:next});
     persistInspectorChange();renderGrid();renderInspector();
@@ -6814,8 +6820,41 @@ function invalidateSidePresses(){
 }
 function sidePressContext(index){
   if(index<13){const item=DeckCore.visibleActions(state)[index];return JSON.stringify([openAppHoldScope(),item?.type,DeckCore.sharedIndicatorConfig(state,item),DeckCore.sharedIndicatorConfig(state,item,'hold')]);}
-  const b=DeckCore.controlBinding(state,index);
+  const b=index===13?DeckCore.cleanWideDisplay(state.wideDisplay):DeckCore.controlBinding(state,index);
   return JSON.stringify([openAppHoldScope(),DeckCore.sideActionConfig(b,index),DeckCore.sideActionConfig(b,index,'hold')]);
+}
+function executeWideNavigation(gesture,event){
+  const config=DeckCore.sideActionConfig(DeckCore.cleanWideDisplay(state.wideDisplay),13,gesture);
+  if(config.navigation==='none')return gesture==='down'?advanceWideDisplay():null;
+  const outcome=DeckCore.planWideNavigation(state,gesture);
+  if(!outcome)return null;
+  if(outcome.kind==='invalid')return outcome.message;
+  if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>executeWideNavigation(gesture,event));return '저장하지 않은 변경 사항 확인';}
+  cancelFolderAutoExit();
+  if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
+  lastHardwareDown.clear();persist();render();
+  const label=DeckCore.SIDE_NAV_LABELS[config.navigation]||'와이드 버튼 동작';
+  window.d200xActionStatus?.(label);return label;
+}
+function handleWideDisplayInput(gesture,event,preview){
+  if(preview)return gesture==='down'?executeWideNavigation('down',event):null;
+  const config=DeckCore.cleanWideDisplay(state.wideDisplay);
+  const hasHold=DeckCore.sideActionConfig(config,13,'hold').navigation!=='none';
+  const context=sidePressContext(13);
+  const decision=sidePressTracker.input(13,gesture,hasHold,context,Date.now());
+  if(gesture==='up'){
+    clearTimeout(sidePressTimers.get(13));sidePressTimers.delete(13);
+  }
+  if(decision==='wait'){
+    const timer=setTimeout(()=>{
+      sidePressTimers.delete(13);
+      const action=sidePressTracker.input(13,'timeout',true,sidePressContext(13),Date.now());
+      if(action==='hold')executeWideNavigation('hold',event);
+    },DeckCore.SIDE_HOLD_MS);
+    sidePressTimers.set(13,timer);return '와이드 버튼 길게 누르기 판정 대기';
+  }
+  if(decision==='down'||decision==='hold')return executeWideNavigation(decision,event);
+  return null;
 }
 function executeSideNavigation(index,gesture,event){
   const indicator=index<13;
@@ -6942,7 +6981,15 @@ function executeHardwareAction(event,preview=false,skipKnobGesture=false,pressOv
     event=held.event;
   }
   const folderBackWide=state.folderPath?.length>0&&!DeckCore.currentActions(state)?.[13];
-  if(DeckCore.isWideDisplayPress(event)&&(wideDisplayAvailable()||folderBackWide)){
+  if(DeckCore.isWideDisplayEvent(event)&&wideDisplayAvailable()){
+    const down=event?.pressed===true||Number(event?.state)===1;
+    if(down&&!preview&&!skipKnobGesture&&Date.now()-lastWideHardwarePress<240){report('wide-debounce');return null;}
+    if(down&&!preview)lastWideHardwarePress=Date.now();
+    const result=handleWideDisplayInput(down?'down':'up',event,preview);
+    if(result)report(down?'wide-press':'wide-release',{status:result});
+    return result;
+  }
+  if(DeckCore.isWideDisplayPress(event)&&folderBackWide){
     // The merged key can report both halves of one physical press.
     // Ignore duplicate press packets, but do not affect other controls.
     const now=Date.now();

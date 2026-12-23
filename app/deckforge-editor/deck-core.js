@@ -936,7 +936,7 @@
   // remain stored but unsupported actions cannot be executed from these slots.
   const SIDE_NAV_LABELS=Object.freeze({
     first:'첫 페이지',previous:'이전 페이지',next:'다음 페이지',last:'마지막 페이지',goto:'선택 페이지',
-    'profile-previous':'이전 프로필','profile-next':'다음 프로필','profile-select':'선택 프로필',
+    'profile-previous':'이전 프로필','profile-next':'프로필 전환','profile-select':'선택 프로필',
     'folder-target':'지정 폴더로 이동','folder-back':'상위 폴더로 이동','folder-root':'모든 폴더 나가기',
     home:'홈',none:'동작 없음'
   });
@@ -1008,6 +1008,10 @@
   function planSideNavigation(state,index,gesture='down'){
     if(index!==14&&index!==15)return null;
     return planNavigation(state,sideActionConfig(controlBinding(state,index),index,gesture));
+  }
+  function planWideNavigation(state,gesture='down'){
+    const config=cleanWideDisplay(state.wideDisplay);
+    return planNavigation(state,sideActionConfig(config,13,gesture));
   }
   function planIndicatorNavigation(state,index,gesture='down'){
     if(!Number.isInteger(index)||index<0||index>=13)return null;
@@ -1166,19 +1170,20 @@
       [...new Set(value.enabled.filter(id=>WIDE_CHOICES.includes(id)))]:[...DEFAULT_WIDE];
     if(!enabled.length)enabled.push('clock');
     const current=enabled.includes(value?.current)?value.current:order.find(id=>enabled.includes(id));
-    return {order,enabled,current};
+    return {order,enabled,current,
+      down:value?.down?cleanAction(value.down):makeSideAction({navigation:'none'}),
+      sideHold:value?.sideHold?cleanAction(value.sideHold):makeSideAction({navigation:'none'})};
   }
   // Some layouts expose the right half of the double-width screen as slot 14.
   // Handle that slot only for the virtual wide-screen mode; leave all normal
   // physical key/action slot mapping unchanged.
+  function isWideDisplayEvent(event){
+    const index=Number(event?.index),state=Number(event?.state);
+    return (index===13||index===14)&&event?.knob!==true&&
+      (event?.pressed===true||event?.pressed===false||state===1||state===0);
+  }
   function isWideDisplayPress(event){
-    // D200X input payload byte 0 is firmware state, not necessarily a
-    // constant key kind. Only the reserved wide key index 13 (or its
-    // unassigned right half 14) may advance this virtual display.
-    const index=Number(event?.index);
-    return (index===13||index===14) &&
-      event?.knob!==true &&
-      (event?.pressed===true||Number(event?.state)===1);
+    return isWideDisplayEvent(event)&&(event?.pressed===true||Number(event?.state)===1);
   }
   // Runtime-only lease. The editor owns the clock, page scope and owner validation.
   function createWideOverlayTracker(){
@@ -2065,5 +2070,5 @@
       url:action.settings?.url||'',mode:action.settings?.open||'default',browserPath:action.settings?.browserPath||''};
     return {kind:'unsupported',message:'이 동작의 실행 기능은 아직 구현되지 않았습니다.'};
   }
-  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
+  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayEvent,isWideDisplayPress,planWideNavigation,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
 });
