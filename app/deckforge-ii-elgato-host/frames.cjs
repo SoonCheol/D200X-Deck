@@ -12,8 +12,12 @@ function manifestImage(root,ref){
 // Stream Deck accepts percent-encoded SVG data URLs as well as Base64.
 function displayImage(root,ref){
  if(typeof ref!=='string'||!ref)throw Error('Invalid image');
- const svg=/^data:image\/svg\+xml(?:;charset=utf-8|;utf8)?,([\s\S]+)$/i.exec(ref);
- if(svg)return dataImage('data:image/svg+xml;base64,'+Buffer.from(decodeURIComponent(svg[1]),'utf8').toString('base64'));
+ const svg=/^data:image\/svg\+xml(?:\s*;\s*(?:charset\s*=\s*utf-?8|utf8))?\s*,([\s\S]+)$/i.exec(ref);
+ if(svg){
+  let xml;try{xml=decodeURIComponent(svg[1]);}catch(error){if(!(error instanceof URIError))throw error;xml=decodeURIComponent(svg[1].replace(/%(?![0-9a-f]{2})/gi,'%25'));}
+  xml=xml.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+  return dataImage('data:image/svg+xml;base64,'+Buffer.from(xml,'utf8').toString('base64'));
+ }
  if(ref.startsWith('data:'))return dataImage(ref);
  return fileImage(root,ref);
 }

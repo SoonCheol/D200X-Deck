@@ -72,8 +72,7 @@ window.iiFusionArtworkLayout=item=>{
  if(v?.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp);base64,/.test(v.icon.value))return v.icon.value;
  // Built-in SDK output accepts raster bytes only. External SVGs bypass it.
  if(v?.icon?.kind==='file'&&/^data:image\/svg\+xml;base64,/.test(v.icon.value)){
-  const image=new Image();image.src=v.icon.value;
-  try{await image.decode();const c=document.createElement('canvas');c.width=c.height=196;const s=Math.min(196/image.naturalWidth,196/image.naturalHeight),w=image.naturalWidth*s,h=image.naturalHeight*s;c.getContext('2d').drawImage(image,(196-w)/2,(196-h)/2,w,h);return c.toDataURL('image/png');}catch(error){console.warn('SVG preview decode failed',error);}
+  let prepared=null;try{prepared=window.DeckForgeSvg?.create(v.icon.value,196,196)||null;const image=new Image();image.src=prepared?.url||v.icon.value;await new Promise((resolve,reject)=>{if(image.complete&&image.naturalWidth>0)return resolve();image.onload=resolve;image.onerror=()=>reject(Error('SVG image load failed'));});const c=document.createElement('canvas');c.width=c.height=196;const scale=Math.min(196/image.naturalWidth,196/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;c.getContext('2d').drawImage(image,(196-w)/2,(196-h)/2,w,h);return c.toDataURL('image/png');}catch(error){console.warn('SVG preview failed',error);}finally{prepared?.revoke();}
  }
  const art=!v?.icon?.glyph&&window.D200XPanelIcons?.keyArtwork(v?.type);
  if(v?.sensorDisplay&&!v.icon){const c=document.createElement('canvas');c.width=c.height=196;return c.toDataURL('image/png');}

@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const iiEditor=path.join(__dirname,'editor'),out=path.join(__dirname,'../deckforge-ii-lab-build');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
+fs.copyFileSync(path.join(__dirname,'svg-safe.js'),path.join(out,'svg-safe.js'));
 for(const n of ['package.json','main.cjs','preload.cjs','view.js','lab.css','fixture.cjs','vendor','action-lab.js','press-engine.js','device-host.cjs','device-policy-ii.cjs','device-worker-ii.cjs','device-host-proxy-ii.cjs','page-ii.cjs','constants-ii.cjs','sysstats-ii.cjs','gif-budget-ii.js','marquee-gif.cjs','ha-host.cjs','github-host.cjs','credentials.cjs','settings-ui.js','github-ui.js','marquee-test.js','fusion-host.cjs','fusion-setup-log.cjs','fusion-ui.js','fusion-artwork.cjs','fusion-basic-art.cjs','prepare-actions.cjs','windows-file-open.cjs','windows-resources.cjs','windows-program.cjs','windows-registered-app.cjs','windows-folder.cjs','hotkeys-ii.cjs','windows-dispatch.cjs','d200x-wire-ii.cjs','d200x-wire-adapter-ii.cjs','sleep-trace-ii.cjs','update-check.cjs','sdk-state.cjs','color-dialog.cjs','color-ui.js','plugin-package.cjs','library-window.js','window-chrome.js','text-edit-menu.cjs','icon-pack-ii.cjs'])fs.cpSync(path.join(__dirname,n),path.join(out,n),{recursive:true});
 // Stage the independent POP Lab display and the approved host test adapter.
 const popSrc=path.join(__dirname,'../deckforge-ii-pop-lab'),popOut=path.join(out,'pop-test');fs.mkdirSync(popOut);
