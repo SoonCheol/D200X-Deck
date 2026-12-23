@@ -186,9 +186,17 @@ window.iconLabPaint=async(host,v,slot,send)=>{
   revisions.set(host,(revisions.get(host)||0)+1);const pending=cache.get(host);if(pending){pending.next=null;pending.last=null;}
   const layer=makeLayer(host),image=layer.querySelector('.ii-image'),label=layer.querySelector('.ii-label');
   const data=v.icon?.kind==='file'&&/^data:image\/(?:png|gif|jpeg|webp|svg\+xml);base64,/.test(v.icon.value)?v.icon.value:'';
-  if(image._deckForgeSvgUrl){URL.revokeObjectURL(image._deckForgeSvgUrl);image._deckForgeSvgUrl=null;}
-  image.removeAttribute('data-render-source');
-  if(data){if(image.getAttribute('src')!==data)image.src=data;image.hidden=false;}else{image.removeAttribute('src');image.hidden=true;}
+  if(data){
+   if(image.dataset.renderSource!==data||image.getAttribute('src')!==(image._deckForgeSvgUrl||data)){
+    if(image._deckForgeSvgUrl){URL.revokeObjectURL(image._deckForgeSvgUrl);image._deckForgeSvgUrl=null;}
+    image.dataset.renderSource=data;
+    if(/^data:image\/svg\+xml;base64,/i.test(data)&&window.DeckForgeSvg){
+     try{const prepared=window.DeckForgeSvg.create(data,196,196);image._deckForgeSvgUrl=prepared.url;image.src=prepared.url;}
+     catch(error){log({event:'external-svg-error',slot,message:String(error?.message||error)});image.removeAttribute('src');image.removeAttribute('data-render-source');}
+    }else image.src=data;
+   }
+   image.hidden=false;
+  }else{if(image._deckForgeSvgUrl){URL.revokeObjectURL(image._deckForgeSvgUrl);image._deckForgeSvgUrl=null;}image.removeAttribute('src');image.removeAttribute('data-render-source');image.hidden=true;}
   image.style.cssText='inset:0;width:100%;height:100%;object-fit:contain';
   const title=v.titleStyle?.visible===false?'':String(v.title||'');
   const txt=label.querySelector('.ii-text');txt.getAnimations().forEach(a=>a.cancel());delete txt.dataset.repeat;delete label.dataset.signature;
@@ -203,7 +211,7 @@ window.iconLabPaint=async(host,v,slot,send)=>{
   layer.querySelector('.ii-label').hidden=true;layer.querySelector('.ii-ha-readings').hidden=true;
   layer.dataset.haState='';layer.classList.remove('ii-ha-sensor-live','ii-github-live','ii-fusion-offline');
   try{const png=await window.prepareDeckKeyImage(v,slot).render();if(revisions.get(host)!==rev||!layer.isConnected)return;
-   img.hidden=false;img.style.cssText='inset:0;width:100%;height:100%;object-fit:contain';img.src='data:image/png;base64,'+png;layer.dataset.indicatorNumber=String(v.indicatorNumber??'');layer.dataset.sdkType='1';
+   if(img._deckForgeSvgUrl){URL.revokeObjectURL(img._deckForgeSvgUrl);img._deckForgeSvgUrl=null;}img.removeAttribute('data-render-source');img.hidden=false;img.style.cssText='inset:0;width:100%;height:100%;object-fit:contain';img.src='data:image/png;base64,'+png;layer.dataset.indicatorNumber=String(v.indicatorNumber??'');layer.dataset.sdkType='1';
   }catch(e){window.d200xActionStatus(String(e));}return;
  }
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);

@@ -2567,7 +2567,7 @@ app.whenReady().then(async()=>{
     }
     await until("!window.D200XPageEntryPending()");
     const frameExpr=slot=>"window.externalCIEvents.findLast(e=>e.token===window.D200XPageEntryToken()&&e.slot==="+slot+"&&e.type==='frame')?.frame";
-    const matched=(slot,format,old=null)=>"(()=>{const f="+frameExpr(slot)+",img=document.querySelector('#key-grid .deck-key[data-index=\""+slot+"\"] .ii-image');return !!f?.image&&f.format==="+JSON.stringify(format)+"&&f.image!=="+JSON.stringify(old)+"&&img?.getAttribute('src')===f.image&&img.complete&&img.naturalWidth>0;})()";
+    const matched=(slot,format,old=null)=>"(()=>{const f="+frameExpr(slot)+",img=document.querySelector('#key-grid .deck-key[data-index=\""+slot+"\"] .ii-image');return !!f?.image&&f.format==="+JSON.stringify(format)+"&&f.image!=="+JSON.stringify(old)+"&&(f.format==='svg+xml'?(img?.getAttribute('data-render-source')===f.image&&img.getAttribute('src')?.startsWith('blob:')):img?.getAttribute('src')===f.image)&&img.complete&&img.naturalWidth>0;})()";
     for(const [i,kind] of visualKinds.entries())await until(matched(i+1,kind==='path'||kind==='base64'?'png':'svg+xml'));
     for(let slot=1;slot<=6;slot++){
      const old=await run("("+frameExpr(slot)+").image");

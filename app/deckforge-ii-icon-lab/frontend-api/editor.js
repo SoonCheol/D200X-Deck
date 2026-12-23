@@ -16,7 +16,7 @@
   const css=getComputedStyle(n);if(css.display==='none')return null;
   const style=Object.fromEntries(props.map(p=>[p,css.getPropertyValue(p)]).filter(([,v])=>v&&!v.includes('url(')));
   const out={tag:n.tagName.toLowerCase(),style,children:[]};
-  if(n.tagName==='IMG'){const src=n.getAttribute('src')||'';if(!imagePattern.test(src))return null;out.src=src;out.alt=n.alt||'';}
+  if(n.tagName==='IMG'){const current=n.getAttribute('src')||'',src=current.startsWith('blob:')?(n.dataset.renderSource||''):current;if(!imagePattern.test(src))return null;out.src=src;out.alt=n.alt||'';}
   else out.children=[...n.childNodes].map(visual).filter(Boolean);
   if(n.classList.contains('ii-text')&&n.dataset.repeat){
    const effect=n.getAnimations()[0]?.effect;
