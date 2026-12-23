@@ -21,20 +21,21 @@ function inspectNodePackage(folder){
  const st=fs.lstatSync(folder);
  if(!st.isDirectory()||st.isSymbolicLink()||!path.basename(folder).endsWith('.sdPlugin'))throw Error('Expected original .sdPlugin directory');
  const root=fs.realpathSync(folder),raw=fs.readFileSync(packageFile(root,'manifest.json'),'utf8').replace(/^\uFEFF/,'');
- let manifest;try{manifest=JSON.parse(raw);}catch{throw Error('Manifest not readable JSON; protected or invalid packages are unsupported');}
+ if(raw.startsWith('ELGATO'))throw Error('Elgato protected manifest: original package requires a supported readable manifest; protected packages cannot be installed');
+ let manifest;try{manifest=JSON.parse(raw);}catch{throw Error('Manifest not readable JSON; invalid or unsupported package');}
  if(!object(manifest)||!uuid.test(manifest.UUID||'')||!Array.isArray(manifest.Actions)||!manifest.Actions.length)throw Error('Invalid manifest');
  if(![2,3].includes(manifest.SDKVersion))throw Error('Unsupported SDK manifest version');
  if(!Array.isArray(manifest.OS)||!manifest.OS.some(o=>o.Platform==='windows'))throw Error('Windows not listed');
- const version=String(manifest.Nodejs?.Version||'');
- if(!['20','24'].includes(version))throw Error('Declared Node 20 or 24 required for this phase');
  const relative=manifest.CodePathWin??manifest.CodePath;
- if(typeof relative!=='string'||!/\.(?:js|cjs|mjs)$/i.test(relative))throw Error('Only original Node entry supported in this phase');
+ const native=typeof relative==='string'&&/\.exe$/i.test(relative)&&manifest.Nodejs===undefined;
+ const runtime=native?'native':'node',version=native?null:String(manifest.Nodejs?.Version||'');
+ if(!native&&(!['20','24'].includes(version)||typeof relative!=='string'||!/\.(?:js|cjs|mjs)$/i.test(relative)))throw Error('Expected original Windows executable or declared Node 20/24 entry');
  const entry=packageFile(root,relative),actions=new Map();
  for(const a of manifest.Actions){
   if(!object(a)||!uuid.test(a.UUID||'')||!a.UUID.startsWith(manifest.UUID+'.')||actions.has(a.UUID)||!Array.isArray(a.States)||!a.States.length)throw Error('Invalid or duplicate action');
   actions.set(a.UUID,a);
  }
- return {root,entry,manifest,actions,version};
+ return {root,entry,manifest,actions,version,runtime};
 }
 // Independent official WebSocket contract. No renderer, USB, installer or legacy
 // host dependency. The caller supplies virtual device metadata and explicit trust.
@@ -48,7 +49,7 @@ class ElgatoNodeHost extends EventEmitter{
   if(!trusted)throw Error('Explicit plugin trust required');
   if(this.current)throw Error('Host already started');
   const meta=inspectNodePackage(folder);
-  if(Number(meta.version)!==this.nodeMajor)throw Error('Declared Node runtime not available');
+  if(meta.runtime==='node'&&Number(meta.version)!==this.nodeMajor)throw Error('Declared Node runtime not available');
   const p={...meta,registration:randomUUID(),contexts:new Map(),inspectors:new Map(),server:null,child:null,socket:null,stopping:false};this.current=p;
   try{
    p.server=new this.WSS({host:'127.0.0.1',port:0,verifyClient:info=>!info.origin||p.inspectors.has(info.origin)});
@@ -72,7 +73,10 @@ class ElgatoNodeHost extends EventEmitter{
      });
      ws.on('close',()=>{if(p.socket===ws){p.socket=null;if(!p.stopping){this.emit('diagnostic','Plugin disconnected');void this.stop('unexpected');}}});
     });
-    p.child=spawn(this.node,['--enable-source-maps','--no-global-search-paths',p.entry,'-port',String(p.server.address().port),'-pluginUUID',p.registration,'-registerEvent','registerPlugin','-info',JSON.stringify(info)],{cwd:p.root,stdio:['ignore','ignore','ignore'],windowsHide:true});
+    const args=['-port',String(p.server.address().port),'-pluginUUID',p.registration,'-registerEvent','registerPlugin','-info',JSON.stringify(info)];
+    p.child=p.runtime==='native'
+     ?spawn(p.entry,args,{cwd:p.root,stdio:['ignore','ignore','ignore'],windowsHide:true})
+     :spawn(this.node,['--enable-source-maps','--no-global-search-paths',p.entry,...args],{cwd:p.root,stdio:['ignore','ignore','ignore'],windowsHide:true});
     p.child.once('error',e=>{finish(e);if(!p.stopping)void this.stop('unexpected');});
     p.child.once('exit',(code,signal)=>{finish(Error('Plugin exited: '+code+' '+signal));if(!p.stopping)void this.stop('unexpected');});
    });

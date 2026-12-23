@@ -18,7 +18,7 @@ class ElgatoFleet extends EventEmitter{
   const meta=inspectNodePackage(folder),id=meta.manifest.UUID;
   if(this.plugins.has(id))return {uuid:id,pid:this.plugins.get(id).host.current.child.pid};
   if(this.starting.has(id))return this.starting.get(id);
-  const runtime=this.resolveNode?this.resolveNode(meta.version):{};
+  const runtime=meta.runtime==='node'&&this.resolveNode?this.resolveNode(meta.version):{};
   const host=new ElgatoNodeHost({...this.options,...runtime,settingsStore:this.settings}),record={host,meta};
   host.on('diagnostic',message=>this.emit('diagnostic',{plugin:id,message}));
   host.on('stopped',(_uuid,reason)=>{

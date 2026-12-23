@@ -35,6 +35,23 @@ async function main(){
  const restored=registry.restore(backup.id);assert.equal(restored.trusted,false);assert.deepEqual(hashes(installed),original);
  await assert.rejects(registry.start(uuid),/trust required/);
  assert.equal(registry.backups().backups.length,2);
+ // Native Windows entries are installable without a Node declaration; importing never runs the executable.
+ const nativeId='com.deckforge.test.native',nativeRoot=path.join(temp,nativeId+'.sdPlugin');
+ fs.mkdirSync(nativeRoot);
+ const nativeManifest={...meta.manifest,UUID:nativeId,CodePath:'plugin.exe',CodePathWin:'plugin.exe',Actions:meta.manifest.Actions.map((a,i)=>({...a,UUID:nativeId+'.action'+i}))};
+ delete nativeManifest.Nodejs;
+ fs.writeFileSync(path.join(nativeRoot,'manifest.json'),JSON.stringify(nativeManifest));
+ fs.writeFileSync(path.join(nativeRoot,'plugin.exe'),Buffer.from('MZ test fixture'));
+ const nativeFile=path.join(temp,nativeId+'.streamDeckPlugin');await archive(nativeRoot,nativeFile);
+ const nativeAdded=await install(nativeFile);assert.equal(nativeAdded.trusted,false);
+ assert.equal(registry.list().plugins.find(p=>p.uuid===nativeId).runtime,'native');
+ assert.equal(host.plugins.has(nativeId),false);
+ assert.deepEqual(hashes(path.join(registry.root,nativeAdded.folder)),hashes(nativeRoot));
+ await assert.rejects(registry.start(nativeId),/trust required/);
+ await registry.remove(nativeId);
+ fs.writeFileSync(path.join(nativeRoot,'manifest.json'),'ELGATO protected fixture');
+ await archive(nativeRoot,nativeFile);
+ await assert.rejects(install(nativeFile),/Elgato protected manifest/);
  assert.deepEqual(hashes(folder),original);
  assert.equal(fs.existsSync(path.join(userData,'UlanziPlugins')),false);
  assert.equal(fs.existsSync(path.join(userData,'ulanzi-plugin-trust.json')),false);
