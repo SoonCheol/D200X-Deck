@@ -49,7 +49,14 @@ function createExternalRuntime({userData,WebSocketServer,BrowserWindow,dialog,pa
    if(slot<0||slot>=13)continue; // encoder feedback uses the shared wide bitmap
    const index=result.findIndex(v=>v.index===slot);
    if(index<0)throw Error('Missing base key image '+slot);
-   result[index]=await output.prepare(frame.hardware||frame,slot);
+   try{
+    result[index]=await output.prepare(frame.hardware||frame,slot);
+   }catch(error){
+    // A single external image must never prevent the rest of the page reaching
+    // the device. Keep this slot's pre-rendered base image and continue.
+    const detail={slot,message:error?.message||String(error),name:error?.name||'Error'};
+    log('external-compose-error',detail);
+   }
    if(closed||token!==page||serial!==generation)return {stale:true};
   }
   if(closed||token!==page||serial!==generation)return {stale:true};
