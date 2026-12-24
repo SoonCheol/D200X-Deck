@@ -7061,7 +7061,7 @@ function handleSideNavigationInput(index,gesture,event,preview,report=()=>{},ski
   return null;
 }
 function executeWideDisplayTap(event,preview=false,skipKnobGesture=false,report=()=>{}){
- const folderBackWide=state.folderPath?.length>0&&DeckCore.currentActions(state)?.[13];
+ const folderBackWide=state.folderPath?.length>0&&!DeckCore.currentActions(state)?.[13];
  const now=Date.now();if(!preview&&!skipKnobGesture&&now-lastWideHardwarePress<240){report('wide-debounce');return null;}if(!preview)lastWideHardwarePress=now;
  if(folderBackWide){report('wide-folder-back');return {wideFolderBackEvent:DeckCore.folderWideBackEvent(state,event)};}
  const mode=advanceWideDisplay();report('wide-switch',{status:mode});return '가로 화면 전환: '+WIDE_LABELS[mode];
