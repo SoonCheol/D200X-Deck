@@ -1010,7 +1010,7 @@
     return planNavigation(state,sideActionConfig(controlBinding(state,index),index,gesture));
   }
   function planWideNavigation(state,gesture='down'){
-    const config=cleanWideDisplay(state.wideDisplay);
+    const config=gesture==='hold'?{sideHold:wideHoldAction(state)}:cleanWideDisplay(state.wideDisplay);
     return planNavigation(state,sideActionConfig(config,13,gesture));
   }
   function planIndicatorNavigation(state,index,gesture='down'){
@@ -1059,7 +1059,7 @@
         outcome.profile==='previous'?names[(pos-1+names.length)%names.length].id:outcome.profile;
       return switchProfile(state,id);
     }
-    if(outcome.kind==='folder-back')return exitFolder(state);
+    if(outcome.kind==='pop-menu'){state.popMenuOpen=!state.popMenuOpen;return true;}if(outcome.kind==='folder-back')return exitFolder(state);
     if(outcome.kind==='folder-root'||outcome.kind==='home'){
       state.folderPath=[];if(outcome.kind==='home')state.page=0;state.selected=null;return true;
     }
@@ -1171,7 +1171,7 @@
     if(!enabled.length)enabled.push('clock');
     const current=enabled.includes(value?.current)?value.current:order.find(id=>enabled.includes(id));
     return {order,enabled,current,
-      sideHold:value?.sideHold?cleanAction(value.sideHold):makeSideAction({navigation:'none'})};
+      scope:value?.scope==='page'?'page':'global',sideHold:value?.sideHold?cleanAction(value.sideHold):makeSideAction({navigation:'none'}),pageSideHolds:Array.from({length:Number.isInteger(pageCount)&&pageCount>=0?pageCount:(Array.isArray(value?.pageSideHolds)?value.pageSideHolds.length:0)},(_,i)=>cleanAction(value?.pageSideHolds?.[i])||makeSideAction({navigation:'none'}))};
   }
   // Some layouts expose the right half of the double-width screen as slot 14.
   // Handle that slot only for the virtual wide-screen mode; leave all normal
@@ -1355,7 +1355,7 @@
       });
       if(global!==source.global||pages!==source.pages||!controls)nextControls={...source,global,pages};
     }
-    if(!folder){const wide=cleanWideDisplay(state.wideDisplay,state.pages.length);wide.sideHold=rewrite(wide.sideHold,true);wide.pageSideHolds=order.map(index=>index===null?makeSideAction('none'):rewrite(wide.pageSideHolds[index]||makeSideAction('none'),true));state.wideDisplay=wide;} const pinned=folder?state.pinned:mapArray(state.pinned,action=>rewrite(action,true));
+    if(!folder){const wide=cleanWideDisplay(state.wideDisplay,state.pages.length);wide.sideHold=rewrite(wide.sideHold,true);wide.pageSideHolds=order.map(entry=>entry.from===null?makeSideAction({navigation:'none'}):rewrite(clone(wide.pageSideHolds[entry.from]||makeSideAction({navigation:'none'})),true));state.wideDisplay=wide;} const pinned=folder?state.pinned:mapArray(state.pinned,action=>rewrite(action,true));
     if(folder){
       folder.children=rows[0];folder.pages=rows.slice(1);
       folder.pageIndex=select?destination:Math.max(0,remap(current));
