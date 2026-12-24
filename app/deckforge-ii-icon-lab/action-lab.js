@@ -1195,7 +1195,7 @@ function invokePopTrigger(index,slot,physical,root){
  })();
  return true;
 }
-window.IIPopInvokeSide=(index,gesture,root,physical)=>invokePopTrigger(gesture==='hold'?index+5:index,'single',physical,root); window.IIPopInvokeWide=()=>invokePopTrigger(13,'single',true,popRoot(13));
+window.IIPopInvokeSide=(index,gesture,root,physical)=>invokePopTrigger(gesture==='hold'?index+5:index,'single',physical,root);window.IIPopInvokeWide=()=>invokePopTrigger(13,'single',true,popRoot(13)); window.IIPopInvokeWide=()=>invokePopTrigger(13,'single',true,popRoot(13));
  window.IIPopOpenSideSettings=item=>{
   if(popInline||inspectorSession?.dirty||!inspectorTargetCurrent(inspectorSession,item))return;
   orderedMultiDialog(item,(draft,keepOpen=false)=>{
