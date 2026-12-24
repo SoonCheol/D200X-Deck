@@ -4,6 +4,7 @@ on:
     branches: [deckforge-ii]
     paths:
       - 'app/deckforge-ii-icon-lab/**'
+      - 'app/deckforge-editor/**'
       - '.github/workflows/deckforge-ii-icon-lab.yml'
   workflow_dispatch:
 permissions:
