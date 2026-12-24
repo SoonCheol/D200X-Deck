@@ -816,7 +816,7 @@
   function normalizeSharedPopMenu(state,source=state){
     const buttons=activePopButtons(state);
     if(source.sharedPopMenu){
-      if(source!==state)state.sharedPopMenu=cleanSharedPopSettings(source.sharedPopMenu);
+      if(source!==state)state.sharedPopMenu=cleanSharedPopSettings(source.sharedPopMenu);if(![1,2,3].includes(Number(state.sharedPopMenu?.popKnob))){const knobs=[...new Set([...buttons.map(r=>r.settings?.popKnob),...(Array.isArray(source.legacyPopMenuConflicts)?source.legacyPopMenuConflicts.map(s=>s?.popKnob):[])].map(Number).filter(k=>[1,2,3].includes(k)))];if(knobs.length===1)state.sharedPopMenu={...cleanSharedPopSettings(state.sharedPopMenu),popKnob:knobs[0]};}
     }else if(buttons.length){
       const candidates=buttons.map(root=>cleanSharedPopSettings(root.settings));
       const ranked=candidates.slice().sort((a,b)=>Number(!!b.popKnob&&!!popContentCount(b))-Number(!!a.popKnob&&!!popContentCount(a))||popContentCount(b)-popContentCount(a)||Number(!!b.popKnob)-Number(!!a.popKnob));
