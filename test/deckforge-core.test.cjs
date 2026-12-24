@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const core=require('../app/deckforge-editor/deck-core.js');
+const core=require('../app/deckforge-editor/deck-core.js'); test('wide hold POP menu and page scope migrate and follow page structure',()=>{const state=core.migrateState(null);state.wideDisplay={sideHold:core.makeSideAction({navigation:'home'})};state.wideDisplay=core.cleanWideDisplay(state.wideDisplay,state.pages.length);assert.equal(state.wideDisplay.scope,'global');assert.equal(core.sideConfig(core.wideHoldAction(state)).navigation,'home');core.changeWideHoldScope(state,'page');assert.equal(core.sideConfig(core.wideHoldAction(state)).navigation,'home');state.wideDisplay.pageSideHolds[state.page]=core.makeSideAction({navigation:'pop-menu'});assert.equal(core.planWideNavigation(state,'hold').kind,'pop-menu');assert.equal(core.applySideNavigation(state,{kind:'pop-menu'}),true);assert.equal(state.popMenuOpen,true);assert.equal(core.applySideNavigation(state,{kind:'pop-menu'}),true);assert.equal(state.popMenuOpen,false);const before=state.pages.length;core.editPageStructure(state,{op:'duplicate',index:0,folder:null});assert.equal(state.wideDisplay.pageSideHolds.length,before+1);assert.equal(core.sideConfig(state.wideDisplay.pageSideHolds[1]).navigation,'pop-menu');core.editPageStructure(state,{op:'delete',index:1,folder:null});assert.equal(state.wideDisplay.pageSideHolds.length,before);});
 
 test('all 24 observed Stream Deck actions have independent defaults',()=>{
   assert.equal(core.ACTION_IDS.length,24);
@@ -1885,7 +1885,7 @@ test('wide overlay lease expires, rejects competing owners, and cannot cross pag
 });
 
 test('native SDK visual cache ignores duplicate pixels and releases inactive owners without changing legacy cache',()=>{
- const core=require('../app/deckforge-editor/deck-core.js');
+ const core=require('../app/deckforge-editor/deck-core.js'); test('wide hold POP menu and page scope migrate and follow page structure',()=>{const state=core.migrateState(null);state.wideDisplay={sideHold:core.makeSideAction({navigation:'home'})};state.wideDisplay=core.cleanWideDisplay(state.wideDisplay,state.pages.length);assert.equal(state.wideDisplay.scope,'global');assert.equal(core.sideConfig(core.wideHoldAction(state)).navigation,'home');core.changeWideHoldScope(state,'page');assert.equal(core.sideConfig(core.wideHoldAction(state)).navigation,'home');state.wideDisplay.pageSideHolds[state.page]=core.makeSideAction({navigation:'pop-menu'});assert.equal(core.planWideNavigation(state,'hold').kind,'pop-menu');assert.equal(core.applySideNavigation(state,{kind:'pop-menu'}),true);assert.equal(state.popMenuOpen,true);assert.equal(core.applySideNavigation(state,{kind:'pop-menu'}),true);assert.equal(state.popMenuOpen,false);const before=state.pages.length;core.editPageStructure(state,{op:'duplicate',index:0,folder:null});assert.equal(state.wideDisplay.pageSideHolds.length,before+1);assert.equal(core.sideConfig(state.wideDisplay.pageSideHolds[1]).navigation,'pop-menu');core.editPageStructure(state,{op:'delete',index:1,folder:null});assert.equal(state.wideDisplay.pageSideHolds.length,before);});
  const instance={context:'a',pluginUUID:'com.deckforge.native.example',actionUUID:'com.deckforge.native.example.a'};
  const image='data:image/png;base64,AAAA';
  const first=core.nativeVisualDelta(null,instance,{kind:'setImage',payload:{image}});
