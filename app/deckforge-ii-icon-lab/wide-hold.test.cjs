@@ -59,3 +59,4 @@ test('inspector exposes hold action and scope selects; pop trigger 21 wired',()=
  const main=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
  assert.match(main,/\[14,15,19,20,21\]/);
 });
+// 와이드 버튼 길게 누르기 회귀 테스트
