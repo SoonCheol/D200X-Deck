@@ -6824,7 +6824,7 @@ function sidePressContext(index){
   const b=index===13?{sideHold:DeckCore.wideHoldAction(state)}:DeckCore.controlBinding(state,index);
   return JSON.stringify([openAppHoldScope(),DeckCore.sideActionConfig(b,index),DeckCore.sideActionConfig(b,index,'hold')]);
 }
-function togglePopMenuOverlay(open){document.getElementById('deckforge-pop-menu')?.remove();if(!open)return;const overlay=document.createElement('div');overlay.id='deckforge-pop-menu';overlay.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)';const panel=document.createElement('div');panel.style.cssText='background:#1c1f26;color:#fff;border-radius:16px;padding:20px;width:min(720px,92vw);box-shadow:0 24px 80px rgba(0,0,0,.5)';const title=document.createElement('div');title.textContent='POP 메뉴';title.style.cssText='font-size:20px;font-weight:700;margin-bottom:14px';panel.append(title);const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px';const run=outcome=>{overlay.remove();if(DeckCore.applySideNavigation(state,outcome)){delete state.popMenuOpen;persist();render();}};const add=(label,outcome)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='padding:14px 10px;border:0;border-radius:12px;background:#2b303c;color:#fff;cursor:pointer;font-size:15px';button.addEventListener('click',()=>run(outcome));grid.append(button);};state.pages.forEach((page,i)=>add(state.pageNames?.[i]||`${i+1}페이지`,{kind:'goto',page:i}));add('홈',{kind:'home'});add('모든 폴더 나가기',{kind:'folder-root'});add('이전 프로필',{kind:'profile-previous'});add('다음 프로필',{kind:'profile-next'});panel.append(grid);const close=document.createElement('button');close.type='button';close.textContent='닫기';close.style.cssText='margin-top:14px;padding:10px 18px;border:0;border-radius:10px;background:#3a4152;color:#fff;cursor:pointer';close.addEventListener('click',()=>overlay.remove());panel.append(close);overlay.append(panel);overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});document.body.append(overlay);} function executeWideNavigation(gesture,event){
+function executeWideNavigation(gesture,event){
   if(gesture==='down')return advanceWideDisplay();
   const config=DeckCore.sideActionConfig({sideHold:DeckCore.wideHoldAction(state)},13,gesture);
   if(config.navigation==='none')return null;
@@ -6835,7 +6835,7 @@ function togglePopMenuOverlay(open){document.getElementById('deckforge-pop-menu'
   cancelFolderAutoExit();
   const popOpen=outcome.kind==='pop-menu'?true:null;if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
   lastHardwareDown.clear();persist();render();
-  if(outcome.kind==='pop-menu'){const open=state.popMenuOpen;delete state.popMenuOpen;persist();togglePopMenuOverlay(open);}const label=DeckCore.SIDE_NAV_LABELS[config.navigation]||'와이드 버튼 동작';
+  if(outcome.kind==='pop-menu'){delete state.popMenuOpen;persist();window.IIPopInvokeWide?.();}const label=DeckCore.SIDE_NAV_LABELS[config.navigation]||'와이드 버튼 동작';
   window.d200xActionStatus?.(label);return label;
 }
 function handleWideDisplayInput(gesture,event,preview){
@@ -6879,7 +6879,7 @@ function executeSideNavigation(index,gesture,event){
     if(!pageVisitTracker.returnPrevious(state,outcome.kind))return '돌아갈 '+({'history-back':'직전 페이지','profile-history':'직전 프로필','folder-history':'직전 덱폴더'}[outcome.kind])+'가 없습니다.';
   }else if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
   lastHardwareDown.clear();persist();render();
-  if(outcome.kind==='pop-menu'){const open=state.popMenuOpen;delete state.popMenuOpen;persist();togglePopMenuOverlay(open);}return (indicator?DeckCore.INDICATOR_NAV_LABELS:DeckCore.SIDE_NAV_LABELS)[config.navigation];
+  if(outcome.kind==='pop-menu'){delete state.popMenuOpen;persist();if(index===13)window.IIPopInvokeWide?.();else window.IIPopInvokeSide?.(index,gesture,DeckCore.makeSideAction(config),true);}return (indicator?DeckCore.INDICATOR_NAV_LABELS:DeckCore.SIDE_NAV_LABELS)[config.navigation];
 }
 // Page-number keys use their own single/double/hold recognizer. Side buttons,
 // Key Logic, ordinary gesture tabs and the wide display keep their original paths.
