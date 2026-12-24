@@ -1059,7 +1059,7 @@ if(holdCurrent.navigation==='profile-select'){
  targetSelect.addEventListener('change',()=>saveWideHold({navigation:'profile-select',profile:targetSelect.value}));
  targetRow.append(targetSelect);holdSection.append(targetRow);
 }
-const holdNote=document.createElement('p');holdNote.className='wide-hold-note';holdNote.textContent='현재 페이지로 설정하면 이 페이지만 다른 동작을 쓰고, 나머지 페이지는 모든 페이지 설정을 사용합니다. 한 번 누르기 동작은 그대로입니다.';holdSection.append(holdNote);
+if(holdCurrent.navigation==='pop-menu'){DeckCore.normalizeSharedPopMenu(state);const knobRow=document.createElement('label');knobRow.className='wide-hold-row';knobRow.textContent='POP 메뉴 노브';const knobSelect=document.createElement('select');knobSelect.className='wide-hold-pop-knob';knobSelect.setAttribute('aria-label','POP 메뉴 노브');for(const value of[0,1,2,3]){const option=document.createElement('option');option.value=String(value);option.textContent=value?('노브 '+value):'미설정';knobSelect.append(option);}knobSelect.value=String(Number(state.sharedPopMenu?.popKnob)||0);knobSelect.addEventListener('change',()=>{DeckCore.setSharedPopMenu(state,{settings:{...(state.sharedPopMenu||{}),popKnob:Number(knobSelect.value)}});persist();render();});knobRow.append(knobSelect);holdSection.append(knobRow);} const holdNote=document.createElement('p');holdNote.className='wide-hold-note';holdNote.textContent='현재 페이지로 설정하면 이 페이지만 다른 동작을 쓰고, 나머지 페이지는 모든 페이지 설정을 사용합니다. 한 번 누르기 동작은 그대로입니다.';holdSection.append(holdNote);
 root.append(holdSection);
 const reset=document.createElement('button');reset.type='button';
   reset.className='wide-mode-reset';reset.textContent='기본 순서로 복원 (시계 → 날짜·시간·요일 → CPU·RAM·GPU)';
