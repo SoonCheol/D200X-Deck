@@ -1104,7 +1104,7 @@ window.IIPopTriggerIdle=()=>!popTriggerPending;
 const popExecutionTypes=new Set(DeckCore.POP_SLOT_TYPES);
  let widePopRoot=null;const wideHoldPopRoot=()=>{if(DeckCore.wideHoldConfig(state.wideDisplay,state.page).navigation!=='pop-menu')return null;if(!widePopRoot)widePopRoot=DeckCore.makeSideAction({navigation:'pop-menu'});return widePopRoot;};const popTriggerIndex=i=>i===21?13:i>=19?i-5:i;
  const validPopTrigger=i=>Number.isInteger(i)&&(i>=0&&i<13||[14,15,19,20,21].includes(i));
- const popRoot=i=>i===21?wideHoldPopRoot():i<13?visibleActions(state)[i]:DeckCore.controlBinding(state,popTriggerIndex(i))[i>=19?'sideHold':'down'];
+ const popRoot=i=>i===21?wideHoldPopRoot():i<13?DeckCore.visibleActions(state)[i]:DeckCore.controlBinding(state,popTriggerIndex(i))?.[i>=19?'sideHold':'down'];
  const popEnabled=(i,root)=>i>=14||pressEnabled(root,'single');
  const popSignature=root=>JSON.stringify(DeckCore.sharedPopAction(state,root));
 window.IIPopTriggerSnapshot=index=>{
