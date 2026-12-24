@@ -3894,7 +3894,7 @@ function renderSideBindings(root,index,binding,indicator=null){
     if(!indicator&&index===13){
       const cfg=state.wideDisplay=DeckCore.cleanWideDisplay(state.wideDisplay,state.pages.length);
       if(gesture!=='hold')return false;
-      cfg.sideHold=DeckCore.makeSideAction(next);
+      if(cfg.scope==='page'&&Array.isArray(cfg.pageSideHolds))cfg.pageSideHolds[state.page]=DeckCore.makeSideAction(next);else cfg.sideHold=DeckCore.makeSideAction(next);
       persistInspectorChange();renderWideInspector();return true;
     }
     if(!indicator)return assignSideControl(index,gesture,next,true);
@@ -6834,8 +6834,8 @@ function togglePopMenuOverlay(open){document.getElementById('deckforge-pop-menu'
   if(inspectorSession?.dirty){showInspectorLeaveDialog(()=>executeWideNavigation(gesture,event));return '저장하지 않은 변경 사항 확인';}
   cancelFolderAutoExit();
   const popOpen=outcome.kind==='pop-menu'?true:null;if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
-  lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);
-  const label=DeckCore.SIDE_NAV_LABELS[config.navigation]||'와이드 버튼 동작';
+  lastHardwareDown.clear();persist();render();
+  if(outcome.kind==='pop-menu'){const open=state.popMenuOpen;delete state.popMenuOpen;persist();togglePopMenuOverlay(open);}const label=DeckCore.SIDE_NAV_LABELS[config.navigation]||'와이드 버튼 동작';
   window.d200xActionStatus?.(label);return label;
 }
 function handleWideDisplayInput(gesture,event,preview){
@@ -6877,9 +6877,9 @@ function executeSideNavigation(index,gesture,event){
   const config=indicator?DeckCore.fixedIndicatorNavigation(gesture):DeckCore.sideActionConfig(DeckCore.controlBinding(state,index),index,gesture);
   if(indicator&&['history-back','profile-history','folder-history'].includes(outcome.kind)){
     if(!pageVisitTracker.returnPrevious(state,outcome.kind))return '돌아갈 '+({'history-back':'직전 페이지','profile-history':'직전 프로필','folder-history':'직전 덱폴더'}[outcome.kind])+'가 없습니다.';
-  }else const popOpen=outcome.kind==='pop-menu'?true:null;if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
-  lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);
-  return (indicator?DeckCore.INDICATOR_NAV_LABELS:DeckCore.SIDE_NAV_LABELS)[config.navigation];
+  }else if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
+  lastHardwareDown.clear();persist();render();
+  if(outcome.kind==='pop-menu'){const open=state.popMenuOpen;delete state.popMenuOpen;persist();togglePopMenuOverlay(open);}return (indicator?DeckCore.INDICATOR_NAV_LABELS:DeckCore.SIDE_NAV_LABELS)[config.navigation];
 }
 // Page-number keys use their own single/double/hold recognizer. Side buttons,
 // Key Logic, ordinary gesture tabs and the wide display keep their original paths.
@@ -7086,17 +7086,17 @@ function executeHardwareAction(event,preview=false,skipKnobGesture=false,pressOv
     const id=outcome.profile==='next'?names[(pos+1)%names.length]?.id:
       outcome.profile==='previous'?names[(pos-1+names.length)%names.length]?.id:outcome.profile;
     if(!id||!DeckCore.switchProfile(state,id))return '프로필을 찾을 수 없습니다.';
-    lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);return '프로필 전환: '+state.profileNames.find(p=>p.id===id)?.name;
+    lastHardwareDown.clear();persist();render();return '프로필 전환: '+state.profileNames.find(p=>p.id===id)?.name;
   }
   if(outcome.kind==='folder-back'){
     cancelFolderAutoExit();
     if(!DeckCore.exitFolder(state))return '상위 폴더가 없습니다.';
-    lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);return '상위 폴더로 이동';
+    lastHardwareDown.clear();persist();render();return '상위 폴더로 이동';
   }
   if(outcome.kind==='folder-enter'){
     cancelFolderAutoExit();
     if(!DeckCore.enterFolder(state,index))return '폴더를 열 수 없습니다.';
-    lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);return '폴더 열기';
+    lastHardwareDown.clear();persist();render();return '폴더 열기';
   }
   if(outcome.kind==='composite' && ['multi','multi-switch','random'].includes(outcome.type)){
     const action=resolved.action;
@@ -7327,12 +7327,12 @@ function executeHardwareAction(event,preview=false,skipKnobGesture=false,pressOv
       const folder=DeckCore.activeFolder(state);
       const next=outcome.page;
       if(!DeckCore.changeFolderPage(state,next))return '폴더 페이지 이동 실패';
-      lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);
+      lastHardwareDown.clear();persist();render();
       return '폴더 페이지 '+((folder.pageIndex||0)+1)+' 표시';
     }
     if(outcome.page===state.page)return '페이지 '+(state.page+1)+' · 이동 없음';
     state.page=outcome.page;state.folderPath=[];state.selected=null;
-    lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);return '페이지 '+(outcome.page+1)+' 표시';
+    lastHardwareDown.clear();persist();render();return '페이지 '+(outcome.page+1)+' 표시';
   }
   if(outcome.kind==='website'){
     if(!window.deckBridge?.openWebsite)return '웹사이트 열기는 Windows EXE에서만 실행됩니다.';
@@ -9254,7 +9254,7 @@ function applyNativeSdkEffect(message){
   }else if(target==='back'){
     if(!DeckCore.exitFolder(state))return false;
   }else return false;
-  cancelFolderAutoExit();lastHardwareDown.clear();const popState=popOpen!==null?state.popMenuOpen:null;if(popOpen!==null)delete state.popMenuOpen;persist();render();if(popOpen!==null)togglePopMenuOverlay(popState);return true;
+  cancelFolderAutoExit();lastHardwareDown.clear();persist();render();return true;
 }
 if(window.deckBridge?.onSdkEvent){
   window.deckBridge.onSdkEvent(message=>{
