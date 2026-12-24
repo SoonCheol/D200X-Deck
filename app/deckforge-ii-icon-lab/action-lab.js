@@ -1103,9 +1103,9 @@ window.IIPopTriggerIdle=()=>!popTriggerPending;
 // POP input is returned only to the trusted main callback for a native foreground check.
 const popExecutionTypes=new Set(DeckCore.POP_SLOT_TYPES);
  const popTriggerIndex=i=>i>=19?i-5:i;
- const validPopTrigger=i=>Number.isInteger(i)&&(i>=0&&i<13||[14,15,19,20].includes(i));
- const popRoot=i=>i<13?DeckCore.visibleActions(state)[i]:DeckCore.controlBinding(state,popTriggerIndex(i))?.[i>=19?'sideHold':'down'];
- const popEnabled=(i,root)=>i>=14||pressEnabled(root,'single');
+ const validPopTrigger=i=>Number.isInteger(i)&&(i>=0&&i<=13||[14,15,19,20].includes(i));
+ const popRoot=i=>i<13?DeckCore.visibleActions(state)[i]:i===13?DeckCore.makeSideAction(DeckCore.wideHoldAction(state)):DeckCore.controlBinding(state,popTriggerIndex(i))?.[i>=19?'sideHold':'down'];
+ const popEnabled=(i,root)=>i>=13||pressEnabled(root,'single');
  const popSignature=root=>JSON.stringify(DeckCore.sharedPopAction(state,root));
 window.IIPopTriggerSnapshot=index=>{
  if(!validPopTrigger(index)||!window.iiUpdateSafe?.()||window.D200XPageEntryPending?.()||window.D200XUnsavedWarning?.())return null;
@@ -1195,7 +1195,7 @@ function invokePopTrigger(index,slot,physical,root){
  })();
  return true;
 }
-window.IIPopInvokeSide=(index,gesture,root,physical)=>invokePopTrigger(gesture==='hold'?index+5:index,'single',physical,root);
+window.IIPopInvokeSide=(index,gesture,root,physical)=>invokePopTrigger(gesture==='hold'?index+5:index,'single',physical,root); window.IIPopInvokeWide=()=>invokePopTrigger(13,'single',true,popRoot(13));
  window.IIPopOpenSideSettings=item=>{
   if(popInline||inspectorSession?.dirty||!inspectorTargetCurrent(inspectorSession,item))return;
   orderedMultiDialog(item,(draft,keepOpen=false)=>{
