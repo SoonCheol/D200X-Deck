@@ -744,7 +744,7 @@ app.whenReady().then(async()=>{
  win.on('focus',()=>popTest?.raise());win.on('always-on-top-changed',()=>popTest?.raise());
  ipcMain.handle('ii:pop-test-open',async(event,slot,knob,token)=>{
   checked(event);
-  if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||!(slot>=0&&slot<=13||[14,15,19,20].includes(slot))||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
+  if(event.senderFrame!==win.webContents.mainFrame||quitting||!Number.isInteger(slot)||!(slot>=0&&slot<13||[14,15,19,20,21].includes(slot))||![1,2,3].includes(knob)||typeof token!=='string'||!token||token.length>256)return false;
   const s=deviceHost.status();if(!s.connected||s.paused||s.inputSuspended)return false;
   // A repeat of the owner LCD key closes before capturing or replacing the selection snapshot.
   if(popTest.closeFromTrigger(slot,16+knob,token))return 'closed';

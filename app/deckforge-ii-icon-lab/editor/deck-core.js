@@ -1342,6 +1342,7 @@
     return nodes;
   }
   function planSideNavigation(state,index,gesture='down'){
+ if(index===13){if(gesture!=='hold')return null;const config=wideHoldConfig(state?.wideDisplay,state?.page);return config.navigation==='pop-menu'?{kind:'pop-menu'}:planNavigation(state,config);}
     if(index!==14&&index!==15)return null;
     return planNavigation(state,sideActionConfig(controlBinding(state,index),index,gesture));
   }
@@ -1471,7 +1472,7 @@
   }
   function createSidePressTracker(){
     const pressed=new Map();
-    return {
+    return {has:index=>pressed.has(index),
       input(index,gesture,hasHold,context,now){
         if(gesture==='down'){
           if(pressed.has(index))return null;
@@ -1495,14 +1496,31 @@
   }
   const WIDE_CHOICES=['clock','datetime','stats','knobs'];
   const DEFAULT_WIDE=['clock','datetime','stats'];
-  function cleanWideDisplay(value){
+  const WIDE_HOLD_NAVIGATIONS=Object.freeze(['none','first','goto','profile-select','profile-next','folder-root','home','pop-menu']);
+function cleanWideHoldConfig(raw){
+ if(raw?.navigation==='pop-menu')return {navigation:'pop-menu'};const config=sideConfig({type:'side-nav',settings:raw});
+ return WIDE_HOLD_NAVIGATIONS.includes(config.navigation)?config:{navigation:'none'};
+}
+function wideHoldConfig(wideDisplay,page){
+ const wide=cleanWideDisplay(wideDisplay);
+ const override=wide.holdByPage[String(page)];
+ return override||wide.hold;
+}
+function isWideDisplayRelease(event){
+ return !!event&&event.knob!==true&&(event.index===13||event.index===14)&&(event.pressed===false||event.state===0);
+}
+function cleanWideDisplay(value){
     const selected=Array.isArray(value?.order)?value.order.filter(id=>WIDE_CHOICES.includes(id)):[];
     const order=[...new Set([...selected,...WIDE_CHOICES])];
     const enabled=Array.isArray(value?.enabled)?
       [...new Set(value.enabled.filter(id=>WIDE_CHOICES.includes(id)))]:[...DEFAULT_WIDE];
     if(!enabled.length)enabled.push('clock');
     const current=enabled.includes(value?.current)?value.current:order.find(id=>enabled.includes(id));
-    return {order,enabled,current};
+    const hold=cleanWideHoldConfig(value?.hold);
+ const holdScope=value?.holdScope==='page'?'page':'global';
+ const holdByPage={};
+ if(value?.holdByPage&&typeof value.holdByPage==='object'&&!Array.isArray(value.holdByPage))for(const[key,config]of Object.entries(value.holdByPage)){if(!/^\d+$/.test(key))continue;holdByPage[key]=cleanWideHoldConfig(config);}
+ return {order,enabled,current,hold,holdScope,holdByPage};
   }
   // Some layouts expose the right half of the double-width screen as slot 14.
   // Handle that slot only for the virtual wide-screen mode; leave all normal
@@ -2448,5 +2466,5 @@
       url:action.settings?.url||'',mode:action.settings?.open||'default',browserPath:action.settings?.browserPath||''};
     return {kind:'unsupported',message:'이 동작의 실행 기능은 아직 구현되지 않았습니다.'};
   }
-  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,sharedPopAction,setSharedPopMenu,normalizeSharedPopMenu,activePopButtons,popProfileCatalog,createPopProfile,updatePopProfile,duplicatePopProfile,exportPopProfile,importPopProfile,assignPopProfiles,popProfileUseCount,deletePopProfile,materializePopProfileAction,selectLinkedPopMenu,migratePopProfiles,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,importSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
+  return {titleMarqueeFrame,normalizeGitHubMonitorTargets,validateNativeSettingsSchema,validateNativeSettingsUI,nativeSettingVisible,validateNativeTitlePolicy,nativeTitle,nativeTitleSelection,nativeAdoptLegacyTitle,nativeSettingValue,nativeDynamicOptions,moveNativeSelection,isLegacyHaControl,applyLegacyHaTitle,isNativeHaSensor,isNativeForeground,sdkAvailability,nativeEffectiveSettings,nativeVisualOwner,nativeVisualDelta,pruneNativeVisuals,createNativeRenderGate,ACTION_IDS,D200X_ACTION_IDS,PLUGIN_ACTION_IDS,PRESS_ACTION_TYPES,POP_SLOT_TYPES,POP_MAX_PAGES,popAppKey,selectPopMenu,sharedPopAction,setSharedPopMenu,normalizeSharedPopMenu,activePopButtons,popProfileCatalog,createPopProfile,updatePopProfile,duplicatePopProfile,exportPopProfile,importPopProfile,assignPopProfiles,popProfileUseCount,deletePopProfile,materializePopProfileAction,selectLinkedPopMenu,migratePopProfiles,DEFAULTS,TITLE,INDICATOR_NUMBER_STYLE,INDICATOR_NAV_LABELS,indicatorConfig,indicatorCommon,sharedIndicatorConfig,updateIndicatorCommon,manageIndicators,indicatorNumberDisplayStyle,planIndicatorNavigation,fixedIndicatorNavigation,planFixedIndicatorNavigation,indicatorPinState,setIndicatorPinned,SIDE_NAV_LABELS,SIDE_HOLD_MS,sideConfig,makeSideAction,sideActionConfig,sideFolderTargets,planSideNavigation,applySideNavigation,cleanWideHoldConfig,wideHoldConfig,WIDE_HOLD_NAVIGATIONS,isWideDisplayRelease,createPageVisitTracker,createSidePressTracker,createAction,cleanAction,validInstanceId,normalizeInstanceIds,cloneActionInstances,walkSdkActions,removePluginReferences,sdkMountDescriptors,originalKnobFeedback,createSdkMountTracker,validSdkMount,nativeSettingsCommitMatches,createBitmapCache,cleanCompositeEntry,timerSeconds,formatTimerTime,displaySwitchAction,compositeModel,planComposite,runComposite,createMultiPauseGate,multiRows,setMultiRows,blankPage,cleanWideDisplay,createWideOverlayTracker,cycleWideDisplay,isWideDisplayPress,folderContents,folderPageCount,changeFolderPage,addFolderPage,deleteFolderPage,editPageStructure,currentActions,visibleActions,togglePinned,activeFolder,enterFolder,exitFolder,migrateState,profileSnapshot,switchProfile,createProfile,renameProfile,exportSingleProfile,importSingleProfile,findProfileTemplate,saveProfileTemplate,renameProfileTemplate,deleteProfileTemplate,applyProfileTemplate,setProfileApp,setProfileFusionScope,matchFusionProfile,createSmartProfileTracker,matchForegroundProfile,deleteProfile,previewHardwareEvent,physicalSlot,hardwareGesture,resolveHardwareEvent,runtimeActionKey,folderWideBackEvent,resolveKeyPress,planHardwareEvent,deletePage,planAction,emptyBinding,cleanBinding,controlAction,activeControlAction,assignControlAction,automaticControl,ensureControls,controlBinding,changeControlScope};
 });

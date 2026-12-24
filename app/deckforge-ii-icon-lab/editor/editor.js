@@ -1029,9 +1029,41 @@ function renderWideInspector(){
   advance.className='wide-mode-reset';advance.textContent='다음 화면 표시 ▶';
   advance.addEventListener('click',()=>{advanceWideDisplay();});
   root.append(advance);
-  const reset=document.createElement('button');reset.type='button';
+  const holdSection=document.createElement('div');holdSection.className='wide-hold-section';
+const holdTitle=document.createElement('strong');holdTitle.textContent='길게 누르기';holdSection.append(holdTitle);
+const holdScopeRow=document.createElement('label');holdScopeRow.className='wide-hold-row';holdScopeRow.textContent='적용 범위';
+const holdScopeSelect=document.createElement('select');holdScopeSelect.className='wide-hold-scope';holdScopeSelect.setAttribute('aria-label','길게 누르기 적용 범위');
+for(const[value,label]of[['global','모든 페이지'],['page','현재 페이지']]){const option=document.createElement('option');option.value=value;option.textContent=label;holdScopeSelect.append(option);}
+holdScopeSelect.value=cfg.holdScope;holdScopeRow.append(holdScopeSelect);holdSection.append(holdScopeRow);
+const holdCurrent=cfg.holdScope==='page'?(cfg.holdByPage[String(state.page)]||cfg.hold):cfg.hold;
+const holdRow=document.createElement('label');holdRow.className='wide-hold-row';holdRow.textContent='길게 누르기 동작';
+const holdSelect=document.createElement('select');holdSelect.className='wide-hold-action';holdSelect.setAttribute('aria-label','길게 누르기 동작');
+for(const value of DeckCore.WIDE_HOLD_NAVIGATIONS){const option=document.createElement('option');option.value=value;option.textContent=DeckCore.SIDE_NAV_LABELS[value]||value;holdSelect.append(option);}
+holdSelect.value=holdCurrent.navigation;holdRow.append(holdSelect);holdSection.append(holdRow);
+const saveWideHold=config=>{const next=DeckCore.cleanWideDisplay(state.wideDisplay);if(next.holdScope==='page')next.holdByPage[String(state.page)]=DeckCore.cleanWideHoldConfig(config);else next.hold=DeckCore.cleanWideHoldConfig(config);state.wideDisplay=next;persist();render();};
+holdScopeSelect.addEventListener('change',()=>{const next=DeckCore.cleanWideDisplay(state.wideDisplay);next.holdScope=holdScopeSelect.value==='page'?'page':'global';state.wideDisplay=next;persist();render();});
+holdSelect.addEventListener('change',()=>{const navigation=holdSelect.value;const config={navigation};if(navigation==='goto')config.page=Number.isInteger(holdCurrent.page)?holdCurrent.page:state.page;if(navigation==='profile-select')config.profile=holdCurrent.profile||state.profileNames?.[0]?.id;saveWideHold(config);});
+if(holdCurrent.navigation==='goto'){
+ const targetRow=document.createElement('label');targetRow.className='wide-hold-row';targetRow.textContent='대상 페이지';
+ const targetSelect=document.createElement('select');targetSelect.className='wide-hold-target';targetSelect.setAttribute('aria-label','길게 누르기 대상 페이지');
+ (state.pages||[]).forEach((page,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=(index+1)+'페이지'+(page?.name?' · '+page.name:'');targetSelect.append(option);});
+ targetSelect.value=String(Number.isInteger(holdCurrent.page)?holdCurrent.page:state.page);
+ targetSelect.addEventListener('change',()=>saveWideHold({navigation:'goto',page:Number(targetSelect.value)}));
+ targetRow.append(targetSelect);holdSection.append(targetRow);
+}
+if(holdCurrent.navigation==='profile-select'){
+ const targetRow=document.createElement('label');targetRow.className='wide-hold-row';targetRow.textContent='대상 프로필';
+ const targetSelect=document.createElement('select');targetSelect.className='wide-hold-target';targetSelect.setAttribute('aria-label','길게 누르기 대상 프로필');
+ for(const profile of state.profileNames||[]){const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name;targetSelect.append(option);}
+ targetSelect.value=holdCurrent.profile||state.profileNames?.[0]?.id||'';
+ targetSelect.addEventListener('change',()=>saveWideHold({navigation:'profile-select',profile:targetSelect.value}));
+ targetRow.append(targetSelect);holdSection.append(targetRow);
+}
+const holdNote=document.createElement('p');holdNote.className='wide-hold-note';holdNote.textContent='현재 페이지로 설정하면 이 페이지만 다른 동작을 쓰고, 나머지 페이지는 모든 페이지 설정을 사용합니다. 한 번 누르기 동작은 그대로입니다.';holdSection.append(holdNote);
+root.append(holdSection);
+const reset=document.createElement('button');reset.type='button';
   reset.className='wide-mode-reset';reset.textContent='기본 순서로 복원 (시계 → 날짜·시간·요일 → CPU·RAM·GPU)';
-  reset.addEventListener('click',()=>{state.wideDisplay=DeckCore.cleanWideDisplay(null);persist();render();});
+  reset.addEventListener('click',()=>{state.wideDisplay=DeckCore.cleanWideDisplay({hold:cfg.hold,holdScope:cfg.holdScope,holdByPage:cfg.holdByPage});persist();render();});
   root.append(reset);
   appendInspectorSaveBar(root);
 }
@@ -6921,8 +6953,9 @@ function sidePressContext(index){
   return JSON.stringify([openAppHoldScope(),DeckCore.sideActionConfig(b,index),DeckCore.sideActionConfig(b,index,'hold'),b?.down?.type==='pop-menu'?b.down.settings:null,b?.sideHold?.type==='pop-menu'?b.sideHold.settings:null]);
 }
 function executeSideNavigation(index,gesture,event){
-  const indicator=index<13;
-  if(!indicator){const binding=DeckCore.controlBinding(state,index),item=binding?.[gesture==='hold'?'sideHold':'down'];if(item?.type==='pop-menu'){window.IIPopInvokeSide(index,gesture,item,!!event);return 'POP 메뉴';}}
+  const indicator=index<13,wide=index===13;
+  if(wide){const config=DeckCore.wideHoldConfig(state.wideDisplay,state.page);if(gesture==='down')return executeWideDisplayTap(event,true);if(gesture!=='hold'||config.navigation==='none')return null;if(config.navigation==='pop-menu'){window.IIPopInvokeSide(13,'hold',null,!!event);return 'POP 메뉴 열기';}}
+ if(!indicator){const binding=DeckCore.controlBinding(state,index),item=binding?.[gesture==='hold'?'sideHold':'down'];if(item?.type==='pop-menu'){window.IIPopInvokeSide(index,gesture,item,!!event);return 'POP 메뉴';}}
   const outcome=indicator?DeckCore.planFixedIndicatorNavigation(state,index,gesture):DeckCore.planSideNavigation(state,index,gesture);
   if(!outcome)return null;
   reportInputEvidence(event,'planned',{outcome:outcome.kind});
@@ -6937,7 +6970,7 @@ function executeSideNavigation(index,gesture,event){
     return '저장하지 않은 변경 사항 확인';
   }
   cancelFolderAutoExit();
-  const config=indicator?DeckCore.fixedIndicatorNavigation(gesture):DeckCore.sideActionConfig(DeckCore.controlBinding(state,index),index,gesture);
+  const config=wide?DeckCore.wideHoldConfig(state.wideDisplay,state.page):indicator?DeckCore.fixedIndicatorNavigation(gesture):DeckCore.sideActionConfig(DeckCore.controlBinding(state,index),index,gesture);
   if(indicator&&['history-back','profile-history','folder-history'].includes(outcome.kind)){
     if(!pageVisitTracker.returnPrevious(state,outcome.kind))return '돌아갈 '+({'history-back':'직전 페이지','profile-history':'직전 프로필','folder-history':'직전 덱폴더'}[outcome.kind])+'가 없습니다.';
   }else if(!DeckCore.applySideNavigation(state,outcome))return '이동할 대상이 없습니다.';
@@ -7001,10 +7034,10 @@ function handleFixedIndicatorInput(index,gesture,event,preview){
   },FIXED_INDICATOR_DOUBLE_MS);
   return '페이지 표시 한 번 누르기 판정 대기';
 }
-function handleSideNavigationInput(index,gesture,event,preview){
+function handleSideNavigationInput(index,gesture,event,preview,report=()=>{},skipKnobGesture=false){
   if(preview)return gesture==='down'?executeSideNavigation(index,'down',event):null;
-  const indicator=index<13,binding=indicator?null:DeckCore.controlBinding(state,index);
-  const hasHold=(indicator?DeckCore.sharedIndicatorConfig(state,DeckCore.visibleActions(state)[index],'hold'):DeckCore.sideActionConfig(binding,index,'hold')).navigation!=='none';
+  const indicator=index<13,wide=index===13,binding=indicator?null:DeckCore.controlBinding(state,index);
+  const hasHold=wide?DeckCore.wideHoldConfig(state.wideDisplay,state.page).navigation!=='none':((indicator?DeckCore.sharedIndicatorConfig(state,DeckCore.visibleActions(state)[index],'hold'):DeckCore.sideActionConfig(binding,index,'hold')).navigation!=='none');
   const context=sidePressContext(index);
   const decision=sidePressTracker.input(index,gesture,hasHold,context,Date.now());
   if(gesture==='up'){
@@ -7024,8 +7057,14 @@ function handleSideNavigationInput(index,gesture,event,preview){
     sidePressTimers.set(index,timer);
     return indicator?'페이지 표시 키 누름 대기':'측면 단추 누름 대기';
   }
-  if(decision)return executeSideNavigation(index,decision,event);
+  if(decision)return wide&&decision==='down'?executeWideDisplayTap(event,preview,skipKnobGesture,report):executeSideNavigation(index,decision,event);
   return null;
+}
+function executeWideDisplayTap(event,preview=false,skipKnobGesture=false,report=()=>{}){
+ const folderBackWide=state.folderPath?.length>0&&DeckCore.currentActions(state)?.[13];
+ const now=Date.now();if(!preview&&!skipKnobGesture&&now-lastWideHardwarePress<240){report('wide-debounce');return null;}if(!preview)lastWideHardwarePress=now;
+ if(folderBackWide){report('wide-folder-back');return {wideFolderBackEvent:DeckCore.folderWideBackEvent(state,event)};}
+ const mode=advanceWideDisplay();report('wide-switch',{status:mode});return '가로 화면 전환: '+WIDE_LABELS[mode];
 }
 function executeHardwareAction(event,preview=false,skipKnobGesture=false,pressOverride=null,bypassPressBindings=false){
   const report=(stage,fields={})=>reportInputEvidence(event,stage,fields);
@@ -7047,15 +7086,14 @@ function executeHardwareAction(event,preview=false,skipKnobGesture=false,pressOv
   }
   const folderBackWide=state.folderPath?.length>0&&!DeckCore.currentActions(state)?.[13];
   if(DeckCore.isWideDisplayPress(event)&&(wideDisplayAvailable()||folderBackWide)){
-    // The merged key can report both halves of one physical press.
-    // Ignore duplicate press packets, but do not affect other controls.
-    const now=Date.now();
-    if(!preview&&!skipKnobGesture&&now-lastWideHardwarePress<240){report('wide-debounce');return null;}
-    if(!preview)lastWideHardwarePress=now;
-    if(folderBackWide){event=DeckCore.folderWideBackEvent(state,event);report('wide-folder-back');}
-    else {const mode=advanceWideDisplay();report('wide-switch',{status:mode});return '가로 화면 전환: '+WIDE_LABELS[mode];}
-  }
-  const resolved=DeckCore.resolveHardwareEvent(state,event);
+ if(!preview&&DeckCore.wideHoldConfig(state.wideDisplay,state.page).navigation!=='none'){const result=handleSideNavigationInput(13,'down',event,preview,report,skipKnobGesture);report('wide-hold-down',{result});return result;}
+ const tapResult=executeWideDisplayTap(event,preview,skipKnobGesture,report);if(tapResult&&typeof tapResult==='object'&&tapResult.wideFolderBackEvent)event=tapResult.wideFolderBackEvent;else return tapResult;
+}
+if(DeckCore.isWideDisplayRelease(event)&&(sidePressTimers.has(13)||sidePressTracker.has?.(13))){
+ const result=handleSideNavigationInput(13,'up',event,preview,report,skipKnobGesture);
+ report('wide-hold-up',{result});if(result&&typeof result==='object'&&result.wideFolderBackEvent)event=result.wideFolderBackEvent;else return result||'와이드 버튼 길게 누르기 완료';
+}
+const resolved=DeckCore.resolveHardwareEvent(state,event);
   if(!resolved){report('unresolved');return null;}
   if(pressOverride)resolved.action=pressOverride;
   const index=resolved.index,offset=index-14;
