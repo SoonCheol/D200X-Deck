@@ -60,3 +60,14 @@ test('inspector exposes hold action and scope selects; pop trigger 21 wired',()=
  assert.match(main,/\[14,15,19,20,21\]/);
 });
 // 와이드 버튼 길게 누르기 회귀 테스트
+
+test('shared pop knob is recovered from existing pop button',()=>{
+ const state={pages:[[{type:'pop-menu',settings:{popKnob:2}}]],sharedPopMenu:{popKnob:0}};
+ DeckCore.normalizeSharedPopMenu(state);
+ assert.equal(state.sharedPopMenu.popKnob,2);
+});
+
+
+
+
+
