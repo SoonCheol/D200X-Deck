@@ -1,4 +1,6 @@
-# DeckForge II 현재 작업 상태 (2026-12-24)
+# DeckForge II 현재 작업 상태 (2026-12-25)
+
+- **0.3.211 후보 (`5f7d95dc` 기준)**: `main.cjs`에 격리 USB 워커 비정상 종료/타임아웃 및 절전 복귀 후 미연결 상태의 **제한형 자동 재연결** 추가(`2s→5s→10s→30s`, 최대 4회, `resume` 후 500ms 재시도·백오프 리셋, 수동 해제/충돌/절전 중/종료 시 차단·취소). `device-host-proxy-ii.cjs` 격리 계약 불변. `node --check`·`device-isolation-ii.test.cjs` 통과, CI·실기 대기.
 
 ## 기준선
 - II 0.3.204 / Touch 0.1.15, 코드 커밋 `075d97c`. [Windows #347](https://github.com/SoonCheol/D200X-Deck/actions/runs/51360834785)·[Touch #22](https://github.com/SoonCheol/D200X-Deck/actions/runs/51360834647) 성공. 최신 설치 버전의 직접 조회는 하지 않았다.

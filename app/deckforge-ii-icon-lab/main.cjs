@@ -27,7 +27,47 @@ const {safeId:validPopFusionId}=require('./editor/ai/fusion-commands.cjs');
 let ha,github,fusion;
 let win,server,sdk,peer,logFile,packFile,metrics,windowsAction,selfTestProgramPath,deviceHost,tray,quitting=false;
 const QUIT_CLEANUP_TIMEOUT_MS=4000;
+const WORKER_CRASH_MESSAGE='장치 통신 종료 · 수동으로 다시 연결하세요.';
+const WORKER_RECONNECT_DELAYS_MS=[2000,5000,10000,30000];
+let deviceDesiredConnected=false,deviceSuspending=false,workerAttachInFlight=false,workerReconnectTimer=null,workerReconnectAttempt=0;
+function clearWorkerReconnect(reason){
+ if(workerReconnectTimer){clearTimeout(workerReconnectTimer);workerReconnectTimer=null;if(reason)log('usb-worker-auto-reconnect-cancelled',{reason});}
+}
+function isWorkerCrashStatus(value){
+ return !!value&&value.connected===false&&value.enabled===false&&value.message===WORKER_CRASH_MESSAGE;
+}
+function isConflictStatus(value){
+ return typeof value?.message==='string'&&(value.message.includes('다른 편집기 실행')||value.message.includes('기존 DeckForge 및 Ulanzi Studio'));
+}
+function scheduleWorkerReconnect(reason,delayOverride){
+ if(selfTest||quitting||deviceSuspending||!deviceDesiredConnected||workerAttachInFlight||workerReconnectTimer)return false;
+ const status=deviceHost?.status?.()||{};
+ if(status.connected||status.enabled)return false;
+ if(workerReconnectAttempt>=WORKER_RECONNECT_DELAYS_MS.length){
+  log('usb-worker-auto-reconnect-exhausted',{reason,attempts:workerReconnectAttempt});
+  return false;
+ }
+ const delayMs=typeof delayOverride==='number'?delayOverride:WORKER_RECONNECT_DELAYS_MS[workerReconnectAttempt];
+ const attempt=++workerReconnectAttempt;
+ log('usb-worker-auto-reconnect-scheduled',{reason,attempt,delayMs});
+ workerReconnectTimer=setTimeout(()=>{
+  workerReconnectTimer=null;
+  if(selfTest||quitting||deviceSuspending||!deviceDesiredConnected||workerAttachInFlight)return;
+  const current=deviceHost?.status?.()||{};
+  if(current.connected||current.enabled)return;
+  workerAttachInFlight=true;
+  log('usb-worker-auto-reconnect-attempt',{reason,attempt});
+  void Promise.resolve(deviceHost.attach()).catch(e=>{
+   const message=String(e?.message||e);
+   log('usb-worker-auto-reconnect-error',{reason,attempt,message});
+   if(isConflictStatus({message})){deviceDesiredConnected=false;clearWorkerReconnect('conflict');return;}
+   scheduleWorkerReconnect('retry-after-error');
+  }).finally(()=>{workerAttachInFlight=false;updateTray();});
+ },delayMs);
+ return true;
+}
 function stopBackgroundResources(){
+ clearWorkerReconnect('quit');
  try{require('./sysstats-ii.cjs').stop(true);}catch{}
  try{frontendApi?.close();}catch{}
  frontendApi=null;
@@ -42,6 +82,8 @@ function stopBackgroundResources(){
 }
 function handleSuspend(){
  if(quitting)return;
+ deviceSuspending=true;
+ clearWorkerReconnect('suspend');
  popTest?.cancel('suspend');
  const status=deviceHost?.status?.()||{};
  log('windows-suspend',{connected:!!status.connected,displayPolicy:deviceHost?.displayPolicy?.()});
@@ -53,12 +95,17 @@ function handleSuspend(){
 }
 function handleResume(){
  if(quitting)return;
+ deviceSuspending=false;
+ workerReconnectAttempt=0;
+ clearWorkerReconnect('resume');
  const status=deviceHost?.status?.()||{};
- log('windows-resume',{connected:!!status.connected,enabled:!!status.enabled});
+ log('windows-resume',{connected:!!status.connected,enabled:!!status.enabled,desired:deviceDesiredConnected});
  if(status.connected){
   try{
    void Promise.resolve(deviceHost.wake()).catch(e=>log('usb-resume-wake-error',{message:String(e?.message||e)}));
   }catch(e){log('usb-resume-wake-error',{message:String(e?.message||e)});}
+ }else if(deviceDesiredConnected&&!status.enabled){
+  scheduleWorkerReconnect('resume',500);
  }
  ha.resume();
 }
@@ -106,11 +153,11 @@ function saveStartup(v){
  return startupInfo();
 }
 function showEditor(){if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
-function connectDevice(){return deviceHost.attach().catch(e=>{log('auto-connect-error',{message:String(e.message||e)});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',String(e.message||e));}).finally(()=>updateTray());}
+function connectDevice(){deviceDesiredConnected=true;workerReconnectAttempt=0;clearWorkerReconnect('auto-connect');workerAttachInFlight=true;return deviceHost.attach().catch(e=>{const message=String(e.message||e);if(isConflictStatus({message}))deviceDesiredConnected=false;log('auto-connect-error',{message});if(win&&!win.isDestroyed())win.webContents.send('ii:usb-error-message',message);}).finally(()=>{workerAttachInFlight=false;updateTray();});}
 function trayDeviceAction(action){void Promise.resolve().then(action).catch(e=>log('usb-tray-error',{message:String(e.message||e)})).finally(()=>updateTray());}
 function buildTrayMenu(s){
  return Menu.buildFromTemplate([{label:'편집기 열기',click:showEditor},{type:'separator'},
-  {id:'device-connect',label:s.enabled?'D200X 연결 해제':'D200X 연결',click:()=>{if(deviceHost.status().enabled)trayDeviceAction(()=>deviceHost.detach());else void connectDevice();}},
+  {id:'device-connect',label:s.enabled?'D200X 연결 해제':'D200X 연결',click:()=>{if(deviceHost.status().enabled){deviceDesiredConnected=false;workerReconnectAttempt=0;clearWorkerReconnect('manual-detach');trayDeviceAction(()=>deviceHost.detach());}else void connectDevice();}},
   {type:'separator'},{label:'종료',click:()=>app.quit()}]);
 }
 function updateTray(s=deviceHost?.status()||{}){
@@ -533,7 +580,12 @@ app.whenReady().then(async()=>{
   if(event==='error-message')popTest?.cancel('device-error');
   if(event==='key'&&popTest?.input(value))return;
   if(event==='status')traceUSBStatus('status-publish',value);
-  if(event==='status'){updateTray(value);externalRuntime?.status(value);}
+  if(event==='status'){
+   updateTray(value);externalRuntime?.status(value);
+   if(value?.connected){workerReconnectAttempt=0;clearWorkerReconnect('connected');}
+   else if(isConflictStatus(value)){deviceDesiredConnected=false;clearWorkerReconnect('conflict');}
+   else if(isWorkerCrashStatus(value)){scheduleWorkerReconnect('worker-exit');}
+  }
   if(event==='synced')externalRuntime?.displayed(value?.pageToken);
   if(event==='key'&&externalPage!==null&&externalRuntime){
    try{if(externalRuntime.input(value,externalPage))return;}catch(e){log('external-input-error',{message:String(e.message||e)});return;}
@@ -548,8 +600,8 @@ app.whenReady().then(async()=>{
   :createDeviceHostProxy({...deviceOptions,lockRecoveryFile,fork:utilityProcess.fork.bind(utilityProcess)});
  handler('device-lock-probe-start',(delay,mode)=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeStart(delay,mode);});
  handler('device-lock-probe-unlock',()=>{if(selfTest)throw Error('CI USB disabled');return deviceHost.lockProbeUnlock();});
- handler('device-connect',async()=>{if(selfTest)throw Error('CI USB disabled');try{return await deviceHost.attach();}finally{updateTray();}});
- handler('device-disconnect',async()=>{try{return await deviceHost.detach();}finally{updateTray();}});
+ handler('device-connect',async()=>{if(selfTest)throw Error('CI USB disabled');deviceDesiredConnected=true;workerReconnectAttempt=0;clearWorkerReconnect('manual-connect');workerAttachInFlight=true;try{return await deviceHost.attach();}catch(e){if(isConflictStatus({message:String(e?.message||e)}))deviceDesiredConnected=false;throw e;}finally{workerAttachInFlight=false;updateTray();}});
+ handler('device-disconnect',async()=>{deviceDesiredConnected=false;workerReconnectAttempt=0;clearWorkerReconnect('manual-detach');try{return await deviceHost.detach();}finally{updateTray();}});
  handler('device-status',()=>{const value=deviceHost.status();traceUSBStatus('status-query',value);updateTray(value);return value;});
  handler('startup-info',startupInfo);handler('startup-save',saveStartup);
  handler('device-ready',()=>sendUSB('status',deviceHost.status()));
@@ -2255,6 +2307,12 @@ app.whenReady().then(async()=>{
      }finally{deviceHost=originalHost;quitting=originalQuitting;host.detach();}
     }
     console.log('WINDOWS_SESSION_END_DISPLAY_OK: query unchanged, committed event writes saved 0/1/60 second policy before HID close; duplicate safe');
+   assert.equal(isWorkerCrashStatus({connected:false,enabled:false,message:WORKER_CRASH_MESSAGE}),true);
+   assert.equal(isWorkerCrashStatus({connected:false,enabled:false,message:'연결 해제'}),false);
+   assert.equal(isConflictStatus({message:'다른 편집기 실행 감지 · USB 연결 해제: Ulanzi.exe'}),true);
+   assert.equal(isConflictStatus({message:'연결 해제'}),false);
+   assert.equal(scheduleWorkerReconnect('ci-blocked'),false);
+   console.log('WORKER_RECONNECT_GUARD_OK: crash/conflict matchers and selfTest guard verified');
    }
    console.log('LOGIC_FOLDER_E2E_OK: double/hold dispatched once, folder enter/back');
    await run("(()=>{choose(16);controlDrop(16,'system-volume','down',true);})()");
