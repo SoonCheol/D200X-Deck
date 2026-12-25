@@ -62,7 +62,7 @@
     text(online
       ? (status?.paused?'D200X 연결됨 · 입력 일시정지':'D200X 연결됨 · 화면 동기화')
       : 'D200X 미연결 · ' + (status?.message || '장치 확인 중'));
-    if (online&&!wasOnline){if(window.D200XUnsavedWarning?.())window.scheduleD200XWarningSync?.();else schedule();}
+    if (online&&!wasOnline){if(window.D200XUnsavedWarning?.())window.scheduleD200XWarningSync?.();else schedule(0);}
   });
   bridge.onError(message => {cycleFault=true;stopMarqueeCycles();text('D200X 전송 오류: ' + message);});
   bridge.onSynced(details => {
