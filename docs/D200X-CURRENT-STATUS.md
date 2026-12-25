@@ -1,6 +1,7 @@
 # DeckForge II 현재 작업 상태 (2026-12-25)
 
-- **0.3.212 후보 (`7ff4d966` 기준)**: `device-sync-ii.js` 재연결(`online && !wasOnline`) 시 기본 250ms 디바운스(`schedule()`)를 즉시 동기화(`schedule(0)`)로 변경해 복귀 직후 입력 차단 구간 단축. 보호 계약(`observePageEntry`·`iconLabCancelPhysical`·`physicalDownTokens`) 무변경. `node --check` 통과, CI·실기 대기.
+- **0.3.213 후보 (`fd4da13f` 기준)**: `ha-host.cjs` 절전 복귀/재연결 보강(`resume()` 후 `needsFreshState`로 첫 액션 실행 전 최신 `/api/states` 재조회해 구 상태 토글 방지, 일시 오프라인 시 액션 1회 재시도, WS 종료 백오프 `1.5s→3s→5s` 및 `live`/`resume` 리셋). `ha-host-recovery.test.cjs` 3/3·`node --check` 통과, CI·실기 대기.
+- **0.3.212 (`fd4da13f`)**: Windows `#51751151193` 성공·Beta 게시(실기 미검증). `device-sync-ii.js` 재연결 시 `schedule(0)` 즉시 동기화(보호 계약 무변경).
 - **0.3.211 (`7ff4d966`)**: Windows `#51748030974` 성공·Beta 게시(실기 미검증). `main.cjs` 격리 USB 워커 제한형 자동 재연결 추가(`2s→5s→10s→30s`, 최대 4회, `resume` 후 500ms·백오프 리셋, 수동 해제/충돌/절전 중/종료 시 차단·취소). `device-host-proxy-ii.cjs` 불변.
 
 ## 기준선
