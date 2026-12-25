@@ -34,6 +34,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/update-check.test.cjs
       - name: Verify independent HA temperature and humidity UI
         run: node --test app/deckforge-ii-icon-lab/ha-temp-humidity-ui.test.cjs
+      - name: Verify wide hold regression
+        run: node --test app/deckforge-ii-icon-lab/wide-hold.test.cjs
       - name: Verify official SDK state routing
         run: node --test app/deckforge-ii-icon-lab/sdk-state.test.cjs
       - name: Verify independent II hotkey compatibility
@@ -414,7 +416,7 @@ jobs:
           if-no-files-found: error
       # 0.3.16 is already published. Integration-only builds must not replace it.
       - name: Publish II beta installer
-        if: github.ref == 'refs/heads/deckforge-ii' && steps.version.outputs.version != '0.3.16'
+        if: github.ref == 'refs/heads/deckforge-ii' && steps.version.outputs.version != '0.3.16' && !contains(github.event.head_commit.message, '[ci-only]')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

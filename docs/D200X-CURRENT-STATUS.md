@@ -1,6 +1,6 @@
 # DeckForge II 현재 작업 상태 (2026-12-25)
 
-- **0.3.214**: 와이드 hold POP 실행 슬롯 13 허용, 노브 설정 draft 타입, global 범위 우선, hold 문맥 무효화 수정. 기준 `ab9d5ecb`; 자동 시험·Windows 빌드·실기 결과 미확인.
+- **0.3.214**: 와이드 hold POP 실행 슬롯 13 허용, 노브 설정 draft 타입, global 범위 우선, hold 문맥 무효화 수정. 기준 `ab9d5ecb`, 수정 `78743e40`; [Windows #373](https://github.com/SoonCheol/D200X-Deck/actions/runs/51765435149) 성공. 실제 D200X 기기에서 와이드 버튼 길게 누르기 및 POP 메뉴 실행 테스트 완료(사용자 확인). wide-hold.test.cjs CI 실행 결과 대기.
 - **0.3.213 (`fb3959c0`)**: Windows `#51753989111` 성공·Beta 게시(실기 미검증, 재발 시 관찰). `ha-host.cjs` `resume()` 후 `needsFreshState` 최신 `/api/states` 재조회, 일시 오프라인 1회 재시도, WS 백오프 `1.5s→3s→5s`. `ha-host-recovery.test.cjs` 3/3.
 - **종료·절전·복귀 누적 (`0.3.182`~`0.3.213`, 실기 관찰 대기)**: `0.3.182`(`cb417e9c`, `#50452100224`) `session-end` `requestShutdown` 선전송·`suspend`→`sleep()`·`before-quit` 4초 타임아웃·`will-quit` 로그, `0.3.183`(`fe1ece1e`) `resume`→`wake()`, `0.3.211`(`7ff4d966`, `#51748030974`) USB 워커 제한형 자동 재연결, `0.3.212`(`fd4da13f`, `#51751151193`) 재연결 `schedule(0)`. 재발 시 `icon-lab.jsonl`에서 `windows-session-end`/`usb-detach-sleep`/`usb-conflict-check-error`/`windows-suspend`/`windows-resume`/`usb-worker-auto-reconnect-*`/`ha-resume` 및 `device-display.json`(현재 `detachSeconds:0`)·로그 크기(12-25 기준 74.5MB) 확인. 잔여 위험: 종료 직전 `tasklist.exe` 실패→`normal:false` 스킵, `session-end` 워커 선종료 가능성.
 
