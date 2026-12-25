@@ -1,8 +1,7 @@
 # DeckForge II 현재 작업 상태 (2026-12-25)
 
-- **0.3.213 후보 (`fd4da13f` 기준)**: `ha-host.cjs` 절전 복귀/재연결 보강(`resume()` 후 `needsFreshState`로 첫 액션 실행 전 최신 `/api/states` 재조회해 구 상태 토글 방지, 일시 오프라인 시 액션 1회 재시도, WS 종료 백오프 `1.5s→3s→5s` 및 `live`/`resume` 리셋). `ha-host-recovery.test.cjs` 3/3·`node --check` 통과, CI·실기 대기.
-- **0.3.212 (`fd4da13f`)**: Windows `#51751151193` 성공·Beta 게시(실기 미검증). `device-sync-ii.js` 재연결 시 `schedule(0)` 즉시 동기화(보호 계약 무변경).
-- **0.3.211 (`7ff4d966`)**: Windows `#51748030974` 성공·Beta 게시(실기 미검증). `main.cjs` 격리 USB 워커 제한형 자동 재연결 추가(`2s→5s→10s→30s`, 최대 4회, `resume` 후 500ms·백오프 리셋, 수동 해제/충돌/절전 중/종료 시 차단·취소). `device-host-proxy-ii.cjs` 불변.
+- **0.3.213 (`fb3959c0`)**: Windows `#51753989111` 성공·Beta 게시(실기 미검증, 재발 시 관찰). `ha-host.cjs` `resume()` 후 `needsFreshState` 최신 `/api/states` 재조회, 일시 오프라인 1회 재시도, WS 백오프 `1.5s→3s→5s`. `ha-host-recovery.test.cjs` 3/3.
+- **종료·절전·복귀 누적 (`0.3.182`~`0.3.213`, 실기 관찰 대기)**: `0.3.182`(`cb417e9c`, `#50452100224`) `session-end` `requestShutdown` 선전송·`suspend`→`sleep()`·`before-quit` 4초 타임아웃·`will-quit` 로그, `0.3.183`(`fe1ece1e`) `resume`→`wake()`, `0.3.211`(`7ff4d966`, `#51748030974`) USB 워커 제한형 자동 재연결, `0.3.212`(`fd4da13f`, `#51751151193`) 재연결 `schedule(0)`. 재발 시 `icon-lab.jsonl`에서 `windows-session-end`/`usb-detach-sleep`/`usb-conflict-check-error`/`windows-suspend`/`windows-resume`/`usb-worker-auto-reconnect-*`/`ha-resume` 및 `device-display.json`(현재 `detachSeconds:0`)·로그 크기(12-25 기준 74.5MB) 확인. 잔여 위험: 종료 직전 `tasklist.exe` 실패→`normal:false` 스킵, `session-end` 워커 선종료 가능성.
 
 ## 기준선
 - II 0.3.204 / Touch 0.1.15, 코드 커밋 `075d97c`. [Windows #347](https://github.com/SoonCheol/D200X-Deck/actions/runs/51360834785)·[Touch #22](https://github.com/SoonCheol/D200X-Deck/actions/runs/51360834647) 성공. 최신 설치 버전의 직접 조회는 하지 않았다.
