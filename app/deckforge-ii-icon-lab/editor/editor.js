@@ -989,9 +989,9 @@ function renderWideInspector(){
   const title=document.createElement('div');title.className='action-head';
   const strong=document.createElement('strong');strong.textContent='가로 화면 표시 설정';
   title.append(strong);root.append(title);
-  const instructions=document.createElement('p');instructions.className='hint';
-  instructions.textContent='체크한 화면만 버튼을 누를 때마다 순환합니다. 항목을 끌어서 순서를 변경하세요.';
-  root.append(instructions);
+  const columns=document.createElement('div');columns.className='wide-inspector-columns';root.append(columns);
+  const displaySection=document.createElement('div');displaySection.className='wide-inspector-panel';columns.append(displaySection);
+  const displayTitle=document.createElement('strong');displayTitle.textContent='화면 표시 설정';displaySection.append(displayTitle);
   const list=document.createElement('div');list.className='wide-mode-list';
   const cfg=state.wideDisplay=DeckCore.cleanWideDisplay(state.wideDisplay);
   let moving=null;
@@ -1021,16 +1021,14 @@ function renderWideInspector(){
     handle.addEventListener('dragend',()=>{moving=null;});
     list.append(row);
   }
-  root.append(list);
-  const notice=document.createElement('p');notice.className='hint';
-  notice.textContent='노브 정보는 기본 해제입니다. 선택하면 현재 프로필의 노브 1~3 설정을 표시합니다.';
-  root.append(notice);
+  displaySection.append(list);
+  const buttons=document.createElement('div');buttons.className='wide-inspector-buttons';displaySection.append(buttons);
   const advance=document.createElement('button');advance.type='button';
   advance.className='wide-mode-reset';advance.textContent='다음 화면 표시 ▶';
   advance.addEventListener('click',()=>{advanceWideDisplay();});
-  root.append(advance);
-  const holdSection=document.createElement('div');holdSection.className='wide-hold-section';
-const holdTitle=document.createElement('strong');holdTitle.textContent='길게 누르기';holdSection.append(holdTitle);
+  buttons.append(advance);
+  const holdSection=document.createElement('div');holdSection.className='wide-hold-section wide-inspector-panel';
+const holdTitle=document.createElement('strong');holdTitle.textContent='길게 누르기 설정';holdSection.append(holdTitle);
 const holdScopeRow=document.createElement('label');holdScopeRow.className='wide-hold-row';holdScopeRow.textContent='적용 범위';
 const holdScopeSelect=document.createElement('select');holdScopeSelect.className='wide-hold-scope';holdScopeSelect.setAttribute('aria-label','길게 누르기 적용 범위');
 for(const[value,label]of[['global','모든 페이지'],['page','현재 페이지']]){const option=document.createElement('option');option.value=value;option.textContent=label;holdScopeSelect.append(option);}
@@ -1059,12 +1057,12 @@ if(holdCurrent.navigation==='profile-select'){
  targetSelect.addEventListener('change',()=>saveWideHold({navigation:'profile-select',profile:targetSelect.value}));
  targetRow.append(targetSelect);holdSection.append(targetRow);
 }
-if(holdCurrent.navigation==='pop-menu'){DeckCore.normalizeSharedPopMenu(state);const knobRow=document.createElement('label');knobRow.className='wide-hold-row';knobRow.textContent='POP 메뉴 노브';const knobSelect=document.createElement('select');knobSelect.className='wide-hold-pop-knob';knobSelect.setAttribute('aria-label','POP 메뉴 노브');for(const value of[0,1,2,3]){const option=document.createElement('option');option.value=String(value);option.textContent=value?('노브 '+value):'미설정';knobSelect.append(option);}knobSelect.value=String(Number(state.sharedPopMenu?.popKnob)||0);knobSelect.addEventListener('change',()=>{DeckCore.setSharedPopMenu(state,{type:'pop-menu',settings:{...(state.sharedPopMenu||{}),popKnob:Number(knobSelect.value)}});persist();render();});knobRow.append(knobSelect);holdSection.append(knobRow);} const holdNote=document.createElement('p');holdNote.className='wide-hold-note';holdNote.textContent='현재 페이지로 설정하면 이 페이지만 다른 동작을 쓰고, 나머지 페이지는 모든 페이지 설정을 사용합니다. 한 번 누르기 동작은 그대로입니다.';holdSection.append(holdNote);
-root.append(holdSection);
+if(holdCurrent.navigation==='pop-menu'){DeckCore.normalizeSharedPopMenu(state);const knobRow=document.createElement('label');knobRow.className='wide-hold-row';knobRow.textContent='POP 메뉴 노브';const knobSelect=document.createElement('select');knobSelect.className='wide-hold-pop-knob';knobSelect.setAttribute('aria-label','POP 메뉴 노브');for(const value of[0,1,2,3]){const option=document.createElement('option');option.value=String(value);option.textContent=value?('노브 '+value):'미설정';knobSelect.append(option);}knobSelect.value=String(Number(state.sharedPopMenu?.popKnob)||0);knobSelect.addEventListener('change',()=>{DeckCore.setSharedPopMenu(state,{type:'pop-menu',settings:{...(state.sharedPopMenu||{}),popKnob:Number(knobSelect.value)}});persist();render();});knobRow.append(knobSelect);holdSection.append(knobRow);}
+columns.append(holdSection);
 const reset=document.createElement('button');reset.type='button';
-  reset.className='wide-mode-reset';reset.textContent='기본 순서로 복원 (시계 → 날짜·시간·요일 → CPU·RAM·GPU)';
+  reset.className='wide-mode-reset';reset.textContent='기본 순서로 복원';
   reset.addEventListener('click',()=>{state.wideDisplay=DeckCore.cleanWideDisplay({hold:cfg.hold,holdScope:cfg.holdScope,holdByPage:cfg.holdByPage});persist();render();});
-  root.append(reset);
+  buttons.append(reset);
   appendInspectorSaveBar(root);
 }
 function importFusionDraggedCommand(event,index){

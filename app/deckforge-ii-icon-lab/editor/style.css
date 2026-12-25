@@ -1870,3 +1870,15 @@ dialog.deckforge-message-dialog:has(.fusion-command-properties){width:min(360px,
 @media(prefers-reduced-motion:reduce){.ordered-multi-dialog .ha-temp-humidity-refresh button{transition:none}.ordered-multi-dialog .ha-temp-humidity-refresh button.is-loading::before{animation:none}}
 .ordered-multi-dialog .ha-temp-humidity-refresh [data-ha-device-status]:empty{display:none}
 .ordered-multi-dialog .ha-temp-humidity-refresh [data-ha-device-status]{max-width:120px;white-space:normal;text-align:right}
+
+/* Wide inspector only: equal bordered panels, shared footer. */
+.wide-inspector-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;align-items:stretch}
+.wide-inspector-columns>.wide-inspector-panel{display:flex;flex-direction:column;min-width:0;margin:0;padding:10px;border:1px solid #555;border-radius:6px;gap:8px}
+.wide-inspector-panel>strong{display:block;padding-bottom:7px;border-bottom:1px solid #444;font-weight:600}
+.wide-inspector-panel .wide-mode-list{margin:0;gap:5px}
+.wide-inspector-panel .wide-mode-row{grid-template-columns:16px 18px minmax(0,1fr) auto;gap:4px;padding:6px;font-size:11px}
+.wide-inspector-panel .wide-mode-row small{white-space:nowrap}
+.wide-inspector-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:auto}
+.wide-inspector-buttons .wide-mode-reset{min-width:0;padding:7px 3px;text-align:center;font-size:11px;white-space:nowrap}
+.wide-inspector-panel .wide-hold-row{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;font-size:12px}
+.wide-inspector-panel .wide-hold-row select{width:100%;min-width:0;background:#363636;border:1px solid #555;border-radius:4px;color:#eee;padding:6px 8px;min-height:30px}
