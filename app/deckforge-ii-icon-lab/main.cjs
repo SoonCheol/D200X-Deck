@@ -321,7 +321,7 @@ async function output(p){
  return promise;
 }
 async function runSDK(slot,type,settings){
- if(!Number.isInteger(slot)||!(slot>=0&&slot<13||slot===14||slot===15)||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
+ if(!Number.isInteger(slot)||!(slot>=0&&slot<=13||slot===14||slot===15)||typeof type!=='string'||!/^[a-z][a-z0-9-]*$/.test(type)||!settings||typeof settings!=='object')throw Error('invalid action');
  await startSDK();
  if(!sdkReady||!peer||peer.readyState!==1)throw Error('SDK 연결되지 않음');
  const key=String(slot),id=uuid+'.'+type,context=sdk.encodeContext({uuid,key,actionid:id});

@@ -71,3 +71,47 @@ test('shared pop knob is recovered from existing pop button',()=>{
 
 
 
+
+test('global wide scope ignores stale page override',()=>{
+ const wide={hold:{navigation:'home'},holdScope:'global',holdByPage:{'1':{navigation:'goto',page:2}}};
+ assert.equal(DeckCore.wideHoldConfig(wide,1).navigation,'home');
+ assert.equal(DeckCore.wideHoldConfig({...wide,holdScope:'page'},1).navigation,'goto');
+});
+test('wide POP knob dropdown executes valid shared action draft',()=>{
+ const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
+ const call=editor.match(/DeckCore\.setSharedPopMenu\(state,\{[^\n]*?popKnob:Number\(knobSelect\.value\)\}\}\)/)[0];
+ const state={sharedPopMenu:{popKnob:1}};
+ require('node:vm').runInNewContext(call,{DeckCore,state,knobSelect:{value:'3'}});
+ assert.equal(state.sharedPopMenu.popKnob,3);
+});
+test('wide SDK action accepted while visual and physical press remain rejected',async()=>{
+ const main=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
+ const vm=require('node:vm');
+ const context={startSDK:async()=>{throw Error('validation passed');}};
+ for(const name of ['runSDK','output','pressSDK']){
+  const start=main.indexOf('async function '+name+'(');
+  const end=main.indexOf('\n}',start)+2;
+  vm.runInNewContext(main.slice(start,end)+';this.fn='+name,context);
+  if(name==='runSDK'){
+   await assert.rejects(context.fn(13,'pop-menu',{}),/validation passed/);
+   await assert.rejects(context.fn(16,'pop-menu',{}),/invalid action/);
+  }else if(name==='output')await assert.rejects(context.fn({slot:13,data:'data:image/png;base64,AA=='}),/invalid visual/);
+  else await assert.rejects(context.fn(13,true),/invalid press/);
+ }
+});
+test('wide pending hold invalidates when page, action or POP knob changes',()=>{
+ const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
+ const start=editor.indexOf('function sidePressContext(index){');
+ const end=editor.indexOf('\n}',start)+2;
+ const state=baseState({hold:{navigation:'home'}});
+ state.sharedPopMenu={popKnob:1};
+ const context={state,DeckCore,openAppHoldScope:()=>state.profileId};
+ require('node:vm').runInNewContext(editor.slice(start,end)+';this.fn=sidePressContext',context);
+ for(const change of [()=>state.page++,()=>state.wideDisplay.hold={navigation:'first'},()=>state.sharedPopMenu.popKnob=2]){
+  const tracker=DeckCore.createSidePressTracker(),before=context.fn(13);
+  assert.equal(tracker.input(13,'down',true,before,1000),'wait');
+  change();
+  assert.notEqual(context.fn(13),before);
+  assert.equal(tracker.input(13,'timeout',true,context.fn(13),1000+DeckCore.SIDE_HOLD_MS),null);
+ }
+});

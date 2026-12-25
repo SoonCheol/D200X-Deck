@@ -1503,6 +1503,7 @@ function cleanWideHoldConfig(raw){
 }
 function wideHoldConfig(wideDisplay,page){
  const wide=cleanWideDisplay(wideDisplay);
+ if(wide.holdScope!=='page')return wide.hold;
  const override=wide.holdByPage[String(page)];
  return override||wide.hold;
 }
