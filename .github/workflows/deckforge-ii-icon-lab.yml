@@ -427,8 +427,10 @@ jobs:
           $existing = gh release list --limit 100 --json tagName | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Release list failed' }
           if ($existing.tagName -contains $tag) {
-            $release = gh release view $tag --json targetCommitish,assets,isDraft,isPrerelease | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0 -or $release.targetCommitish -ne $env:GITHUB_SHA -or $release.isDraft -or -not $release.isPrerelease -or $release.assets.name -notcontains $asset) { throw 'Existing II release does not match build' }
+            # A version tag is immutable: accept its already-published beta asset even when a later CI-only commit has a different SHA.
+            $release = gh release view $tag --json assets,isDraft,isPrerelease | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $release.isDraft -or -not $release.isPrerelease -or $release.assets.name -notcontains $asset) { throw 'Existing II release is missing or invalid' }
+            Write-Host "Existing beta release verified; keeping published asset for $tag"
           } else {
             gh release create $tag "app/dist-ii-installer/$asset" --target $env:GITHUB_SHA --title "DeckForge II $env:DF_II_VERSION Beta" --notes "II beta build $env:GITHUB_SHA" --prerelease --latest=false
             if ($LASTEXITCODE -ne 0) { throw 'II beta publication failed' }
