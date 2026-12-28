@@ -116,3 +116,44 @@ test('wide pending hold invalidates when page, action or POP knob changes',()=>{
   assert.equal(tracker.input(13,'timeout',true,context.fn(13),1000+DeckCore.SIDE_HOLD_MS),null);
  }
 });
+
+test('wide single press always exits the active folder when the back icon is shown',()=>{
+ const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
+ const start=editor.indexOf('function executeWideDisplayTap(');
+ const end=editor.indexOf('\\nfunction executeHardwareAction',start);
+ assert.ok(start>=0&&end>start,'wide tap handler found');
+ const calls=[];
+ const state={folderPath:[2],page:0};
+ const DeckCore={
+  currentActions:()=>Array(14).fill(null),
+  exitFolder:s=>{if(!s.folderPath.length)return false;s.folderPath.pop();return true;}
+ };
+ const context={
+  state,DeckCore,lastWideHardwarePress:-Infinity,
+  cancelFolderAutoExit:()=>calls.push('cancel-auto-exit'),
+  lastHardwareDown:new Map([[13,1]]),
+  persist:()=>calls.push('persist'),render:()=>calls.push('render'),
+  inspectorSession:null,Date,advanceWideDisplay:()=>{calls.push('cycle');return 'clock';},
+  WIDE_LABELS:{clock:'시계'},report:()=>{}
+ };
+ context.lastHardwareDown.clear=()=>{calls.push('clear-down');};
+ vm.runInNewContext(editor.slice(start,end)+';this.run=executeWideDisplayTap',context);
+ assert.equal(context.run({index:13,pressed:false,state:0}), '상위 폴더로 이동');
+ assert.deepEqual(Array.from(state.folderPath),[]);
+ assert.deepEqual(calls,['cancel-auto-exit','clear-down','persist','render']);
+ assert.equal(calls.includes('cycle'),false);
+});
+test('wide single press keeps the normal display cycle on root pages',()=>{
+ const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
+ const start=editor.indexOf('function executeWideDisplayTap(');
+ const end=editor.indexOf('\\nfunction executeHardwareAction',start);
+ const calls=[];
+ const state={folderPath:[]};
+ const DeckCore={currentActions:()=>Array(14).fill(null),exitFolder:()=>false};
+ const context={state,DeckCore,lastWideHardwarePress:-Infinity,inspectorSession:null,
+  Date,advanceWideDisplay:()=>{calls.push('cycle');return 'clock';},
+  WIDE_LABELS:{clock:'시계'},report:()=>{}};
+ vm.runInNewContext(editor.slice(start,end)+';this.run=executeWideDisplayTap',context);
+ assert.equal(context.run({index:13,pressed:true,state:1}),'가로 화면 전환: 시계');
+ assert.deepEqual(calls,['cycle']);
+});
