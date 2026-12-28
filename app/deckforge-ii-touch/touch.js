@@ -28,15 +28,12 @@
  function send(v){bridge.command(v);}
  function finish(id,phase){
   const h=held.get(id);if(!h)return;held.delete(id);delete keys[h.index].dataset.pressed;
-  // The host API handles wide slot 13 as a direct SDK press, not a tracked key.
-  // Its matching release is therefore delivered through the API's cancel-all path.
-  if(h.index===13)send({type:'cancel-all'});
-  else send({type:'key',index:h.index,token:h.token,phase});
+  send({type:'key',index:h.index,token:h.token,phase});
  }
  function cancel(){for(const id of [...held.keys()])finish(id,'cancel');send({type:'cancel-all'});}
  for(let i=0;i<14;i++){
   const b=document.createElement('button');b.type='button';b.className='deck-key'+(i===13?' wide':'');b.tabIndex=-1;b.disabled=true;
-  b.addEventListener('pointerdown',e=>{if(e.button!==0||!token||b.disabled||held.has(e.pointerId)||[...held.values()].some(h=>h.index===i)||(i===13?held.size>0:[...held.values()].some(h=>h.index===13)))return;e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch{}held.set(e.pointerId,{index:i,token});b.dataset.pressed='';send({type:'key',index:i,token,phase:'down'});});
+  b.addEventListener('pointerdown',e=>{if(e.button!==0||!token||b.disabled||held.has(e.pointerId)||[...held.values()].some(h=>h.index===i))return;e.preventDefault();try{b.setPointerCapture(e.pointerId);}catch{}held.set(e.pointerId,{index:i,token});b.dataset.pressed='';send({type:'key',index:i,token,phase:'down'});});
   const inside=e=>{const r=b.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;};
   b.addEventListener('pointerup',e=>finish(e.pointerId,inside(e)?'up':'cancel'));
   b.addEventListener('pointermove',e=>{if(held.has(e.pointerId)&&!inside(e))finish(e.pointerId,'cancel');});

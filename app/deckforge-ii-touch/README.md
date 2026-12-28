@@ -15,4 +15,4 @@ Independent Windows execution frontend for the existing DeckForge II local WebSo
 
 0.1.8: match the editor's key-content flex layout and remove padding/gap for the editor's pre-rendered key bitmap. Touch-only presentation change; no host, API, profile or action-engine changes. Visual parity still requires packaged Windows comparison.
 
-0.1.16: fix Touch wide-button release by routing slot 13 release through the frontend API cancellation path; prevent overlapping Touch presses during the wide-button gesture. Touch-only change; no DeckForge II host, editor, profile or action-engine files changed.
+0.1.17: restore the standard Touch pointer down/up/cancel command flow for wide slot 13. The host frontend bridge now tracks the Touch-owned wide press and forwards its matching release; normal wide-button release does not use cancel-all.

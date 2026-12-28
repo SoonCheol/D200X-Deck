@@ -32,6 +32,7 @@
  function release(index,h,phase){
   if(h.external)void window.IIExternalAssignments.frontendKey(index,h.root,phase,h.externalToken).catch(()=>{});
   else if(h.indicator){if(phase==='cancel')cancelIndicator(index);else{window.executeD200XKey({kind:1,index,state:0,pressed:false});const p=fixedIndicatorPresses.get(index);if(p)indicatorOwned.set(index,p);else indicatorOwned.delete(index);}}
+  else if(index===13)window.executeD200XKey({kind:1,index:13,state:0,pressed:false});
   else if(index<13)window.iiFrontendPress(index,phase);
  }
  function redraw(indices){if(indices.length){renderGrid(indices);window.scheduleNativeDeckSync?.(indices.filter(i=>i<13));}}
@@ -93,6 +94,8 @@
    if(prior||physicalPressed?.(index))return;
    if(index===13){
     if(!root&&!state.folderPath?.length&&!wideDisplayAvailable())return;
+    // Track the frontend-owned wide press so its matching up/cancel reaches the host press tracker.
+    held.set(index,{wide:true});
     window.executeD200XKey({kind:1,index:13,state:1,pressed:true});schedule();return;
    }
    if(!root)return;
