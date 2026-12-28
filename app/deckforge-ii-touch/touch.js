@@ -28,7 +28,10 @@
  function send(v){bridge.command(v);}
  function finish(id,phase){
   const h=held.get(id);if(!h)return;held.delete(id);delete keys[h.index].dataset.pressed;
-  send({type:'key',index:h.index,token:h.token,phase});
+  // The host API handles wide slot 13 as a direct SDK press, not a tracked key.
+  // Its matching release is therefore delivered through the API's cancel-all path.
+  if(h.index===13)send({type:'cancel-all'});
+  else send({type:'key',index:h.index,token:h.token,phase});
  }
  function cancel(){for(const id of [...held.keys()])finish(id,'cancel');send({type:'cancel-all'});}
  for(let i=0;i<14;i++){
