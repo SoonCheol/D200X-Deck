@@ -7062,7 +7062,13 @@ function handleSideNavigationInput(index,gesture,event,preview,report=()=>{},ski
 function executeWideDisplayTap(event,preview=false,skipKnobGesture=false,report=()=>{}){
  const folderBackWide=state.folderPath?.length>0&&!DeckCore.currentActions(state)?.[13];
  const now=Date.now();if(!preview&&!skipKnobGesture&&now-lastWideHardwarePress<240){report('wide-debounce');return null;}if(!preview)lastWideHardwarePress=now;
- if(folderBackWide){report('wide-folder-back');return {wideFolderBackEvent:DeckCore.folderWideBackEvent(state,event)};}
+ if(folderBackWide){
+  const pressEvent=DeckCore.isWideDisplayPress(event)
+   ? event
+   : {...event,index:13,kind:1,state:1,pressed:true};
+  report('wide-folder-back');
+  return {wideFolderBackEvent:DeckCore.folderWideBackEvent(state,pressEvent)};
+}
  const mode=advanceWideDisplay();report('wide-switch',{status:mode});return '가로 화면 전환: '+WIDE_LABELS[mode];
 }
 function executeHardwareAction(event,preview=false,skipKnobGesture=false,pressOverride=null,bypassPressBindings=false){
