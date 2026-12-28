@@ -1508,7 +1508,8 @@ function wideHoldConfig(wideDisplay,page){
  return override||wide.hold;
 }
 function isWideDisplayRelease(event){
- return !!event&&event.knob!==true&&(event.index===13||event.index===14)&&(event.pressed===false||event.state===0);
+ return !!event&&event.knob!==true&&(event.index===13||event.index===14)&&
+  (event.pressed===false||(event.state!==undefined&&event.state!==null&&Number(event.state)===0));
 }
 function cleanWideDisplay(value){
     const selected=Array.isArray(value?.order)?value.order.filter(id=>WIDE_CHOICES.includes(id)):[];
