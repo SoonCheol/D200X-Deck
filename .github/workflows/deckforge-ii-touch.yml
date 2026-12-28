@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          node --test connection.test.cjs update.test.cjs
+          node --test connection.test.cjs update.test.cjs touch-input.test.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Touch unit test failed' }
           foreach ($f in @('main.cjs','connection.cjs','preload.cjs','touch.js','update.cjs')) { node --check $f; if ($LASTEXITCODE -ne 0) { throw "Syntax: $f" } }
           $p = Get-Content package.json -Raw | ConvertFrom-Json
