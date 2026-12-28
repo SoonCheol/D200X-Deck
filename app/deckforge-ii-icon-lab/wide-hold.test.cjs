@@ -42,6 +42,7 @@ test('tracker: short press is tap once, long press is hold only',()=>{
 test('isWideDisplayRelease',()=>{
  assert.equal(DeckCore.isWideDisplayRelease({index:13,pressed:false}),true);
  assert.equal(DeckCore.isWideDisplayRelease({index:14,state:0}),true);
+ assert.equal(DeckCore.isWideDisplayRelease({index:13,state:'0'}),true);
  assert.equal(DeckCore.isWideDisplayRelease({index:13,pressed:true}),false);
  assert.equal(DeckCore.isWideDisplayRelease({index:15,pressed:false}),false);
 });
