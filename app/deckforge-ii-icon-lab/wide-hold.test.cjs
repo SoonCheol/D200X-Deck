@@ -137,7 +137,7 @@ test('wide single press always exits the active folder when the back icon is sho
   WIDE_LABELS:{clock:'시계'},report:()=>{}
  };
  context.lastHardwareDown.clear=()=>{calls.push('clear-down');};
- vm.runInNewContext(editor.slice(start,end)+';this.run=executeWideDisplayTap',context);
+ require('node:vm').runInNewContext(editor.slice(start,end)+';this.run=executeWideDisplayTap',context);
  assert.equal(context.run({index:13,pressed:false,state:0}), '상위 폴더로 이동');
  assert.deepEqual(Array.from(state.folderPath),[]);
  assert.deepEqual(calls,['cancel-auto-exit','clear-down','persist','render']);
