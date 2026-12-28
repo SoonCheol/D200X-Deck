@@ -14,3 +14,5 @@ Independent Windows execution frontend for the existing DeckForge II local WebSo
 0.1.6: compact dark purple-gray titlebar, app icon/name/version, pin/minimize/maximize-or-restore/close, retained 3px outer frame with rounded normal-state corners. Native draggable titlebar and maximize/restore; grid uniformly fits the available window, host visual updates cannot restore maximized window. Independent Touch only. Packaged self-test covers native window state, existing taskbar/nonactivation, control order, grid fit and frame updates; actual Windows user drag/double-click and touch still require testing.
 
 0.1.8: match the editor's key-content flex layout and remove padding/gap for the editor's pre-rendered key bitmap. Touch-only presentation change; no host, API, profile or action-engine changes. Visual parity still requires packaged Windows comparison.
+
+0.1.16: fix Touch wide-button release by routing slot 13 release through the frontend API cancellation path; prevent overlapping Touch presses during the wide-button gesture. Touch-only change; no DeckForge II host, editor, profile or action-engine files changed.
