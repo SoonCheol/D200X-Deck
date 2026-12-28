@@ -1,5 +1,6 @@
-# DeckForge II 현재 작업 상태 (2026-12-25)
+# DeckForge II 현재 작업 상태 (2026-12-29)
 
+- **0.3.216**: 와이드 버튼 폴더 뒤로 가기 처리에서 임의 직접 이동 코드를 제거하고, 이전 정상 기준 `70598194a559`의 `folderWideBackEvent()` 이벤트 전달 경로 복원. 복구 커밋 `d0d3163b`; 버전 갱신 및 빌드 검증 진행 중.
 - **0.3.215**: 와이드 속성창 좌우 50:50 테두리 패널, 표시 전환·순서 복원 버튼 한 줄, 중복 안내 제거. 동작 로직 유지. 빌드·실기 미확인.
 - **0.3.214**: 와이드 hold POP 실행 슬롯 13 허용, 노브 설정 draft 타입, global 범위 우선, hold 문맥 무효화 수정. 기준 `ab9d5ecb`, 수정 `78743e40`; [Windows #373](https://github.com/SoonCheol/D200X-Deck/actions/runs/51765435149) 성공. 실제 D200X 기기에서 와이드 버튼 길게 누르기 및 POP 메뉴 실행 테스트 완료(사용자 확인). [Windows #374](https://github.com/SoonCheol/D200X-Deck/actions/runs/51780190765) wide-hold.test.cjs 단계 성공(전체 빌드 진행 중).
 - **0.3.213 (`fb3959c0`)**: Windows `#51753989111` 성공·Beta 게시(실기 미검증, 재발 시 관찰). `ha-host.cjs` `resume()` 후 `needsFreshState` 최신 `/api/states` 재조회, 일시 오프라인 1회 재시도, WS 백오프 `1.5s→3s→5s`. `ha-host-recovery.test.cjs` 3/3.
