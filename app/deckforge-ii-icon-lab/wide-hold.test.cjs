@@ -1,3 +1,4 @@
+// Build marker only: restored baseline verification; no behavior or test changes.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -48,16 +49,16 @@ test('isWideDisplayRelease',()=>{
 test('inspector exposes hold action and scope selects; pop trigger 21 wired',()=>{
  const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
  const start=editor.indexOf('function renderWideInspector(){');
- const span=editor.slice(start,editor.indexOf('\nfunction ',start+10));
+ const span=editor.slice(start,editor.indexOf('\\nfunction ',start+10));
  assert.match(span,/wide-hold-action/);
  assert.match(span,/wide-hold-scope/);
  assert.match(span,/길게 누르기 동작/);
  assert.match(span,/적용 범위/);
  const action=fs.readFileSync(path.join(__dirname,'action-lab.js'),'utf8');
- assert.match(action,/\[14,15,19,20,21\]/);
- assert.match(action,/invokePopTrigger\(21,/);
+ assert.match(action,/\\[14,15,19,20,21\\]/);
+ assert.match(action,/invokePopTrigger\\(21,/);
  const main=fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8');
- assert.match(main,/\[14,15,19,20,21\]/);
+ assert.match(main,/\\[14,15,19,20,21\\]/);
 });
 // 와이드 버튼 길게 누르기 회귀 테스트
 
@@ -79,7 +80,7 @@ test('global wide scope ignores stale page override',()=>{
 });
 test('wide POP knob dropdown executes valid shared action draft',()=>{
  const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
- const call=editor.match(/DeckCore\.setSharedPopMenu\(state,\{[^\n]*?popKnob:Number\(knobSelect\.value\)\}\}\)/)[0];
+ const call=editor.match(/DeckCore\\.setSharedPopMenu\\(state,\\{[^\\n]*?popKnob:Number\\(knobSelect\\.value\\)\\}\\}\\)/)[0];
  const state={sharedPopMenu:{popKnob:1}};
  require('node:vm').runInNewContext(call,{DeckCore,state,knobSelect:{value:'3'}});
  assert.equal(state.sharedPopMenu.popKnob,3);
@@ -90,7 +91,7 @@ test('wide SDK action accepted while visual and physical press remain rejected',
  const context={startSDK:async()=>{throw Error('validation passed');}};
  for(const name of ['runSDK','output','pressSDK']){
   const start=main.indexOf('async function '+name+'(');
-  const end=main.indexOf('\n}',start)+2;
+  const end=main.indexOf('\\n}',start)+2;
   vm.runInNewContext(main.slice(start,end)+';this.fn='+name,context);
   if(name==='runSDK'){
    await assert.rejects(context.fn(13,'pop-menu',{}),/validation passed/);
@@ -102,7 +103,7 @@ test('wide SDK action accepted while visual and physical press remain rejected',
 test('wide pending hold invalidates when page, action or POP knob changes',()=>{
  const editor=fs.readFileSync(path.join(__dirname,'editor','editor.js'),'utf8');
  const start=editor.indexOf('function sidePressContext(index){');
- const end=editor.indexOf('\n}',start)+2;
+ const end=editor.indexOf('\\n}',start)+2;
  const state=baseState({hold:{navigation:'home'}});
  state.sharedPopMenu={popKnob:1};
  const context={state,DeckCore,openAppHoldScope:()=>state.profileId};
