@@ -5,6 +5,8 @@ const {installSleepTrace}=require('./sleep-trace-ii.cjs');
 const {EventEmitter}=require('node:events');
 const {buildPage,buildKeyUpdate}=require('./page-ii.cjs');
 const {WIDE_GIF_LIMIT}=require('./gif-budget-ii.js');
+// Independent of the user's normal idle/detach policy: a host-loss safety timeout.
+const CONNECTED_SLEEP_SECONDS=300;
 // Exempt only the known non-USB color helper.
 function isConflictingApp(n){
  return typeof n==='string'&&!/^DeckForgeColor\.exe$/i.test(n)&&/^(?:(?:ulanzi|deckforge)(?![ _-]*ii(?:[ _.-]|$))|D200X Animation Test)/i.test(n);
@@ -56,7 +58,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
  }
  function applyConnectedPolicy(t){
   if(!t.deck.connected)return;
-  if(t.sleeping)t.wakeDisplay();else t.deck.setSleepTime(0);
+  if(t.sleeping)t.wakeDisplay();else t.armConnectedSleep();
   armIdle(t);
  }
  function setDisplayPolicy(v){
@@ -87,7 +89,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
   const {D200XTransport}=require('./editor/transport.cjs');
   const deck=fakeDeck||new (require('./lib/deck.js').Deck)();
   if(!fakeDeck){deck._wideMode='blank';deck._clockMs=0;const open=deck.connectAsync.bind(deck);deck.connectAsync=async()=>{const conflicts=await check();if(mine!==generation)return false;if(conflicts.length)throw Error('다른 편집기가 실행 중입니다: '+conflicts.join(', '));return open();};}
-  const t=new D200XTransport({deck,directImages:true,guardWakeInput:true,buildPage,buildKeyUpdate});transport=t;
+  const t=new D200XTransport({deck,directImages:true,guardWakeInput:true,buildPage,buildKeyUpdate,connectedSleepSeconds:CONNECTED_SLEEP_SECONDS});transport=t;
   if(!fakeDeck)trace=installSleepTrace(t,log,mine);
   for(const event of ['status','key','synced','error-message'])t.on(event,value=>{if(transport!==t||paused&&event==='key')return;
    if(event==='key'&&(probe||probeHeld.has(value.index))){trace?.('lock-probe-forward-blocked',{index:value.index,state:value.state,keyKind:value.kind,held:probeHeld.has(value.index)});return;}
@@ -114,7 +116,7 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
    if(!value.connected){wasOnline=false;clearIdle();probeHeld.clear();if(probe?.t===t)clearProbe('usb-disconnect');return;}
    if(!wasOnline){wasOnline=true;try{
     if(needsUnlock()){trace?.('lock-probe-reconnect-unlock');deck.sendFrame(0,0x10,Buffer.alloc(0));trace?.('lock-probe-reconnect-unlock-return');markUnlock(false);}
-    deck.setSleepTime(0);queueMicrotask(()=>armIdle(t));
+    deck.setSleepTime(0);t.armConnectedSleep();queueMicrotask(()=>armIdle(t));
    }catch(e){log('usb-sleep-policy-error',{message:String(e.message||e)});}}
   });
   t.on('diagnostic',value=>log('usb-diagnostic',value));

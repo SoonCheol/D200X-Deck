@@ -2213,9 +2213,21 @@ app.whenReady().then(async()=>{
    console.log('II_FOLDER_WIDE_NOTICE_OK: dismissal and repeated four-second timer');
    const sleepDeck=new TestDeck(),sleepHost=createDeviceHost({send:()=>{},log:()=>{},displayPolicy:{idleSeconds:0,detachSeconds:60}});
    await sleepHost.attach(sleepDeck);
-   try{assert.equal(sleepDeck.sleepTimes.at(-1),0);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.equal(sleepDeck.sleepTimes.at(-1),0);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}
+   try{assert.equal(sleepDeck.sleepTimes.at(-1),300);sleepHost.sleep();assert.equal(sleepDeck.sleepTimes.at(-1),1);sleepDeck.emit('key',{kind:1,index:0,pressed:true,state:1});assert.deepEqual(sleepDeck.sleepTimes.slice(-2),[0,300]);assert.throws(()=>sleepHost.setDisplayPolicy({idleSeconds:-1,detachSeconds:60}));}
    finally{sleepHost.detach();}
-   assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection reset, manual sleep/wake, normal disconnect delay, invalid policy rejected');
+   assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection timeout armed, manual sleep/wake, normal disconnect delay, invalid policy rejected');
+   await sleepHost.attach(sleepDeck);sleepHost.detach('CI abnormal detach');assert.equal(sleepDeck.sleepTimes.at(-1),300);
+   const timeoutDeck=new TestDeck();let timeoutNow=0;
+   const timeoutTransport=new (require('./editor/transport.cjs').D200XTransport)({deck:timeoutDeck,connectedSleepSeconds:300,now:()=>timeoutNow});
+   try{
+    await timeoutDeck.connectAsync();timeoutTransport.armConnectedSleep();
+    timeoutNow=59999;timeoutTransport.tick();assert.deepEqual(timeoutDeck.sleepTimes,[300]);
+    timeoutNow=60000;timeoutTransport.tick();assert.deepEqual(timeoutDeck.sleepTimes,[300,300]);
+    timeoutTransport.sleepDisplay();timeoutNow=120000;timeoutTransport.tick();assert.equal(timeoutDeck.sleepTimes.at(-1),1);
+    timeoutTransport.wakeDisplay();assert.deepEqual(timeoutDeck.sleepTimes.slice(-2),[0,300]);
+    timeoutTransport.stop();timeoutNow=180000;timeoutTransport.tick();assert.equal(timeoutDeck.sleepTimes.at(-1),300);
+   }finally{timeoutTransport.stop();}
+   console.log('DEVICE_HOST_LOSS_TIMEOUT_OK: initial arm, timed renewal, sleep gate, wake rearm, abnormal detach');
 
    // Diagnostic-only lock/unlock uses the existing generic wire path.
    for(const proto of [0x0f,0x10]){
@@ -2285,7 +2297,7 @@ app.whenReady().then(async()=>{
     probeHost.lockProbeStart(0,'observe');probeHost.detach();assert.equal(probeMarker,true);assert.equal(probeDeck.sleepTimes.at(-1),30);
    }finally{probeHost.detach();}
    const recoveryDeck=makeProbeDeck(),recoveryHost=createDeviceHost({send:()=>{},log:()=>{},lockRecovery:markerIO});
-   try{await recoveryHost.attach(recoveryDeck);assert.equal(probeMarker,false);assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);assert.equal(recoveryDeck.sleepTimes.at(-1),0);}finally{recoveryHost.detach();}
+   try{await recoveryHost.attach(recoveryDeck);assert.equal(probeMarker,false);assert.deepEqual(probeFrames.at(-1),[0,0x10,0]);assert.equal(recoveryDeck.sleepTimes.at(-1),300);}finally{recoveryHost.detach();}
    console.log('II_LOCK_PROBE_OK: 15/60s observation, physical wake, held release fence, latest page, disconnect marker, reconnect unlock');
 
    if(process.platform==='win32'){

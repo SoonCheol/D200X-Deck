@@ -8,6 +8,7 @@ const { buildPage, buildKeyUpdate, COLUMNS, WIDE_INDEX } = require('../lib/page'
 const { PROTO } = require('../lib/protocol');
 
 const KEEPALIVE_MS = 5000;
+const CONNECTED_SLEEP_RENEW_MS = 60_000;
 // Never dim the hardware screen below a visible safety floor.
 const MIN_BRIGHTNESS = 20;
 const RECONNECT_MS = 4000;
@@ -67,6 +68,8 @@ class D200XTransport extends EventEmitter {
     this.brightness = null; // Never invent/override the user's brightness.
     this.session = 0;
     this.sleeping = false;
+    this.connectedSleepSeconds = options.connectedSleepSeconds || 0;
+    this.nextConnectedSleepAt = 0;
     // II opts into input gating for the shared transport. Legacy clients keep their existing contract.
     this.guardWakeInput=options.guardWakeInput===true;this.inputSuspended=this.guardWakeInput;
     this.suppressedKeys=new Set();this.forwardedDown=new Set();
@@ -164,7 +167,17 @@ class D200XTransport extends EventEmitter {
         this.connect().catch(error => this.emit('error-message', String(error?.message || error)));
       return;
     }
-    if (this.sleeping || this.inFlight || this.pending || this.now() - this.lastWriteAt < KEEPALIVE_MS) return;
+    if (this.sleeping || this.inFlight) return;
+    // Keep the firmware timeout armed even if the host later stops unexpectedly.
+    if (this.connectedSleepSeconds && this.now() >= this.nextConnectedSleepAt) {
+      try { this.armConnectedSleep(); }
+      catch (error) {
+        this.log('write-failure', 'Connected sleep renewal failed');
+        this.emit('error-message', String(error?.message || error));
+        return;
+      }
+    }
+    if (this.pending || this.now() - this.lastWriteAt < KEEPALIVE_MS) return;
     // Native clock and stats modes have their own firmware update timer.
     if (this.brightness === null && this.wideMode !== 'blank') return;
     try {
@@ -219,6 +232,11 @@ class D200XTransport extends EventEmitter {
     this.emit('synced',details);
   }
 
+  armConnectedSleep(){
+    this.deck.setSleepTime(this.connectedSleepSeconds);
+    this.nextConnectedSleepAt = this.now() + CONNECTED_SLEEP_RENEW_MS;
+  }
+
   sleepDisplay(){
     if(this.closed||!this.deck.connected)throw new Error('D200X가 연결되지 않았습니다.');
     if(this.sleeping)return true;
@@ -240,6 +258,7 @@ class D200XTransport extends EventEmitter {
     this.lastWriteAt=this.now();
     if(this.currentImages)this.schedule(this.currentImages,this.wideMode);
     this.log('display-wake','Display sleep disabled; page restore requested');
+    if(this.connectedSleepSeconds)this.armConnectedSleep();
     return true;
   }
 
