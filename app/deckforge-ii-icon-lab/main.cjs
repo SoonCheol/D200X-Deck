@@ -2341,6 +2341,22 @@ app.whenReady().then(async()=>{
    const knobRef=knobLayoutAudit[0];
    assert(knobLayoutAudit.every(x=>x.tiles.length===3&&JSON.stringify(x.tiles)===JSON.stringify(knobRef.tiles)&&JSON.stringify(x.props)===JSON.stringify(knobRef.props)&&JSON.stringify(x.save)===JSON.stringify(knobRef.save)&&x.scroll<=1),'Knob layout: '+JSON.stringify(knobLayoutAudit));
    console.log('KNOB_COMMON_LAYOUT_OK: '+JSON.stringify(knobLayoutAudit));
+   // Original ordinary GIF transmission, only when no visual composition is required.
+   {
+    const nativeEncoder=require('gifenc').GIFEncoder(),pixels=new Uint8Array(196*196),palette=[[18,22,30],[255,202,70]];
+    nativeEncoder.writeFrame(pixels,196,196,{palette,repeat:0,delay:100});
+    pixels.fill(1);nativeEncoder.writeFrame(pixels,196,196,{delay:100});nativeEncoder.finish();
+    const nativeGif=Buffer.from(nativeEncoder.bytes()).toString('base64'),nativeUri='data:image/gif;base64,'+nativeGif;
+    const audit=await run(`(async()=>{const item={type:'website',title:'',titleStyle:{...DeckCore.TITLE,visible:false},icon:{kind:'file',value:${JSON.stringify(nativeUri)}}};
+     const output=async(one,index=0)=>window.iiTestDeviceImage(one,index);
+     const raw=atob(item.icon.value.split(',')[1]),large=btoa(raw.slice(0,-1)+String.fromCharCode(0x21,0xfe)+(String.fromCharCode(255)+'A'.repeat(255)).repeat(1200)+String.fromCharCode(0,0x3b));
+     const original=await output(item),oversize=await output({...item,icon:{kind:'file',value:'data:image/gif;base64,'+large}}),withTitle=await output({...item,title:'Title',titleStyle:{...item.titleStyle,visible:true}}),withBackground=await output({...item,keyBackground:{enabled:true,color:'#183650'}}),scaled=await output({...item,iconScale:80}),moved=await output({...item,iconPosition:{x:10,y:0}}),small=await output({...item,icon:{kind:'file',value:${JSON.stringify(gifUri)}}}),preview=await window.renderDeckKeyImage(item,0);
+     return {original,oversize:oversize.format,withTitle:withTitle.format,withBackground:withBackground.format,scaled:scaled.format,moved:moved.format,small:small.format,preview:preview.startsWith('iVBOR')};})()`);
+    assert.equal(audit.original.format,'gif');assert.equal(audit.original.png,nativeGif);
+    for(const key of ['oversize','withTitle','withBackground','scaled','moved','small'])assert.equal(audit[key],'png',key);
+    assert.equal(audit.preview,true);
+    console.log('NATIVE_ORIGINAL_GIF_OK: exact bytes, size/title/background/geometry fallback, original preview unchanged');
+   }
    // Verify a real HA compositor GIF and an independent frame-by-frame decode
    // of a complex stationary background with a moving strip.
    const haMoving=await run(`(async()=>{const a={type:'ha-toggle',title:'화장실 환풍기 동작 확인',titleStyle:{...DeckCore.TITLE,marquee:true,marqueeSpeed:1000,size:12},icon:{kind:'glyph',glyph:'★'},keyBackground:{enabled:true,color:'#183650'},haState:'on'};return await window.iiTestDeviceImage(a,9);})()`);

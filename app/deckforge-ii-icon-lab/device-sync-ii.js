@@ -638,6 +638,38 @@
     if(result.format==='gif')void(async()=>{let decoder;try{if(typeof ImageDecoder!=='function')throw Error('ImageDecoder unavailable');decoder=new ImageDecoder({type:'image/gif',data:Uint8Array.from(atob(result.png),c=>c.charCodeAt(0))});await decoder.tracks.ready;const frames=decoder.tracks.selectedTrack.frameCount;for(const n of new Set([0,frames-1])){const decoded=await decoder.decode({frameIndex:n});decoded.image.close();}await bridge.labLog({event:'marquee-test-pc-decode',id:d.id,slot:index+1,cycle:d.cycle,frames,ok:true});}catch(e){await bridge.labLog({event:'marquee-test-pc-decode',id:d.id,slot:index+1,cycle:d.cycle,ok:false,error:String(e.message||e)}).catch(()=>{});}finally{decoder?.close();}})();
     return result;
   }
+  // Only the unmodified ordinary-key visual can use the original GIF bytes.
+  // Keep all title, press, color, layout and live overlay rendering unchanged.
+  const originalGifCache=new Map();
+  async function originalDeviceGif(descriptor,index){
+    const item=descriptor.visual;
+    if(!Number.isInteger(index)||index<0||index>=13||!item||descriptor.wide||descriptor.pressed||
+       ['wide-display','folder-back','folder','indicator','sd-plugin','press-empty'].includes(item.type)||
+       String(item.type||'').startsWith('fusion')||item.icon?.kind!=='file'||
+       (item.title&&item.titleStyle?.visible!==false)||item.keyBackground?.enabled===true||
+       item.iconTitleLayout||item.titleReserve||(item.iconScale||1)!==1||
+       item.iconPosition?.x||item.iconPosition?.y||(item.artworkLayout?.scale||1)!==1||item.artworkLayout?.offset||
+       item.haValuesOnly||item.haRows?.length||item.haState||item.ghDisplay||
+       item.sensorDisplay||item.sensorOverlay||item.indicatorNumber!==undefined||
+       item.fusionOffline||item.marqueeDiagnostic)return null;
+    const source=item.icon.value,cached=originalGifCache.get(index);
+    if(typeof source!=='string')return null;
+    if(cached&&cached.source===source)return cached.result;
+    const match=/^data:image\/gif;base64,([A-Za-z0-9+/]+={0,2})$/i.exec(source||'');
+    if(!match)return null;
+    const png=match[1];
+    if(png.length%4||gifByteLength(png)>gifLimitForSlot(index))return null;
+    try{
+      const head=atob(png.slice(0,20)),tail=atob(png.slice(-4));
+      if(head.length<13||!/^GIF8[79]a$/.test(head.slice(0,6))||
+         head.charCodeAt(6)!==196||head.charCodeAt(7)!==0||
+         head.charCodeAt(8)!==196||head.charCodeAt(9)!==0||tail.at(-1)!==';')return null;
+      const image=await imageLoaded(source);
+      if(image?.naturalWidth!==196||image.naturalHeight!==196)return null;
+      const result={index,png,format:'gif'};
+      originalGifCache.set(index,{source,result});return result;
+    }catch{return null;}
+  }
   async function drawSlot(item,index,previewPressed=false,device=false){
     const started=item?.marqueeDiagnostic?performance.now():0;
     if(index===13&&item?.type==='folder-back'){
@@ -667,6 +699,8 @@
         });
         return captureDiagnostic(item,index,result,started);
       }
+      const original=await originalDeviceGif(descriptor,index);
+      if(original)return original;
     }
     const result={index,png:await prepareDeckKeyImage(item,index,previewPressed).render(),format:'png'};
     return device?captureDiagnostic(item,index,result,started):result;
