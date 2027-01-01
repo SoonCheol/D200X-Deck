@@ -2217,16 +2217,17 @@ app.whenReady().then(async()=>{
    finally{sleepHost.detach();}
    assert.equal(sleepDeck.sleepTimes.at(-1),60);console.log('DEVICE_DISPLAY_POLICY_OK: connection timeout armed, manual sleep/wake, normal disconnect delay, invalid policy rejected');
    await sleepHost.attach(sleepDeck);sleepHost.detach('CI abnormal detach');assert.equal(sleepDeck.sleepTimes.at(-1),300);
-   const timeoutDeck=new TestDeck();let timeoutNow=0;
-   const timeoutTransport=new (require('./editor/transport.cjs').D200XTransport)({deck:timeoutDeck,connectedSleepSeconds:300,now:()=>timeoutNow});
+   const timeoutDeck=new TestDeck(),renewCallbacks=new Map();let renewId=0;
+   const renewTimers={setTimeout:(fn,ms)=>{const id=++renewId;renewCallbacks.set(id,{fn,ms});return id;},clearTimeout:id=>renewCallbacks.delete(id)};
+   const timeoutHost=createDeviceHost({send:()=>{},log:()=>{},renewTimers});
+   const fireRenew=()=>{assert.equal(renewCallbacks.size,1);const [id,{fn,ms}]=renewCallbacks.entries().next().value;assert.equal(ms,60000);renewCallbacks.delete(id);fn();};
    try{
-    await timeoutDeck.connectAsync();timeoutTransport.armConnectedSleep();
-    timeoutNow=59999;timeoutTransport.tick();assert.deepEqual(timeoutDeck.sleepTimes,[300]);
-    timeoutNow=60000;timeoutTransport.tick();assert.deepEqual(timeoutDeck.sleepTimes,[300,300]);
-    timeoutTransport.sleepDisplay();timeoutNow=120000;timeoutTransport.tick();assert.equal(timeoutDeck.sleepTimes.at(-1),1);
-    timeoutTransport.wakeDisplay();assert.deepEqual(timeoutDeck.sleepTimes.slice(-2),[0,300]);
-    timeoutTransport.stop();timeoutNow=180000;timeoutTransport.tick();assert.equal(timeoutDeck.sleepTimes.at(-1),300);
-   }finally{timeoutTransport.stop();}
+    await timeoutHost.attach(timeoutDeck);assert.deepEqual(timeoutDeck.sleepTimes,[0,300]);
+    fireRenew();assert.deepEqual(timeoutDeck.sleepTimes,[0,300,300]);
+    timeoutHost.sleep();assert.equal(timeoutDeck.sleepTimes.at(-1),1);assert.equal(renewCallbacks.size,0);
+    timeoutHost.wake();assert.deepEqual(timeoutDeck.sleepTimes.slice(-2),[0,300]);assert.equal(renewCallbacks.size,1);
+    timeoutHost.detach('CI abnormal detach');assert.equal(timeoutDeck.sleepTimes.at(-1),300);assert.equal(renewCallbacks.size,0);
+   }finally{timeoutHost.detach();}
    console.log('DEVICE_HOST_LOSS_TIMEOUT_OK: initial arm, timed renewal, sleep gate, wake rearm, abnormal detach');
 
    // Diagnostic-only lock/unlock uses the existing generic wire path.
