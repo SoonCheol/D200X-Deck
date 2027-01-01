@@ -16,3 +16,5 @@ Independent Windows execution frontend for the existing DeckForge II local WebSo
 0.1.8: match the editor's key-content flex layout and remove padding/gap for the editor's pre-rendered key bitmap. Touch-only presentation change; no host, API, profile or action-engine changes. Visual parity still requires packaged Windows comparison.
 
 0.1.17: restore the standard Touch pointer down/up/cancel command flow for wide slot 13. The host frontend bridge now tracks the Touch-owned wide press and forwards its matching release; normal wide-button release does not use cancel-all.
+
+0.1.18: register Touch for Windows login by default on first run of this version, verify the actual isolated Run entry and retain later user/Windows opt-out. Show and raise the nonactivating Touch window before host discovery; preserve taskbar, minimize and always-on-top behavior. No host/API changes. Windows login and desktop visibility still require user verification.

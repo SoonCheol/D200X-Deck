@@ -5,6 +5,10 @@ const WebSocket=require('ws'),{createConnection}=require('./connection.cjs'),upd
 app.setPath('userData',path.join(app.getPath('appData'),'DeckForge-II-Touch'));
 app.setAppUserModelId('net.homedisk.deckforge.ii.touch');
 const selfTest=process.argv.includes('--self-test');
+// Keep the existing Touch AppUserModelID registration; never share the host's Run entry.
+const startupRegistryName=selfTest?'DeckForge II Touch self-test '+require('node:crypto').randomUUID():'net.homedisk.deckforge.ii.touch';
+const startupOptions=()=>({path:process.execPath,args:[],name:startupRegistryName});
+const startupSupported=()=>process.platform==='win32'&&(app.isPackaged||selfTest);
 if(selfTest)app.setPath('userData',fs.mkdtempSync(path.join(app.getPath('temp'),'deckforge-ii-touch-test-')));
 let win=null,tray=null,trayMenu=null,connection=null,quitting=false,ready=false,shown=false,alwaysOnTop=false,launchAtLogin=false,lastFrame=null;
 let updateTimer=null,updateAbort=null,updateBusy=false,updateInstalling=false,updateReady=null,updateLabel='업데이트 확인',updateNotified=null;
@@ -46,16 +50,41 @@ function startUpdates(){if(selfTest||!app.isPackaged)return;void checkUpdate();u
 const positionFile=()=>path.join(app.getPath('userData'),'position.json');
 const preferenceFile=()=>path.join(app.getPath('userData'),'window.json');
 function readPreference(){try{alwaysOnTop=JSON.parse(fs.readFileSync(preferenceFile(),'utf8')).alwaysOnTop===true;}catch{alwaysOnTop=false;}}
+const startupFile=()=>path.join(app.getPath('userData'),'startup.json');
+function readLoginEntry(){
+ if(!startupSupported())return null;
+ const options=startupOptions();
+ // Read the real matching HKCU Run item, including Windows StartupApproved.
+ const result=app.getLoginItemSettings({path:options.path,args:options.args});
+ return (result.launchItems||[]).find(x=>x.scope==='user'&&x.name.toLowerCase()===options.name.toLowerCase())||null;
+}
 function readLaunchAtLogin(){
- try{launchAtLogin=process.platform==='win32'&&app.getLoginItemSettings({path:process.execPath,args:[]}).openAtLogin===true;}
- catch{launchAtLogin=false;}
+ try{launchAtLogin=readLoginEntry()?.enabled===true;}catch{launchAtLogin=false;}
+}
+function rememberStartup(){
+ fs.mkdirSync(app.getPath('userData'),{recursive:true});
+ fs.writeFileSync(startupFile(),JSON.stringify({initialized:true}));
+}
+function writeLaunchAtLogin(value){
+ app.setLoginItemSettings({...startupOptions(),openAtLogin:value===true,enabled:true});
+ const entry=readLoginEntry();
+ if(value?entry?.enabled!==true:entry!==null)throw Error('Windows 시작 프로그램 등록 상태를 확인하지 못했습니다.');
+ launchAtLogin=entry?.enabled===true;
+ rememberStartup();
+}
+function initializeLaunchAtLogin(){
+ if(!startupSupported())return;
+ // Default ON once, including upgrade from an unregistered older Touch.
+ // Keep existing Windows-disabled entries and never undo a later user opt-out.
+ const entry=readLoginEntry();
+ launchAtLogin=entry?.enabled===true;
+ if(fs.existsSync(startupFile()))return;
+ if(entry)rememberStartup();else writeLaunchAtLogin(true);
 }
 function setLaunchAtLogin(value){
- if(quitting||process.platform!=='win32')return;
- try{
-  app.setLoginItemSettings({openAtLogin:value===true,path:process.execPath,args:[]});
-  readLaunchAtLogin();
- }catch(error){
+ if(quitting||!startupSupported())return;
+ try{writeLaunchAtLogin(value);}
+ catch(error){
   readLaunchAtLogin();
   updateMessage('Windows 시작 프로그램 설정 실패: '+String(error.message||error));
  }
@@ -69,7 +98,7 @@ function setAlwaysOnTop(value){
 }
 function updateTrayMenu(){
  if(quitting||!tray||tray.isDestroyed())return;
- trayMenu=Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{label:'Windows 시작 시 실행',type:'checkbox',checked:launchAtLogin,click:item=>setLaunchAtLogin(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]);
+ trayMenu=Menu.buildFromTemplate([{label:'Touch 열기',click:show},{label:'Touch 최소화',click:minimize},{type:'separator'},{label:'항상 위',type:'checkbox',checked:alwaysOnTop,click:item=>setAlwaysOnTop(item.checked)},{label:'Windows 시작 시 실행',type:'checkbox',checked:launchAtLogin,enabled:startupSupported(),click:item=>setLaunchAtLogin(item.checked)},{type:'separator'},...updateMenuItems(),{type:'separator'},{label:'Touch 종료',click:quit}]);
  tray.setContextMenu(trayMenu);
 }
 function stopConnection(){const current=connection;connection=null;current?.stop();}
@@ -123,7 +152,8 @@ function show(){
  if(quitting||!win||win.isDestroyed()||!ready)return;
  if(win.isMinimized())win.restore();
  if(!win.isVisible())win.showInactive();
- else win.moveTop();
+ // Raise the window even on first show, without stealing input focus.
+ win.moveTop();
  resume();
 }
 function minimize(){
@@ -141,7 +171,7 @@ else{
  app.whenReady().then(async()=>{
   const icon=nativeImage.createFromPath(path.join(__dirname,'app.png')),trayIcon=nativeImage.createFromPath(path.join(__dirname,'tray.png'));
   if(icon.isEmpty()||trayIcon.isEmpty())throw Error('Touch icon missing');
-  readPreference();readLaunchAtLogin();
+  readPreference();
   const width=464,height=374;
   win=new BrowserWindow({...initialPosition(width,height),width,height,useContentSize:true,title:'DeckForge II Touch '+app.getVersion()+' Beta',icon,frame:false,focusable:true,alwaysOnTop,skipTaskbar:false,minimizable:true,resizable:true,maximizable:true,fullscreenable:false,show:false,backgroundColor:'#25252d',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   // Windows exposes the nonactivating window on the taskbar via APPWINDOW.
@@ -157,6 +187,9 @@ else{
   const valid=e=>win&&!win.isDestroyed()&&e.sender===win.webContents;
   ipcMain.on('touch:command',(e,v)=>{if(!valid(e))return;if(v?.type==='minimize'){minimize();return;}if(v?.type==='close'){quit();return;}if(v?.type==='toggle-pin'){setAlwaysOnTop(!alwaysOnTop);return;}if(v?.type==='toggle-maximize'){toggleMaximize();return;}if(shown&&!win.isMinimized())connection?.send(v);});
   await win.loadFile(path.join(__dirname,'index.html'));ready=true;notify('touch:pin',alwaysOnTop);notify('touch:version',app.getVersion()+' Beta');publishMaximized();
+  // Show before tray creation, startup registration or host discovery.
+  show();
+  if(!selfTest){try{initializeLaunchAtLogin();}catch(error){readLaunchAtLogin();console.error('Touch startup:',error.message);}}
   tray=new Tray(trayIcon);tray.setToolTip('DeckForge II Touch '+app.getVersion()+' Beta');tray.on('click',show);updateTrayMenu();
   if(selfTest){
    const assert=require('node:assert/strict');
@@ -171,7 +204,17 @@ else{
    assert.equal(win.isAlwaysOnTop(),false);
    const startupItem=trayMenu.items.find(item=>item.label==='Windows 시작 시 실행');
    assert(startupItem&&startupItem.type==='checkbox','Windows startup toggle missing from tray menu');
-   console.log('TOUCH_STARTUP_MENU_OK: Windows login launch toggle is available');
+   assert(win.isVisible()&&!win.isMinimized()&&shown&&!connection,'Touch must be shown before host discovery');
+   console.log('TOUCH_INITIAL_WINDOW_OK: visible before host connection');
+   try{
+    initializeLaunchAtLogin();assert.equal(readLoginEntry()?.enabled,true);
+    app.setLoginItemSettings({...startupOptions(),openAtLogin:true,enabled:false});
+    initializeLaunchAtLogin();assert.equal(launchAtLogin,false,'Respect Windows disabled startup');
+    writeLaunchAtLogin(true);assert.equal(readLoginEntry()?.enabled,true);
+    writeLaunchAtLogin(false);assert.equal(readLoginEntry(),null);
+    initializeLaunchAtLogin();assert.equal(readLoginEntry(),null,'Do not undo opt-out');
+   }finally{app.setLoginItemSettings({...startupOptions(),openAtLogin:false});}
+   console.log('TOUCH_STARTUP_MENU_OK: default registration, Windows disable, explicit toggle and opt-out persistence');
    const until=async predicate=>{for(let i=0;i<60;i++){if(await predicate())return;await new Promise(r=>setTimeout(r,50));}throw Error('Touch window test timeout');};
    const pinState=()=>win.webContents.executeJavaScript("document.getElementById('pin').getAttribute('aria-pressed')");
    await until(async()=>await pinState()==='false');
@@ -217,7 +260,7 @@ else{
    quit();return;
   }
   const discovery=path.join(app.getPath('appData'),'DeckForge-II-Icon-Lab','frontend-v1.json');
-  connection=createConnection({WebSocket,discovery,onFrame:frame,onStatus:connected});show();startUpdates();
+  connection=createConnection({WebSocket,discovery,onFrame:frame,onStatus:connected});resume();startUpdates();
  }).catch(e=>{console.error(e);app.exit(1);});
  app.on('before-quit',()=>{quitting=true;shown=false;ready=false;clearInterval(updateTimer);updateAbort?.abort();stopConnection();savePosition();const current=tray;tray=null;if(current&&!current.isDestroyed())current.destroy();});
  app.on('window-all-closed',()=>app.quit());
