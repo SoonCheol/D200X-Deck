@@ -36,6 +36,8 @@ jobs:
         run: node --test app/deckforge-ii-icon-lab/ha-temp-humidity-ui.test.cjs
       - name: Verify wide hold regression
         run: node --test app/deckforge-ii-icon-lab/wide-hold.test.cjs
+      - name: Verify external GIF device budget
+        run: node --test app/deckforge-ii-plugin-host/device-output-budget.test.cjs
       - name: Verify frontend API wide press release lifecycle
         run: node --test app/deckforge-ii-icon-lab/frontend-api/server.test.cjs app/deckforge-ii-icon-lab/frontend-api/editor.test.cjs
       - name: Verify official SDK state routing

@@ -1,6 +1,8 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const SIDE=196;
+// Device GIF budget, matching gif-budget-ii.js (decoded bytes, not Base64).
+const STANDARD_GIF_LIMIT=300000;
 function gifInfo(buf){
  if(buf.length<14||!/^GIF8[79]a$/.test(buf.subarray(0,6).toString()))throw Error('Invalid GIF header');
  const width=buf.readUInt16LE(6),height=buf.readUInt16LE(8);
@@ -41,7 +43,10 @@ function createDeviceOutput({renderStatic,decodeGif,encoder,log=()=>{}}){
    const data=splitData(image);
    if(data.format==='gif'){
     const info=gifInfo(data.bytes);
-    if(info.width===SIDE&&info.height===SIDE&&!title)return {index,png:data.base64,format:'gif'};
+    if(info.width===SIDE&&info.height===SIDE&&!title){
+     if(data.bytes.length<=STANDARD_GIF_LIMIT)return {index,png:data.base64,format:'gif'};
+     log('external-gif-budget-fallback',{index,sourceBytes:data.bytes.length,outputBytes:data.bytes.length,limit:STANDARD_GIF_LIMIT,stage:'original'});
+    }else{
     const gif=GIFEncoder();let count=0;
     await decodeGif({image,title,width:SIDE,height:SIDE,frameCount:info.delays.length},rgba=>{
      if(!(rgba instanceof Uint8Array)||rgba.length!==SIDE*SIDE*4||count>=info.delays.length)throw Error('Invalid decoded GIF frame');
@@ -52,7 +57,9 @@ function createDeviceOutput({renderStatic,decodeGif,encoder,log=()=>{}}){
     gif.finish();const out=Buffer.from(gif.bytes()),check=gifInfo(out);
     if(check.repeat!==info.repeat||JSON.stringify(check.delays)!==JSON.stringify(info.delays))throw Error('GIF timing or repetition changed');
     log('external-gif-resize',{index,from:[info.width,info.height],frames:count,sourceBytes:data.bytes.length,outputBytes:out.length});
-    return {index,png:out.toString('base64'),format:'gif'};
+    if(out.length<=STANDARD_GIF_LIMIT)return {index,png:out.toString('base64'),format:'gif'};
+    log('external-gif-budget-fallback',{index,sourceBytes:data.bytes.length,outputBytes:out.length,limit:STANDARD_GIF_LIMIT,stage:'composed'});
+    }
    }
   }
   const png=await renderStatic({image,title,width:SIDE,height:SIDE});
