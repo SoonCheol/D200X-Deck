@@ -136,7 +136,8 @@ function createDeviceHost({send,log,check=conflictingApps,displayPolicy={idleSec
    }catch(e){log('usb-sleep-policy-error',{message:String(e.message||e)});}}
   });
   t.on('diagnostic',value=>log('usb-diagnostic',value));
-  if(!fakeDeck)monitor=setInterval(async()=>{if(checking||transport!==t)return;checking=true;try{const conflicts=await check();if(transport===t&&conflicts.length){log('usb-conflict',{processes:conflicts});detach('다른 편집기 실행 감지 · USB 연결 해제: '+conflicts.join(', '));}}catch(e){if(transport===t){log('usb-conflict-check-error',{message:String(e.message||e)});detach('다른 편집기 실행 여부 확인 실패 · USB 연결 해제');}}finally{checking=false;}},3000);
+  let conflictCheckFailures=0;
+  if(!fakeDeck)monitor=setInterval(async()=>{if(checking||transport!==t)return;checking=true;try{const conflicts=await check();if(transport!==t)return;conflictCheckFailures=0;if(conflicts.length){log('usb-conflict',{processes:conflicts});detach('다른 편집기 실행 감지 · USB 연결 해제: '+conflicts.join(', '));}}catch(e){if(transport===t){conflictCheckFailures++;log('usb-conflict-check-error',{message:String(e.message||e),consecutiveFailures:conflictCheckFailures});if(conflictCheckFailures>=3)detach('다른 편집기 실행 여부 연속 확인 실패 · USB 연결 해제');}}finally{checking=false;}},15000);
   try{await t.start();}catch(e){if(transport===t)detach(String(e.message||e));throw e;}return status();
  }
  function sync(images,mode,live,token){
